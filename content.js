@@ -105,6 +105,7 @@
         defaultMuted: false,
         siteMuteRules: {},
         defaultLoopState: "doNothing",
+        defaultProgressBar: false,
         siteLoopRules: {},
         sitePlayRules: {},
         segmentControl1To9: "force",
@@ -117,12 +118,7 @@
         hideCursorOnInactivity: true,
         hideCursorTimeout: 2.5,
         autoScrollShorts: false,
-        autoScrollShortsPresets: {
-            youtube: true,
-            instagram: true,
-            facebook: true
-        },
-        autoScrollShortsCustom: [],
+        autoScrollShortsCustom: [ "youtube.com/shorts/", "instagram.com/reels/", "facebook.com/reel/" ],
         dismissedSettingsReloadTip: false,
         dismissedPopupReloadTip: false,
         uiTheme: "auto",
@@ -269,7 +265,7 @@
                 const svg = ctrl.hud.querySelector(".hud-icon svg");
                 if (svg && svg.classList.contains("is-spinning")) {
                     svg.classList.remove("is-spinning", "reverse");
-                    if (ctrl._hudAngle !== void 0) {
+                    if (ctrl._hudAngle !== undefined) {
                         svg.style.transform = `rotate(${ctrl._hudAngle}deg)`;
                     }
                 }
@@ -326,14 +322,14 @@
         } catch (_) {}
     }
     function startClickHold(e) {
-        if (!e || e.button !== void 0 && e.button !== 0) return;
+        if (!e || e.button !== undefined && e.button !== 0) return;
         if (isGloballyPaused || isDomainExcluded()) return;
         const action = currentConfig.holdClickAction;
         if (!action || action === "default") return;
         ensureYouTubeSpeedmasterSuppressStyle();
         if (typeof isInteractiveInputElement === "function" && isInteractiveInputElement(e)) return;
         if (e.target && typeof e.target.closest === "function") {
-            if (e.target.closest('.omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, button, input, select, textarea, a, [role="button"], [role="slider"], [role="menuitem"], [role="tab"], .ytp-chrome-bottom, .ytp-chrome-top, .ytp-progress-bar, .ytp-volume-panel, .vjs-control-bar')) {
+            if (e.target.closest(".omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, " + 'button, input, select, textarea, a, [role="button"], [role="slider"], [role="menuitem"], [role="tab"], ' + ".ytp-chrome-bottom, .ytp-chrome-top, .ytp-progress-bar, .ytp-volume-panel, .vjs-control-bar")) {
                 return;
             }
         }
@@ -361,13 +357,13 @@
         let targetSpeed = 2;
         let hudText = "Speed Boost: 2.00x";
         if (action === "boost") {
-            targetSpeed = currentConfig.holdSpaceSpeed !== void 0 ? Number(currentConfig.holdSpaceSpeed) || 2 : 2;
+            targetSpeed = currentConfig.holdSpaceSpeed !== undefined ? Number(currentConfig.holdSpaceSpeed) || 2 : 2;
             hudText = `Speed Boost: ${targetSpeed.toFixed(2)}x`;
         } else if (action === "favorite") {
-            targetSpeed = currentConfig.favoriteSpeed !== void 0 ? Number(currentConfig.favoriteSpeed) || 2 : 2;
+            targetSpeed = currentConfig.favoriteSpeed !== undefined ? Number(currentConfig.favoriteSpeed) || 2 : 2;
             hudText = `Favorite Speed: ${targetSpeed.toFixed(2)}x`;
         } else if (action === "super") {
-            targetSpeed = currentConfig.superSpeed !== void 0 ? Number(currentConfig.superSpeed) || 3 : 3;
+            targetSpeed = currentConfig.superSpeed !== undefined ? Number(currentConfig.superSpeed) || 3 : 3;
             hudText = `Super Speed: ${targetSpeed.toFixed(2)}x`;
         }
         const currentRate = targetCtrl.video.playbackRate || 1;
@@ -487,13 +483,13 @@
             e.stopImmediatePropagation();
             return;
         }
-        if (e.button !== void 0 && e.button !== 0) return;
+        if (e.button !== undefined && e.button !== 0) return;
         const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
         const isForcedFs = document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active");
         const isFs = isForcedFs || !!fsEl;
         if (isFs) {
             if (e.target && typeof e.target.closest === "function") {
-                if (e.target.closest('.omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, .omni-controls-bar, .omni-hud, .omni-subtitles-settings-popup, .omni-subtitles-overlay, [class*="omni-"]')) {
+                if (e.target.closest(".omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, " + '.omni-controls-bar, .omni-hud, .omni-subtitles-settings-popup, .omni-subtitles-overlay, [class*="omni-"]')) {
                     return;
                 }
             }
@@ -531,7 +527,7 @@
     }
     function onGlobalDblClickCapture(e) {
         if (isGloballyPaused || isDomainExcluded()) return;
-        if (e.button !== void 0 && e.button !== 0) return;
+        if (e.button !== undefined && e.button !== 0) return;
         if (Date.now() - lastFsDoubleClickTime < 500) {
             e.preventDefault();
             e.stopPropagation();
@@ -543,7 +539,7 @@
         const isFs = isForcedFs || !!fsEl;
         if (!isFs) return;
         if (e.target && typeof e.target.closest === "function") {
-            if (e.target.closest('.omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, .omni-controls-bar, .omni-hud, .omni-subtitles-settings-popup, .omni-subtitles-overlay, [class*="omni-"]')) {
+            if (e.target.closest(".omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, " + '.omni-controls-bar, .omni-hud, .omni-subtitles-settings-popup, .omni-subtitles-overlay, [class*="omni-"]')) {
                 return;
             }
         }
@@ -635,7 +631,7 @@
             }
         }
         lastUserInteractionTime = Date.now();
-        if (e && e.type === "pointerdown" && (e.button === void 0 || e.button === 0)) {
+        if (e && e.type === "pointerdown" && (e.button === undefined || e.button === 0)) {
             if (e.isTrusted === false || e._gvcSynthetic || e._omniSynthetic) return;
             isGlobalPointerDown = true;
             if (isGloballyPaused || isDomainExcluded()) return;
@@ -653,11 +649,11 @@
             }
         }
         if (e && e.target && typeof e.target.closest === "function") {
-            const volEl = e.target.closest('.ytp-volume-slider, .ytp-volume-panel, .ytp-volume-area, .ytp-mute-button, [aria-label*="volume" i], [aria-label*="mute" i], [aria-label*="unmute" i], [aria-label*="sound" i], [aria-label*="audio" i], [data-a-target*="volume" i], [data-a-target*="mute" i], [data-testid*="volume" i], [data-testid*="mute" i], [data-e2e*="volume" i], .vjs-volume-panel, .vjs-volume-control, .jw-slider-volume, input[type="range"][name*="vol" i], input[type="range"][id*="vol" i], .volume-slider, .volume-bar, [class*="volume-slider" i], [class*="volume-bar" i]');
+            const volEl = e.target.closest(".ytp-volume-slider, .ytp-volume-panel, .ytp-volume-area, .ytp-mute-button, " + '[aria-label*="volume" i], [aria-label*="mute" i], [aria-label*="unmute" i], ' + '[aria-label*="sound" i], [aria-label*="audio" i], ' + '[data-a-target*="volume" i], [data-a-target*="mute" i], ' + '[data-testid*="volume" i], [data-testid*="mute" i], [data-e2e*="volume" i], ' + ".vjs-volume-panel, .vjs-volume-control, .jw-slider-volume, " + 'input[type="range"][name*="vol" i], input[type="range"][id*="vol" i], ' + '.volume-slider, .volume-bar, [class*="volume-slider" i], [class*="volume-bar" i]');
             if (volEl) {
                 lastUserVolumeInteractionTime = Date.now();
             }
-            const fsBtn = e.target.closest('.ytp-fullscreen-button, button[data-title-no-tooltip="Full screen"], button[aria-label*="Fullscreen" i], button[aria-label*="Full screen" i], button[title*="Fullscreen" i], button[title*="Full screen" i], [data-testid*="fullscreen" i], button[name*="fullscreen" i], .vjs-fullscreen-control, .plyr__control--fullscreen, .jw-icon-fullscreen, shreddit-fullscreen-button, [class*="fullscreen-button" i], [class*="fullscreen-control" i]');
+            const fsBtn = e.target.closest('.ytp-fullscreen-button, button[data-title-no-tooltip="Full screen"], ' + 'button[aria-label*="Fullscreen" i], button[aria-label*="Full screen" i], ' + 'button[title*="Fullscreen" i], button[title*="Full screen" i], ' + '[data-testid*="fullscreen" i], button[name*="fullscreen" i], ' + ".vjs-fullscreen-control, .plyr__control--fullscreen, .jw-icon-fullscreen, " + 'shreddit-fullscreen-button, [class*="fullscreen-button" i], [class*="fullscreen-control" i]');
             if (fsBtn) {
                 if (typeof activeControllers !== "undefined" && activeControllers) {
                     activeControllers.forEach(ctrl => {
@@ -1035,23 +1031,31 @@
         return stripped;
     }
     function isDomainControlsForced() {
-        if (window.location.protocol === "chrome-extension:") return false;
-        const rules = currentConfig.siteControlsRules;
-        if (!rules) return false;
-        const list = Array.isArray(rules) ? rules : Object.keys(rules);
-        if (list.length === 0) return false;
-        const hostname = (window.location.hostname || "").toLowerCase();
-        const stripped = hostname.replace(/^www\./, "");
-        const rootKey = getRootDomain(hostname);
-        const fullHref = (window.location.href || "").toLowerCase();
-        return list.some(d => {
-            let norm = String(d).toLowerCase().trim().replace(/^https?:\/\//, "").replace(/^www\./, "");
-            if (!norm) return false;
-            if (norm.includes("/")) {
-                return fullHref.includes(norm);
+        if (window.location.protocol !== "chrome-extension:") {
+            const rules = currentConfig.siteControlsRules;
+            if (rules) {
+                const list = Array.isArray(rules) ? rules : Object.keys(rules);
+                if (list.length > 0) {
+                    const hostname = (window.location.hostname || "").toLowerCase();
+                    const stripped = hostname.replace(/^www\./, "");
+                    const rootKey = getRootDomain(hostname);
+                    const fullHref = (window.location.href || "").toLowerCase();
+                    const siteForced = list.some(d => {
+                        let norm = String(d).toLowerCase().trim().replace(/^https?:\/\//, "").replace(/^www\./, "");
+                        if (!norm) return false;
+                        if (norm.includes("/")) {
+                            return fullHref.includes(norm);
+                        }
+                        return norm === hostname || norm === stripped || rootKey && norm === rootKey;
+                    });
+                    if (siteForced) return true;
+                }
             }
-            return norm === hostname || norm === stripped || rootKey && norm === rootKey;
-        });
+        }
+        if (currentConfig.defaultProgressBar === true || currentConfig.defaultProgressBarState === "show") {
+            return true;
+        }
+        return false;
     }
     function isDomainExcluded() {
         if (window.location.protocol === "chrome-extension:") return false;
@@ -1069,19 +1073,19 @@
         const hostname = (window.location.hostname || "").toLowerCase();
         if (!hostname) return null;
         let val = null;
-        if (currentConfig.siteSpeeds[hostname] !== void 0) {
+        if (currentConfig.siteSpeeds[hostname] !== undefined) {
             val = Number(currentConfig.siteSpeeds[hostname]);
         } else {
             const stripped = hostname.replace(/^www\./, "");
-            if (currentConfig.siteSpeeds[stripped] !== void 0) {
+            if (currentConfig.siteSpeeds[stripped] !== undefined) {
                 val = Number(currentConfig.siteSpeeds[stripped]);
             } else {
                 const withWww = "www." + stripped;
-                if (currentConfig.siteSpeeds[withWww] !== void 0) {
+                if (currentConfig.siteSpeeds[withWww] !== undefined) {
                     val = Number(currentConfig.siteSpeeds[withWww]);
                 } else {
                     const rootKey = getRootDomain(hostname);
-                    if (rootKey && currentConfig.siteSpeeds[rootKey] !== void 0) {
+                    if (rootKey && currentConfig.siteSpeeds[rootKey] !== undefined) {
                         val = Number(currentConfig.siteSpeeds[rootKey]);
                     }
                 }
@@ -1099,19 +1103,19 @@
         const isBoost = currentConfig.volumeBoostEnabled === true;
         const maxVal = isBoost ? 6 : 1;
         let raw = null;
-        if (currentConfig.siteVolumes[hostname] !== void 0) {
+        if (currentConfig.siteVolumes[hostname] !== undefined) {
             raw = Number(currentConfig.siteVolumes[hostname]);
         } else {
             const stripped = hostname.replace(/^www\./, "");
-            if (currentConfig.siteVolumes[stripped] !== void 0) {
+            if (currentConfig.siteVolumes[stripped] !== undefined) {
                 raw = Number(currentConfig.siteVolumes[stripped]);
             } else {
                 const withWww = "www." + stripped;
-                if (currentConfig.siteVolumes[withWww] !== void 0) {
+                if (currentConfig.siteVolumes[withWww] !== undefined) {
                     raw = Number(currentConfig.siteVolumes[withWww]);
                 } else {
                     const rootKey = getRootDomain(hostname);
-                    if (rootKey && currentConfig.siteVolumes[rootKey] !== void 0) {
+                    if (rootKey && currentConfig.siteVolumes[rootKey] !== undefined) {
                         raw = Number(currentConfig.siteVolumes[rootKey]);
                     }
                 }
@@ -1131,19 +1135,19 @@
         if (!currentConfig.siteMuteRules || typeof currentConfig.siteMuteRules !== "object") return null;
         const hostname = (window.location.hostname || "").toLowerCase();
         if (!hostname) return null;
-        if (currentConfig.siteMuteRules[hostname] !== void 0) {
+        if (currentConfig.siteMuteRules[hostname] !== undefined) {
             return currentConfig.siteMuteRules[hostname];
         }
         const stripped = hostname.replace(/^www\./, "");
-        if (currentConfig.siteMuteRules[stripped] !== void 0) {
+        if (currentConfig.siteMuteRules[stripped] !== undefined) {
             return currentConfig.siteMuteRules[stripped];
         }
         const withWww = "www." + stripped;
-        if (currentConfig.siteMuteRules[withWww] !== void 0) {
+        if (currentConfig.siteMuteRules[withWww] !== undefined) {
             return currentConfig.siteMuteRules[withWww];
         }
         const rootKey = getRootDomain(hostname);
-        if (rootKey && currentConfig.siteMuteRules[rootKey] !== void 0) {
+        if (rootKey && currentConfig.siteMuteRules[rootKey] !== undefined) {
             return currentConfig.siteMuteRules[rootKey];
         }
         return null;
@@ -1182,19 +1186,19 @@
         if (!currentConfig.siteLoopRules || typeof currentConfig.siteLoopRules !== "object") return null;
         const hostname = (window.location.hostname || "").toLowerCase();
         if (!hostname) return null;
-        if (currentConfig.siteLoopRules[hostname] !== void 0) {
+        if (currentConfig.siteLoopRules[hostname] !== undefined) {
             return currentConfig.siteLoopRules[hostname];
         }
         const stripped = hostname.replace(/^www\./, "");
-        if (currentConfig.siteLoopRules[stripped] !== void 0) {
+        if (currentConfig.siteLoopRules[stripped] !== undefined) {
             return currentConfig.siteLoopRules[stripped];
         }
         const withWww = "www." + stripped;
-        if (currentConfig.siteLoopRules[withWww] !== void 0) {
+        if (currentConfig.siteLoopRules[withWww] !== undefined) {
             return currentConfig.siteLoopRules[withWww];
         }
         const rootKey = getRootDomain(hostname);
-        if (rootKey && currentConfig.siteLoopRules[rootKey] !== void 0) {
+        if (rootKey && currentConfig.siteLoopRules[rootKey] !== undefined) {
             return currentConfig.siteLoopRules[rootKey];
         }
         return null;
@@ -1203,19 +1207,19 @@
         if (!currentConfig.sitePlayRules || typeof currentConfig.sitePlayRules !== "object") return null;
         const hostname = (window.location.hostname || "").toLowerCase();
         if (!hostname) return null;
-        if (currentConfig.sitePlayRules[hostname] !== void 0) {
+        if (currentConfig.sitePlayRules[hostname] !== undefined) {
             return currentConfig.sitePlayRules[hostname];
         }
         const stripped = hostname.replace(/^www\./, "");
-        if (currentConfig.sitePlayRules[stripped] !== void 0) {
+        if (currentConfig.sitePlayRules[stripped] !== undefined) {
             return currentConfig.sitePlayRules[stripped];
         }
         const withWww = "www." + stripped;
-        if (currentConfig.sitePlayRules[withWww] !== void 0) {
+        if (currentConfig.sitePlayRules[withWww] !== undefined) {
             return currentConfig.sitePlayRules[withWww];
         }
         const rootKey = getRootDomain(hostname);
-        if (rootKey && currentConfig.sitePlayRules[rootKey] !== void 0) {
+        if (rootKey && currentConfig.sitePlayRules[rootKey] !== undefined) {
             return currentConfig.sitePlayRules[rootKey];
         }
         return null;
@@ -1256,31 +1260,29 @@
         const host = (window.location.hostname || "").toLowerCase();
         const path = (window.location.pathname || "").toLowerCase();
         const fullUrl = (window.location.href || "").toLowerCase();
-        const presets = currentConfig.autoScrollShortsPresets || {};
-        if (presets.youtube !== false && host.includes("youtube.com")) {
-            if (path.includes("/shorts/") || path.startsWith("/shorts/")) return true;
-            if (ctrl && ctrl.video && ctrl.video.closest && ctrl.video.closest("ytd-shorts, #shorts-player, [is-shorts], ytd-reel-video-renderer, ytd-reel-item-renderer")) {
-                return true;
-            }
-        }
-        if (presets.instagram !== false && host.includes("instagram.com")) {
-            if (path.includes("/reels/") || path.includes("/reel/") || path.startsWith("/reels") || path.startsWith("/reel")) {
-                return true;
-            }
-        }
-        if (presets.facebook !== false && host.includes("facebook.com")) {
-            if (path.includes("/reel/") || path.includes("/reels/") || path.startsWith("/reel") || path.startsWith("/reels")) {
-                return true;
-            }
-        }
-        if (Array.isArray(currentConfig.autoScrollShortsCustom)) {
-            for (const pattern of currentConfig.autoScrollShortsCustom) {
-                if (!pattern) continue;
-                const p = pattern.trim().toLowerCase();
-                if (!p) continue;
-                if (fullUrl.includes(p) || host.includes(p) || p.startsWith("/") && path.startsWith(p)) {
+        const list = Array.isArray(currentConfig.autoScrollShortsCustom) ? currentConfig.autoScrollShortsCustom : [ "youtube.com/shorts/", "instagram.com/reels/", "facebook.com/reel/" ];
+        for (const pattern of list) {
+            if (!pattern) continue;
+            const p = pattern.trim().toLowerCase();
+            if (!p) continue;
+            if (p.includes("youtube.com/shorts") && host.includes("youtube.com")) {
+                if (path.includes("/shorts/") || path.startsWith("/shorts/")) return true;
+                if (ctrl && ctrl.video && ctrl.video.closest && ctrl.video.closest("ytd-shorts, #shorts-player, [is-shorts], ytd-reel-video-renderer, ytd-reel-item-renderer")) {
                     return true;
                 }
+            }
+            if (p.includes("instagram.com/reel") && host.includes("instagram.com")) {
+                if (path.includes("/reels/") || path.includes("/reel/") || path.startsWith("/reels") || path.startsWith("/reel")) {
+                    return true;
+                }
+            }
+            if (p.includes("facebook.com/reel") && host.includes("facebook.com")) {
+                if (path.includes("/reel/") || path.includes("/reels/") || path.startsWith("/reel") || path.startsWith("/reels")) {
+                    return true;
+                }
+            }
+            if (fullUrl.includes(p) || host.includes(p) || p.startsWith("/") && path.startsWith(p)) {
+                return true;
             }
         }
         return false;
@@ -1338,19 +1340,19 @@
                     }
                     const defaultShortcuts = JSON.parse(JSON.stringify(DEFAULT_CONFIG.keyboardShortcuts));
                     currentConfig.keyboardShortcuts = Object.assign({}, defaultShortcuts, saved.keyboardShortcuts || {});
-                    if (currentConfig.keyboardShortcuts.forceFullscreen === void 0) {
+                    if (currentConfig.keyboardShortcuts.forceFullscreen === undefined) {
                         currentConfig.keyboardShortcuts.forceFullscreen = "KeyF";
                     }
-                    if (currentConfig.keyboardShortcuts.toggleDeactivate === void 0) {
+                    if (currentConfig.keyboardShortcuts.toggleDeactivate === undefined) {
                         currentConfig.keyboardShortcuts.toggleDeactivate = "KeyT";
                     }
-                    if (currentConfig.keyboardShortcuts.nextVideo === void 0) {
+                    if (currentConfig.keyboardShortcuts.nextVideo === undefined) {
                         currentConfig.keyboardShortcuts.nextVideo = "KeyK";
                     }
-                    if (currentConfig.keyboardShortcuts.prevVideo === void 0) {
+                    if (currentConfig.keyboardShortcuts.prevVideo === undefined) {
                         currentConfig.keyboardShortcuts.prevVideo = "KeyJ";
                     }
-                    if (currentConfig.keyboardShortcuts.toggleVideoControls === void 0) {
+                    if (currentConfig.keyboardShortcuts.toggleVideoControls === undefined) {
                         currentConfig.keyboardShortcuts.toggleVideoControls = "KeyO";
                     }
                     if (!saved.shortcutsDefaultsUpdatedV2) {
@@ -1440,41 +1442,53 @@
                     currentConfig.siteLoopRules = Object.assign({}, DEFAULT_CONFIG.siteLoopRules, saved.siteLoopRules || {});
                     currentConfig.sitePlayRules = Object.assign({}, DEFAULT_CONFIG.sitePlayRules, saved.sitePlayRules || {});
                     currentConfig.defaultVideoState = saved.defaultVideoState || DEFAULT_CONFIG.defaultVideoState || "doNothing";
-                    currentConfig.defaultSpeed = saved.defaultSpeed !== void 0 ? Number(saved.defaultSpeed) : 1;
-                    currentConfig.defaultVolume = saved.defaultVolume !== void 0 ? saved.defaultVolume : 1;
+                    currentConfig.defaultSpeed = saved.defaultSpeed !== undefined ? Number(saved.defaultSpeed) : 1;
+                    currentConfig.defaultVolume = saved.defaultVolume !== undefined ? saved.defaultVolume : 1;
                     currentConfig.defaultAudioState = saved.defaultAudioState || (saved.defaultMuted ? "mute" : "doNothing");
-                    currentConfig.defaultMuted = saved.defaultMuted !== void 0 ? !!saved.defaultMuted : currentConfig.defaultAudioState === "mute";
+                    currentConfig.defaultMuted = saved.defaultMuted !== undefined ? !!saved.defaultMuted : currentConfig.defaultAudioState === "mute";
                     currentConfig.defaultLoopState = saved.defaultLoopState || DEFAULT_CONFIG.defaultLoopState || "doNothing";
+                    currentConfig.defaultProgressBar = saved.defaultProgressBar !== undefined ? !!saved.defaultProgressBar : saved.defaultProgressBarState === "show";
                     currentConfig.videoControls = Array.isArray(saved.videoControls) ? [ ...saved.videoControls ] : [ ...DEFAULT_CONFIG.videoControls ];
                     if (!currentConfig.videoControls.includes("hide")) {
                         isGloballyHidden = false;
                     }
                     currentConfig.controllerPosition = saved.controllerPosition === "topRight" ? "topRight" : "topLeft";
                     currentConfig.controlsTrigger = saved.controlsTrigger === "click" ? "click" : "hover";
-                    currentConfig.controlsFadeInDelay = saved.controlsFadeInDelay !== void 0 ? parseFloat(saved.controlsFadeInDelay) || .2 : .2;
-                    currentConfig.hideControlsDuration = saved.hideControlsDuration !== void 0 ? parseFloat(saved.hideControlsDuration) || 0 : 0;
+                    currentConfig.controlsFadeInDelay = saved.controlsFadeInDelay !== undefined ? parseFloat(saved.controlsFadeInDelay) || .2 : .2;
+                    currentConfig.hideControlsDuration = saved.hideControlsDuration !== undefined ? parseFloat(saved.hideControlsDuration) || 0 : 0;
                     currentConfig.segmentControl1To9 = saved.segmentControl1To9 === "doNothing" ? "doNothing" : "force";
                     currentConfig.scrollWheelAction = saved.scrollWheelAction || DEFAULT_CONFIG.scrollWheelAction || "doNothing";
                     currentConfig.holdClickAction = saved.holdClickAction || DEFAULT_CONFIG.holdClickAction || "boost";
-                    currentConfig.hideCursorOnInactivity = saved.hideCursorOnInactivity !== void 0 ? !!saved.hideCursorOnInactivity : true;
-                    currentConfig.hideCursorTimeout = saved.hideCursorTimeout !== void 0 ? parseFloat(saved.hideCursorTimeout) || 2.5 : 2.5;
+                    currentConfig.hideCursorOnInactivity = saved.hideCursorOnInactivity !== undefined ? !!saved.hideCursorOnInactivity : true;
+                    currentConfig.hideCursorTimeout = saved.hideCursorTimeout !== undefined ? parseFloat(saved.hideCursorTimeout) || 2.5 : 2.5;
                     currentConfig.deactivateHotkeyMode = saved.deactivateHotkeyMode || DEFAULT_CONFIG.deactivateHotkeyMode || "deactivateOnly";
-                    currentConfig.autoReactivateDelay = saved.autoReactivateDelay !== void 0 ? parseFloat(saved.autoReactivateDelay) || 0 : 0;
-                    currentConfig.holdToReactivateDelay = saved.holdToReactivateDelay !== void 0 ? parseFloat(saved.holdToReactivateDelay) || 0 : 0;
+                    currentConfig.autoReactivateDelay = saved.autoReactivateDelay !== undefined ? parseFloat(saved.autoReactivateDelay) || 0 : 0;
+                    currentConfig.holdToReactivateDelay = saved.holdToReactivateDelay !== undefined ? parseFloat(saved.holdToReactivateDelay) || 0 : 0;
                     currentConfig.uiTheme = saved.uiTheme || DEFAULT_CONFIG.uiTheme || "auto";
-                    currentConfig.autoScrollShorts = saved.autoScrollShorts !== void 0 ? !!saved.autoScrollShorts : false;
-                    currentConfig.autoScrollShortsPresets = Object.assign({
-                        youtube: true,
-                        instagram: true,
-                        facebook: true
-                    }, saved.autoScrollShortsPresets || {});
-                    currentConfig.autoScrollShortsCustom = Array.isArray(saved.autoScrollShortsCustom) ? [ ...saved.autoScrollShortsCustom ] : [];
-                    currentConfig.showHotkeyHUD = saved.showHotkeyHUD !== void 0 ? !!saved.showHotkeyHUD : true;
-                    currentConfig.glowEnabled = saved.glowEnabled !== void 0 ? saved.glowEnabled !== false : true;
-                    currentConfig.holdFavoriteSpeedEnabled = saved.holdFavoriteSpeedEnabled !== void 0 ? !!saved.holdFavoriteSpeedEnabled : true;
-                    currentConfig.holdSuperSpeedEnabled = saved.holdSuperSpeedEnabled !== void 0 ? !!saved.holdSuperSpeedEnabled : true;
-                    currentConfig.holdSpaceSpeedEnabled = saved.holdSpaceSpeedEnabled !== void 0 ? !!saved.holdSpaceSpeedEnabled : true;
-                    if (currentConfig.controlsBarPinned !== void 0) {
+                    currentConfig.autoScrollShorts = saved.autoScrollShorts !== undefined ? !!saved.autoScrollShorts : false;
+                    if (Array.isArray(saved.autoScrollShortsCustom) && saved.autoScrollShortsCustom.length > 0) {
+                        currentConfig.autoScrollShortsCustom = [ ...saved.autoScrollShortsCustom ];
+                    } else if (saved.autoScrollShortsPresets) {
+                        currentConfig.autoScrollShortsCustom = [];
+                        if (saved.autoScrollShortsPresets.youtube !== false) currentConfig.autoScrollShortsCustom.push("youtube.com/shorts/");
+                        if (saved.autoScrollShortsPresets.instagram !== false) currentConfig.autoScrollShortsCustom.push("instagram.com/reels/");
+                        if (saved.autoScrollShortsPresets.facebook !== false) currentConfig.autoScrollShortsCustom.push("facebook.com/reel/");
+                        if (Array.isArray(saved.autoScrollShortsCustom)) {
+                            for (const c of saved.autoScrollShortsCustom) {
+                                if (!currentConfig.autoScrollShortsCustom.includes(c)) currentConfig.autoScrollShortsCustom.push(c);
+                            }
+                        }
+                    } else if (Array.isArray(saved.autoScrollShortsCustom)) {
+                        currentConfig.autoScrollShortsCustom = [ ...saved.autoScrollShortsCustom ];
+                    } else {
+                        currentConfig.autoScrollShortsCustom = [ "youtube.com/shorts/", "instagram.com/reels/", "facebook.com/reel/" ];
+                    }
+                    currentConfig.showHotkeyHUD = saved.showHotkeyHUD !== undefined ? !!saved.showHotkeyHUD : true;
+                    currentConfig.glowEnabled = saved.glowEnabled !== undefined ? saved.glowEnabled !== false : true;
+                    currentConfig.holdFavoriteSpeedEnabled = saved.holdFavoriteSpeedEnabled !== undefined ? !!saved.holdFavoriteSpeedEnabled : true;
+                    currentConfig.holdSuperSpeedEnabled = saved.holdSuperSpeedEnabled !== undefined ? !!saved.holdSuperSpeedEnabled : true;
+                    currentConfig.holdSpaceSpeedEnabled = saved.holdSpaceSpeedEnabled !== undefined ? !!saved.holdSpaceSpeedEnabled : true;
+                    if (currentConfig.controlsBarPinned !== undefined) {
                         isControlsBarPinnedGlobal = !!currentConfig.controlsBarPinned;
                     }
                     syncBackgroundPlayState(currentConfig.backgroundPlay !== false);
@@ -1510,10 +1524,10 @@
                         restoreYouTubeSpeedmaster();
                     }
                     currentConfig.keyboardShortcuts = Object.assign({}, DEFAULT_CONFIG.keyboardShortcuts, changes.config.newValue.keyboardShortcuts || {});
-                    if (currentConfig.keyboardShortcuts.forceFullscreen === void 0) {
+                    if (currentConfig.keyboardShortcuts.forceFullscreen === undefined) {
                         currentConfig.keyboardShortcuts.forceFullscreen = "KeyF";
                     }
-                    if (currentConfig.keyboardShortcuts.toggleVideoControls === void 0) {
+                    if (currentConfig.keyboardShortcuts.toggleVideoControls === undefined) {
                         currentConfig.keyboardShortcuts.toggleVideoControls = "KeyO";
                     }
                     currentConfig.siteSpeeds = Object.assign({}, changes.config.newValue.siteSpeeds || {});
@@ -1521,13 +1535,41 @@
                     currentConfig.siteMuteRules = Object.assign({}, changes.config.newValue.siteMuteRules || {});
                     currentConfig.siteLoopRules = Object.assign({}, changes.config.newValue.siteLoopRules || {});
                     currentConfig.sitePlayRules = Object.assign({}, changes.config.newValue.sitePlayRules || {});
-                    if (changes.config.newValue && changes.config.newValue.siteControlsRules !== void 0) {
-                        currentConfig.siteControlsRules = Array.isArray(changes.config.newValue.siteControlsRules) ? [ ...changes.config.newValue.siteControlsRules ] : [];
-                        if (isControlsForcedGlobal === null && isDomainControlsForced()) {
-                            isControlsForcedGlobal = true;
+                    if (changes.config.newValue && (changes.config.newValue.siteControlsRules !== undefined || changes.config.newValue.defaultProgressBar !== undefined || changes.config.newValue.defaultProgressBarState !== undefined)) {
+                        if (changes.config.newValue.siteControlsRules !== undefined) {
+                            currentConfig.siteControlsRules = Array.isArray(changes.config.newValue.siteControlsRules) ? [ ...changes.config.newValue.siteControlsRules ] : [];
                         }
+                        if (changes.config.newValue.defaultProgressBar !== undefined) {
+                            currentConfig.defaultProgressBar = !!changes.config.newValue.defaultProgressBar;
+                        } else if (changes.config.newValue.defaultProgressBarState !== undefined) {
+                            currentConfig.defaultProgressBar = changes.config.newValue.defaultProgressBarState === "show";
+                        }
+                        const forced = isDomainControlsForced();
+                        isControlsForcedGlobal = forced;
+                        activeControllers.forEach(ctrl => {
+                            ctrl.isControlsForced = forced;
+                            if (ctrl.controlsBar) {
+                                if (forced) {
+                                    ctrl.controlsBar.classList.remove("hidden");
+                                    ctrl.controlsBar.classList.remove("hover-hidden");
+                                    ctrl.updatePosition();
+                                    ctrl.updateControlsBarState();
+                                    if (ctrl.isControlsBarPinned) {
+                                        ctrl.clearControlsBarAutoHide();
+                                    } else if (currentConfig.autoHideButtons !== false) {
+                                        ctrl.scheduleControlsBarAutoHide();
+                                    }
+                                } else {
+                                    ctrl.controlsBar.classList.add("hidden");
+                                    ctrl.controlsBar.classList.add("hover-hidden");
+                                }
+                            }
+                            if (typeof ctrl.updateProgressBarButtonState === "function") {
+                                ctrl.updateProgressBarButtonState();
+                            }
+                        });
                     }
-                    if (changes.config.newValue && changes.config.newValue.controlsBarPinned !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.controlsBarPinned !== undefined) {
                         isControlsBarPinnedGlobal = !!changes.config.newValue.controlsBarPinned;
                         activeControllers.forEach(ctrl => {
                             ctrl.isControlsBarPinned = isControlsBarPinnedGlobal;
@@ -1536,38 +1578,38 @@
                             }
                         });
                     }
-                    if (changes.config.newValue && changes.config.newValue.showHotkeyHUD !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.showHotkeyHUD !== undefined) {
                         currentConfig.showHotkeyHUD = !!changes.config.newValue.showHotkeyHUD;
                     }
-                    if (changes.config.newValue && changes.config.newValue.glowEnabled !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.glowEnabled !== undefined) {
                         currentConfig.glowEnabled = changes.config.newValue.glowEnabled !== false;
                     }
-                    if (changes.config.newValue && changes.config.newValue.backgroundPlay !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.backgroundPlay !== undefined) {
                         currentConfig.backgroundPlay = changes.config.newValue.backgroundPlay !== false;
                         syncBackgroundPlayState(currentConfig.backgroundPlay);
                     }
-                    if (changes.config.newValue && changes.config.newValue.holdClickAction !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.holdClickAction !== undefined) {
                         currentConfig.holdClickAction = changes.config.newValue.holdClickAction;
                     }
-                    if (changes.config.newValue && changes.config.newValue.segmentControl1To9 !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.segmentControl1To9 !== undefined) {
                         currentConfig.segmentControl1To9 = changes.config.newValue.segmentControl1To9;
                     }
-                    if (changes.config.newValue && changes.config.newValue.hideCursorOnInactivity !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.hideCursorOnInactivity !== undefined) {
                         currentConfig.hideCursorOnInactivity = !!changes.config.newValue.hideCursorOnInactivity;
                         if (!currentConfig.hideCursorOnInactivity && typeof unhideCursor === "function") {
                             unhideCursor();
                         }
                     }
-                    if (changes.config.newValue && changes.config.newValue.hideCursorTimeout !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.hideCursorTimeout !== undefined) {
                         currentConfig.hideCursorTimeout = parseFloat(changes.config.newValue.hideCursorTimeout) || 2.5;
                     }
-                    if (changes.config.newValue && changes.config.newValue.holdToReactivateDelay !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.holdToReactivateDelay !== undefined) {
                         currentConfig.holdToReactivateDelay = parseFloat(changes.config.newValue.holdToReactivateDelay) || 0;
                     }
-                    if (changes.config.newValue && changes.config.newValue.autoReactivateDelay !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.autoReactivateDelay !== undefined) {
                         currentConfig.autoReactivateDelay = parseFloat(changes.config.newValue.autoReactivateDelay) || 0;
                     }
-                    if (changes.config.newValue && changes.config.newValue.videoControls !== void 0) {
+                    if (changes.config.newValue && changes.config.newValue.videoControls !== undefined) {
                         currentConfig.videoControls = Array.isArray(changes.config.newValue.videoControls) ? [ ...changes.config.newValue.videoControls ] : [];
                         if (!currentConfig.videoControls.includes("hide") && isGloballyHidden) {
                             restoreControlsVisibility();
@@ -1591,9 +1633,9 @@
                             }
                         });
                     }
-                    if (changes.config.newValue && (changes.config.newValue.autoMinimize !== void 0 || changes.config.newValue.autoMinimizeTimeout !== void 0)) {
+                    if (changes.config.newValue && (changes.config.newValue.autoMinimize !== undefined || changes.config.newValue.autoMinimizeTimeout !== undefined)) {
                         currentConfig.autoMinimize = changes.config.newValue.autoMinimize !== false;
-                        if (changes.config.newValue.autoMinimizeTimeout !== void 0) {
+                        if (changes.config.newValue.autoMinimizeTimeout !== undefined) {
                             currentConfig.autoMinimizeTimeout = changes.config.newValue.autoMinimizeTimeout;
                         }
                         activeControllers.forEach(ctrl => {
@@ -1619,6 +1661,32 @@
     window.addEventListener("omni-live-theme", e => {
         if (e.detail) {
             currentConfig = Object.assign({}, currentConfig, e.detail);
+            if (e.detail.defaultProgressBar !== undefined) {
+                const forced = isDomainControlsForced();
+                isControlsForcedGlobal = forced;
+                activeControllers.forEach(ctrl => {
+                    ctrl.isControlsForced = forced;
+                    if (ctrl.controlsBar) {
+                        if (forced) {
+                            ctrl.controlsBar.classList.remove("hidden");
+                            ctrl.controlsBar.classList.remove("hover-hidden");
+                            ctrl.updatePosition();
+                            ctrl.updateControlsBarState();
+                            if (ctrl.isControlsBarPinned) {
+                                ctrl.clearControlsBarAutoHide();
+                            } else if (currentConfig.autoHideButtons !== false) {
+                                ctrl.scheduleControlsBarAutoHide();
+                            }
+                        } else {
+                            ctrl.controlsBar.classList.add("hidden");
+                            ctrl.controlsBar.classList.add("hover-hidden");
+                        }
+                    }
+                    if (typeof ctrl.updateProgressBarButtonState === "function") {
+                        ctrl.updateProgressBarButtonState();
+                    }
+                });
+            }
             activeControllers.forEach(ctrl => {
                 ctrl.updateThemeAndConfig();
             });
@@ -1830,7 +1898,7 @@
                 } else if (msg.type === "setSiteSpeed") {
                     const hostname = (window.location.hostname || "").toLowerCase().replace(/^www\./, "");
                     if (!currentConfig.siteSpeeds) currentConfig.siteSpeeds = {};
-                    if (msg.speed === null || msg.speed === void 0 || msg.speed === 0 || Math.abs(Number(msg.speed) - 1) < .001) {
+                    if (msg.speed === null || msg.speed === undefined || msg.speed === 0 || Math.abs(Number(msg.speed) - 1) < .001) {
                         delete currentConfig.siteSpeeds[hostname];
                         delete currentConfig.siteSpeeds["www." + hostname];
                         delete currentConfig.siteSpeeds[window.location.hostname.toLowerCase()];
@@ -1849,7 +1917,7 @@
                 } else if (msg.type === "setSiteVolume") {
                     const hostname = (window.location.hostname || "").toLowerCase().replace(/^www\./, "");
                     if (!currentConfig.siteVolumes) currentConfig.siteVolumes = {};
-                    if (msg.volume === null || msg.volume === void 0) {
+                    if (msg.volume === null || msg.volume === undefined) {
                         delete currentConfig.siteVolumes[hostname];
                         delete currentConfig.siteVolumes["www." + hostname];
                         delete currentConfig.siteVolumes[window.location.hostname.toLowerCase()];
@@ -1980,17 +2048,17 @@
         if (isFullscreen) {
             const contW = fsEl && fsEl.clientWidth || window.innerWidth;
             const contH = fsEl && fsEl.clientHeight || window.innerHeight;
-            const left2 = Math.max(0, Math.min(contW, raw.left));
-            const top2 = Math.max(0, Math.min(contH, raw.top));
-            const right2 = Math.max(left2, Math.min(contW, raw.right));
-            const bottom2 = Math.max(top2, Math.min(contH, raw.bottom));
+            const left = Math.max(0, Math.min(contW, raw.left));
+            const top = Math.max(0, Math.min(contH, raw.top));
+            const right = Math.max(left, Math.min(contW, raw.right));
+            const bottom = Math.max(top, Math.min(contH, raw.bottom));
             return {
-                left: left2,
-                top: top2,
-                right: right2,
-                bottom: bottom2,
-                width: Math.max(0, right2 - left2),
-                height: Math.max(0, bottom2 - top2)
+                left: left,
+                top: top,
+                right: right,
+                bottom: bottom,
+                width: Math.max(0, right - left),
+                height: Math.max(0, bottom - top)
             };
         }
         let left = raw.left;
@@ -2232,13 +2300,10 @@
             return `${mins}:${padSecs}`;
         }
         buildControlsBar() {
-            this.controlsBar = document.createElement("div");
-            this.controlsBar.className = "omni-controls-bar hover-hidden" + (currentConfig.glowEnabled === false ? " no-glow" : "");
             const shouldForce = isControlsForcedGlobal !== null ? isControlsForcedGlobal : isDomainControlsForced();
             this.isControlsForced = shouldForce;
-            if (!shouldForce) {
-                this.controlsBar.classList.add("hidden");
-            }
+            this.controlsBar = document.createElement("div");
+            this.controlsBar.className = "omni-controls-bar" + (shouldForce ? "" : " hidden hover-hidden") + (currentConfig.glowEnabled === false ? " no-glow" : "");
             this.cbarPlayBtn = document.createElement("button");
             this.cbarPlayBtn.type = "button";
             this.cbarPlayBtn.className = "omni-cbar-btn omni-cbar-play-btn";
@@ -2291,6 +2356,17 @@
             this.shadow.appendChild(this.controlsBar);
             this.bindControlsBarEvents();
             this.updateControlsBarState();
+            this.updateProgressBarButtonState();
+            if (shouldForce) {
+                this.controlsBar.classList.remove("hidden");
+                this.controlsBar.classList.remove("hover-hidden");
+                this.updatePosition();
+                if (this.isControlsBarPinned) {
+                    this.clearControlsBarAutoHide();
+                } else if (currentConfig.autoHideButtons !== false) {
+                    this.scheduleControlsBarAutoHide();
+                }
+            }
         }
         updateProgressBarButtonState() {
             const isShown = !!(this.isControlsForced && this.controlsBar && !this.controlsBar.classList.contains("hidden"));
@@ -2472,7 +2548,7 @@
                 });
             };
             const onScrubStart = e => {
-                if (e.button !== void 0 && e.button !== 0) return;
+                if (e.button !== undefined && e.button !== 0) return;
                 if (this._isScrubbing) return;
                 e.stopPropagation();
                 if (e.cancelable) e.preventDefault();
@@ -2556,7 +2632,7 @@
             if (this._isScrubbing) return;
             if (this.isSubtitlesSettingsOpen) return;
             if (!this.controlsBar) return;
-            const delay = currentConfig.autoHideButtonsTimeout !== void 0 ? currentConfig.autoHideButtonsTimeout : 2500;
+            const delay = currentConfig.autoHideButtonsTimeout !== undefined ? currentConfig.autoHideButtonsTimeout : 2500;
             if (delay <= 0) return;
             this.controlsBarAutoHideTimer = setTimeout(() => {
                 this.controlsBarAutoHideTimer = null;
@@ -3946,9 +4022,9 @@
                         const marginR = isInstagram ? 54 : 20;
                         const marginL = 10;
                         const barTop = vBottom - barHeight - 10;
-                        const scale2 = parseFloat(currentConfig.overlaySize) || 1;
+                        const scale = parseFloat(currentConfig.overlaySize) || 1;
                         const availWidth = Math.max(140, vWidth - marginL - marginR);
-                        const maxAllowed = scale2 > 1 ? availWidth / scale2 : availWidth;
+                        const maxAllowed = scale > 1 ? availWidth / scale : availWidth;
                         const maxW = Math.max(140, Math.min(maxAllowed, 600));
                         let left;
                         if (vWidth <= 720 || isInstagram) {
@@ -4068,7 +4144,7 @@
                 }
             }
             const scale = parseFloat(currentConfig.overlaySize) || 1;
-            const opacity = currentConfig.opacity !== void 0 ? parseFloat(currentConfig.opacity) : .9;
+            const opacity = currentConfig.opacity !== undefined ? parseFloat(currentConfig.opacity) : .9;
             const style = this.host.style;
             style.setProperty("--omni-opacity", opacity);
             style.setProperty("--omni-scale", scale);
@@ -4110,8 +4186,15 @@
                 this.isControlsForced = isForced;
                 if (isForced) {
                     this.controlsBar.classList.remove("hidden");
+                    this.controlsBar.classList.remove("hover-hidden");
+                    this.updatePosition();
+                    this.updateControlsBarState();
                 } else {
                     this.controlsBar.classList.add("hidden");
+                    this.controlsBar.classList.add("hover-hidden");
+                }
+                if (typeof this.updateProgressBarButtonState === "function") {
+                    this.updateProgressBarButtonState();
                 }
             }
             this.updateState();
@@ -4128,7 +4211,7 @@
             this.clearButtonsAutoHide();
             if (currentConfig.autoHideButtons === false) return;
             if (!this.isMinimized) return;
-            const delay = currentConfig.autoHideButtonsTimeout !== void 0 ? currentConfig.autoHideButtonsTimeout : 2500;
+            const delay = currentConfig.autoHideButtonsTimeout !== undefined ? currentConfig.autoHideButtonsTimeout : 2500;
             if (delay <= 0) return;
             this.autoHideButtonsTimer = setTimeout(() => {
                 this.autoHideButtonsTimer = null;
@@ -4352,7 +4435,7 @@
             }
         }
         getEffectiveVolume() {
-            if (this.effectiveVolume !== void 0) {
+            if (this.effectiveVolume !== undefined) {
                 return this.effectiveVolume;
             }
             return this.video ? this.video.volume : 1;
@@ -4363,7 +4446,7 @@
                 if (isManual) {
                     this._userExplicitlyAdjustedNativeVolume = true;
                 }
-                const prevVol = this.effectiveVolume !== void 0 ? this.effectiveVolume : this.video ? this.video.volume : 1;
+                const prevVol = this.effectiveVolume !== undefined ? this.effectiveVolume : this.video ? this.video.volume : 1;
                 const maxVol = currentConfig.volumeBoostEnabled ? 6 : 1;
                 let newVol = Math.round(targetVol * 100) / 100;
                 newVol = Math.max(0, Math.min(maxVol, newVol));
@@ -4625,7 +4708,7 @@
                     this._wasAudibleBeforePause = false;
                 }
                 let siteButtonClicked = false;
-                const playerContainer = this.video.closest && this.video.closest('#movie_player, .html5-video-player, ytd-player, ytd-shorts, ytd-reel-video-renderer, article, [role="presentation"], [data-testid="videoComponent"], .vp-video-wrapper, [data-player], .video-card') || null;
+                const playerContainer = this.video.closest && this.video.closest("#movie_player, .html5-video-player, ytd-player, ytd-shorts, ytd-reel-video-renderer, " + 'article, [role="presentation"], [data-testid="videoComponent"], .vp-video-wrapper, [data-player], .video-card') || null;
                 const ytMuteBtn = playerContainer ? playerContainer.querySelector(".ytp-mute-button") : null;
                 if (ytMuteBtn) {
                     ytMuteBtn.click();
@@ -4633,14 +4716,14 @@
                 }
                 if (!siteButtonClicked && playerContainer) {
                     if (!targetMuted) {
-                        const muteIndicator = playerContainer.querySelector('svg[aria-label="Audio is muted"], svg[aria-label="Audio is unavailable"], [data-e2e="video-sound-button"], button[data-testid="volume"], button[aria-label*="unmute" i], button[title*="unmute" i], button[aria-label*="volume off" i], button[aria-label*="sound off" i]');
+                        const muteIndicator = playerContainer.querySelector('svg[aria-label="Audio is muted"], svg[aria-label="Audio is unavailable"], ' + '[data-e2e="video-sound-button"], button[data-testid="volume"], ' + 'button[aria-label*="unmute" i], button[title*="unmute" i], ' + 'button[aria-label*="volume off" i], button[aria-label*="sound off" i]');
                         if (muteIndicator) {
                             const btn = muteIndicator.closest('button, [role="button"]') || muteIndicator;
                             btn.click();
                             siteButtonClicked = true;
                         }
                     } else {
-                        const audioIndicator = playerContainer.querySelector('svg[aria-label="Audio is playing"], [data-e2e="video-sound-button"], button[aria-label*="mute" i]:not([aria-label*="unmute" i]), button[title*="mute" i]:not([title*="unmute" i])');
+                        const audioIndicator = playerContainer.querySelector('svg[aria-label="Audio is playing"], ' + '[data-e2e="video-sound-button"], ' + 'button[aria-label*="mute" i]:not([aria-label*="unmute" i]), ' + 'button[title*="mute" i]:not([title*="unmute" i])');
                         if (audioIndicator) {
                             const btn = audioIndicator.closest('button, [role="button"]') || audioIndicator;
                             btn.click();
@@ -4686,8 +4769,8 @@
                     if (targetMuted) {
                         graph.gainNode.gain.value = 0;
                     } else {
-                        const effective2 = this.getEffectiveVolume();
-                        graph.gainNode.gain.value = effective2 > 1 ? effective2 : 1;
+                        const effective = this.getEffectiveVolume();
+                        graph.gainNode.gain.value = effective > 1 ? effective : 1;
                         resumeAudioGraph(graph);
                     }
                 }
@@ -4727,7 +4810,7 @@
         adjustSpeed(delta) {
             const currentRate = this.video ? this.video.playbackRate || 1 : 1;
             let newSpeed;
-            if (delta > 0 && currentRate <= .105 && Math.abs(delta - .1) > .01) {
+            if (delta > 0 && currentRate <= .105 && Math.abs(delta - .1) > .01 && Math.abs(delta - .05) > .01) {
                 newSpeed = Math.round(delta * 100) / 100;
             } else {
                 newSpeed = Math.round((currentRate + delta) * 100) / 100;
@@ -4758,14 +4841,14 @@
         }
         applyEffectiveSpeed(force = false) {
             if (!this.video) return;
-            if (!force && this._userConfiguredSpeed !== void 0) {
+            if (!force && this._userConfiguredSpeed !== undefined) {
                 return;
             }
             const domainSpeed = getDomainSpeed();
             let targetSpeed = null;
             if (domainSpeed !== null && domainSpeed > 0) {
                 targetSpeed = domainSpeed;
-            } else if (currentConfig.defaultSpeed !== void 0 && currentConfig.defaultSpeed !== null && !isNaN(currentConfig.defaultSpeed) && Number(currentConfig.defaultSpeed) > 0) {
+            } else if (currentConfig.defaultSpeed !== undefined && currentConfig.defaultSpeed !== null && !isNaN(currentConfig.defaultSpeed) && Number(currentConfig.defaultSpeed) > 0) {
                 targetSpeed = Number(currentConfig.defaultSpeed);
             } else if (force) {
                 targetSpeed = 1;
@@ -4795,14 +4878,14 @@
         }
         applyEffectiveVolume(force = false) {
             if (!this.video) return;
-            if (!force && this._userConfiguredVolume !== void 0) {
+            if (!force && this._userConfiguredVolume !== undefined) {
                 return;
             }
             const domainVol = getDomainVolume();
             let targetVol = null;
             if (domainVol !== null && domainVol >= 0) {
                 targetVol = domainVol;
-            } else if (currentConfig.defaultVolume !== void 0 && currentConfig.defaultVolume !== null && !isNaN(currentConfig.defaultVolume)) {
+            } else if (currentConfig.defaultVolume !== undefined && currentConfig.defaultVolume !== null && !isNaN(currentConfig.defaultVolume)) {
                 const rawDef = Number(currentConfig.defaultVolume);
                 const defVol = rawDef > 6 ? rawDef / 100 : rawDef;
                 targetVol = Math.max(0, Math.min(currentConfig.volumeBoostEnabled ? 6 : 1, defVol));
@@ -5028,7 +5111,7 @@
         scheduleOverlaysAutoMinimize() {
             this.clearOverlaysAutoMinimizeTimer();
             if (!currentConfig.autoMinimize || !this.isAnyOverlayOpen()) return;
-            const timeout = currentConfig.autoMinimizeTimeout !== void 0 ? currentConfig.autoMinimizeTimeout : 2500;
+            const timeout = currentConfig.autoMinimizeTimeout !== undefined ? currentConfig.autoMinimizeTimeout : 2500;
             this.overlaysAutoMinimizeTimer = setTimeout(() => {
                 if (this.isHoveringAnyOverlay() || this.isAnyOverlayInputFocused() || this.isSliderDragging) {
                     if (this.isAnyOverlayOpen()) {
@@ -5406,7 +5489,7 @@
                     this.video.currentTime = 0;
                 }
                 const playPromise = this.video.play();
-                if (playPromise !== void 0 && typeof playPromise.catch === "function") {
+                if (playPromise !== undefined && typeof playPromise.catch === "function") {
                     playPromise.catch(err => {});
                 }
                 this.showHUD("Playing");
@@ -5493,8 +5576,8 @@
                     if (typeof hostEl.closest === "function") {
                         const parentPlayer = hostEl.closest('.html5-video-player, [data-player], .player-container, shreddit-player, shreddit-player-2, .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]');
                         if (parentPlayer && typeof parentPlayer.querySelector === "function") {
-                            const btn2 = parentPlayer.querySelector(fsSelectors);
-                            if (btn2) return btn2;
+                            const btn = parentPlayer.querySelector(fsSelectors);
+                            if (btn) return btn;
                         }
                     }
                 }
@@ -5547,14 +5630,14 @@
             return false;
         }
         savePreFullscreenControlsState() {
-            if (this._wasControlsForcedBeforeFs === void 0 || this._wasControlsForcedBeforeFs === null) {
+            if (this._wasControlsForcedBeforeFs === undefined || this._wasControlsForcedBeforeFs === null) {
                 const isCurrentlyActive = !!(this.isControlsForced && this.controlsBar && !this.controlsBar.classList.contains("hidden"));
                 this._wasControlsForcedBeforeFs = isCurrentlyActive;
                 this._wasGlobalForcedBeforeFs = isControlsForcedGlobal;
             }
         }
         restorePreFullscreenControlsState() {
-            if (this._wasControlsForcedBeforeFs !== void 0 && this._wasControlsForcedBeforeFs !== null) {
+            if (this._wasControlsForcedBeforeFs !== undefined && this._wasControlsForcedBeforeFs !== null) {
                 const restoreState = this._wasControlsForcedBeforeFs;
                 const restoreGlobal = this._wasGlobalForcedBeforeFs;
                 this._wasControlsForcedBeforeFs = null;
@@ -6092,7 +6175,7 @@
             this._stopCorruptionWatchdog();
             this._isPageFullscreen = false;
             this._enteredWithNativeFs = false;
-            this._subtitlesActiveOnRegularPlayer = void 0;
+            this._subtitlesActiveOnRegularPlayer = undefined;
             if (this._fsOrigPause && this.video) {
                 this.video.pause = this._fsOrigPause;
                 this._fsOrigPause = null;
@@ -6197,8 +6280,8 @@
                                     el.style.removeProperty(prop);
                                 }
                             });
-                            if (saved.savedScrollTop !== void 0) el.scrollTop = saved.savedScrollTop;
-                            if (saved.savedScrollLeft !== void 0) el.scrollLeft = saved.savedScrollLeft;
+                            if (saved.savedScrollTop !== undefined) el.scrollTop = saved.savedScrollTop;
+                            if (saved.savedScrollLeft !== undefined) el.scrollLeft = saved.savedScrollLeft;
                         } else {
                             ancestorProps.forEach(prop => el.style.removeProperty(prop));
                         }
@@ -6828,7 +6911,7 @@
             if (this._userSubtitlesExplicitlyDisabled) return false;
             if (this._userSubtitlesExplicitlyEnabled) return true;
             const isFs = !!(this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video"));
-            if (isFs && this._subtitlesActiveOnRegularPlayer !== void 0) {
+            if (isFs && this._subtitlesActiveOnRegularPlayer !== undefined) {
                 return !!this._subtitlesActiveOnRegularPlayer;
             }
             const platformBtn = this.findPlatformSubtitlesButton();
@@ -6886,10 +6969,10 @@
                     const isPressed = platformBtn.getAttribute("aria-pressed") === "true" || platformBtn.getAttribute("aria-checked") === "true" || platformBtn.classList.contains("ytp-button-active") || platformBtn.classList.contains("vjs-active") || platformBtn.classList.contains("active");
                     if (isPressed) return true;
                 }
-                const player2 = this.video && typeof this.video.closest === "function" ? this.video.closest(".html5-video-player, ytd-video-preview, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, .video-card") : this.video ? this.video.parentElement : null;
+                const player = this.video && typeof this.video.closest === "function" ? this.video.closest(".html5-video-player, ytd-video-preview, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, .video-card") : this.video ? this.video.parentElement : null;
                 const searchRoots = [];
                 if (this._fsPlayerContainer && this._fsPlayerContainer.isConnected) searchRoots.push(this._fsPlayerContainer);
-                if (player2 && player2.isConnected && !searchRoots.includes(player2)) searchRoots.push(player2);
+                if (player && player.isConnected && !searchRoots.includes(player)) searchRoots.push(player);
                 if (fsEl && !searchRoots.includes(fsEl)) searchRoots.push(fsEl);
                 if (!searchRoots.includes(document)) searchRoots.push(document);
                 const captionSelectors = [ ".ytp-caption-window-container", ".caption-window", ".vjs-text-track-display", ".plyr__captions", ".jw-captions", ".player-captions-container", '[class*="caption-window"]', '[class*="captions-display"]', '[class*="subtitle-display"]' ];
@@ -7172,10 +7255,10 @@
             }
             const textOpSlider = this.subtitlesSettingsPopup.querySelector('.omni-sub-slider[data-key="textOpacity"]');
             const textOpVal = this.subtitlesSettingsPopup.querySelector('.omni-sub-value[data-val="textOpacity"]');
-            const textOpPct = Math.round((s.textOpacity !== void 0 ? s.textOpacity : 1) * 100);
+            const textOpPct = Math.round((s.textOpacity !== undefined ? s.textOpacity : 1) * 100);
             if (textOpSlider) textOpSlider.value = textOpPct;
             if (textOpVal) textOpVal.textContent = `${textOpPct}%`;
-            const isBgRemoved = s.removeBg !== void 0 ? !!s.removeBg : true;
+            const isBgRemoved = s.removeBg !== undefined ? !!s.removeBg : true;
             const removeBgToggle = this.subtitlesSettingsPopup.querySelector(".omni-sub-remove-bg-toggle");
             if (removeBgToggle) {
                 removeBgToggle.checked = isBgRemoved;
@@ -7202,7 +7285,7 @@
             }
             const bgOpSlider = this.subtitlesSettingsPopup.querySelector('.omni-sub-slider[data-key="bgOpacity"]');
             const bgOpVal = this.subtitlesSettingsPopup.querySelector('.omni-sub-value[data-val="bgOpacity"]');
-            const bgOpPct = Math.round((s.bgOpacity !== void 0 ? s.bgOpacity : .82) * 100);
+            const bgOpPct = Math.round((s.bgOpacity !== undefined ? s.bgOpacity : .82) * 100);
             if (bgOpSlider) bgOpSlider.value = bgOpPct;
             if (bgOpVal) bgOpVal.textContent = `${bgOpPct}%`;
             const posSlider = this.subtitlesSettingsPopup.querySelector('.omni-sub-slider[data-key="bottomOffset"]');
@@ -7219,8 +7302,8 @@
             const previewLine = this.subtitlesSettingsPopup.querySelector(".omni-sub-preview-line");
             if (!previewLine) return;
             const s = Object.assign({}, DEFAULT_SUBTITLE_STYLES, currentConfig.subtitleStyles);
-            const textRgba = hexToRgba(s.textColor || "#ffffff", s.textOpacity !== void 0 ? s.textOpacity : 1);
-            const bgRgba = s.removeBg ? "transparent" : hexToRgba(s.bgColor || "#08090f", s.bgOpacity !== void 0 ? s.bgOpacity : .82);
+            const textRgba = hexToRgba(s.textColor || "#ffffff", s.textOpacity !== undefined ? s.textOpacity : 1);
+            const bgRgba = s.removeBg ? "transparent" : hexToRgba(s.bgColor || "#08090f", s.bgOpacity !== undefined ? s.bgOpacity : .82);
             const shadowVal = "0 1px 3px rgba(0, 0, 0, 0.9), 0 0 2px #000000";
             const fontPercent = typeof s.fontSize === "number" && s.fontSize >= 50 && s.fontSize <= 200 ? Math.round(s.fontSize) : 100;
             const scale = fontPercent / 100;
@@ -7233,8 +7316,8 @@
         applySubtitleStyles(styles = currentConfig.subtitleStyles) {
             if (!this.subtitlesOverlay) return;
             const s = Object.assign({}, DEFAULT_SUBTITLE_STYLES, styles);
-            const textRgba = hexToRgba(s.textColor || "#ffffff", s.textOpacity !== void 0 ? s.textOpacity : 1);
-            const bgRgba = s.removeBg ? "transparent" : hexToRgba(s.bgColor || "#08090f", s.bgOpacity !== void 0 ? s.bgOpacity : .82);
+            const textRgba = hexToRgba(s.textColor || "#ffffff", s.textOpacity !== undefined ? s.textOpacity : 1);
+            const bgRgba = s.removeBg ? "transparent" : hexToRgba(s.bgColor || "#08090f", s.bgOpacity !== undefined ? s.bgOpacity : .82);
             const shadowVal = "0 1px 3px rgba(0, 0, 0, 0.9), 0 0 2px #000000";
             const fontPercent = typeof s.fontSize === "number" && s.fontSize >= 50 && s.fontSize <= 200 ? Math.round(s.fontSize) : 100;
             const scale = fontPercent / 100;
@@ -7339,7 +7422,7 @@
                 }
             }
             if (spaceHoldState && spaceHoldState.isHolding2x && spaceHoldState.controller === this) {
-                const targetHoldSpeed = currentConfig.holdSpaceSpeed !== void 0 ? Number(currentConfig.holdSpaceSpeed) || 2 : 2;
+                const targetHoldSpeed = currentConfig.holdSpaceSpeed !== undefined ? Number(currentConfig.holdSpaceSpeed) || 2 : 2;
                 if (Math.abs(this.video.playbackRate - targetHoldSpeed) > .01) {
                     this.setSpeed(targetHoldSpeed, false, false, false);
                     return;
@@ -7355,7 +7438,7 @@
             if (!this.video) return;
             if (this.video.volume < 1) {
                 this.effectiveVolume = this.video.volume;
-            } else if (this.effectiveVolume === void 0 || this.effectiveVolume <= 1) {
+            } else if (this.effectiveVolume === undefined || this.effectiveVolume <= 1) {
                 this.effectiveVolume = this.video.volume;
             }
             const graph = audioGraphMap.get(this.video);
@@ -7440,12 +7523,12 @@
                 } else {
                     iconSvg.classList.remove("is-spinning", "reverse", "is-landing");
                     if (!stopSpin) {
-                        if (this._hudAngle === void 0) this._hudAngle = 0;
+                        if (this._hudAngle === undefined) this._hudAngle = 0;
                         this._hudAngle += shouldReverse ? -120 : 120;
                         this._lastHUDWasReverse = shouldReverse;
                         iconSvg.style.transform = `rotate(${this._hudAngle}deg)`;
                     } else {
-                        if (this._hudAngle === void 0) this._hudAngle = 0;
+                        if (this._hudAngle === undefined) this._hudAngle = 0;
                         iconSvg.style.transform = `rotate(${this._hudAngle}deg)`;
                     }
                 }
@@ -8230,8 +8313,8 @@
             const isForcedFs = document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active");
             if (fsEl || isForcedFs) {
                 if (target.closest && target.closest(".omni-subtitles-settings-popup")) {
-                    const tag2 = target.tagName;
-                    if (tag2 === "INPUT" || tag2 === "TEXTAREA") return true;
+                    const tag = target.tagName;
+                    if (tag === "INPUT" || tag === "TEXTAREA") return true;
                 }
                 if (target.tagName === "BUTTON" || target.getAttribute && target.getAttribute("role") === "button") {
                     try {
@@ -8246,8 +8329,8 @@
                     return false;
                 }
                 if (fsEl === document.documentElement || fsEl === document.body) {
-                    const tag2 = target.tagName;
-                    if (tag2 === "INPUT" || tag2 === "TEXTAREA" || target.isContentEditable) {
+                    const tag = target.tagName;
+                    if (tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable) {
                         const rect = target.getBoundingClientRect ? target.getBoundingClientRect() : null;
                         if (target.offsetParent === null || !rect || rect.width <= 0 || rect.height <= 0 || rect.bottom < 0 || rect.top > window.innerHeight) {
                             try {
@@ -8377,8 +8460,8 @@
             }
             totalFrames++;
             if (totalFrames < maxFrames) {
-                const id2 = requestAnimationFrame(step);
-                activeFollowRafs.set(ctrl, id2);
+                const id = requestAnimationFrame(step);
+                activeFollowRafs.set(ctrl, id);
             } else {
                 ctrl.updatePosition();
                 activeFollowRafs.delete(ctrl);
@@ -8829,7 +8912,7 @@
         return activeControls.includes(requiredControl);
     }
     function matchKeyToAction(actionVal, code, e, isPlayCheck, isFsCheck) {
-        if (actionVal === void 0 || actionVal === null) return false;
+        if (actionVal === undefined || actionVal === null) return false;
         let list;
         if (Array.isArray(actionVal)) {
             list = actionVal;
@@ -8850,9 +8933,9 @@
     function getMatchingHotkeyAction(code, shortcuts, e) {
         if (!code && !e) return null;
         const sc = shortcuts || currentConfig.keyboardShortcuts || {};
-        const playPauseKey = sc.togglePlay !== void 0 ? sc.togglePlay : "Space";
+        const playPauseKey = sc.togglePlay !== undefined ? sc.togglePlay : "Space";
         if (matchKeyToAction(playPauseKey, code, e, true, false)) return "togglePlay";
-        const deactivateKey = sc.toggleDeactivate !== void 0 ? sc.toggleDeactivate : "KeyT";
+        const deactivateKey = sc.toggleDeactivate !== undefined ? sc.toggleDeactivate : "KeyT";
         if (matchKeyToAction(deactivateKey, code, e, false, false)) return "toggleDeactivate";
         if (matchKeyToAction(sc.speedUp, code, e, false, false)) return "speedUp";
         if (matchKeyToAction(sc.speedDown, code, e, false, false)) return "speedDown";
@@ -8872,7 +8955,7 @@
         if (matchKeyToAction(sc.frameForward, code, e, false, false)) return "frameForward";
         if (matchKeyToAction(sc.frameBackward, code, e, false, false)) return "frameBackward";
         if (matchKeyToAction(sc.popoutVideo, code, e, false, false)) return "popoutVideo";
-        const fsKey = sc.forceFullscreen !== void 0 ? sc.forceFullscreen : "KeyF";
+        const fsKey = sc.forceFullscreen !== undefined ? sc.forceFullscreen : "KeyF";
         if (matchKeyToAction(fsKey, code, e, false, true)) return "forceFullscreen";
         if (matchKeyToAction(sc.toggleSubtitles, code, e, false, false)) return "toggleSubtitles";
         if (matchKeyToAction(sc.toggleVisibility, code, e, false, false)) return "toggleVisibility";
@@ -8900,12 +8983,12 @@
                 document.querySelectorAll("#gvc-fullscreen-backdrop").forEach(b => {
                     try {
                         b.remove();
-                    } catch (e2) {}
+                    } catch (e) {}
                 });
                 document.querySelectorAll("#gvc-fs-placeholder, [data-gvc-fs-placeholder]").forEach(el => {
                     try {
                         el.remove();
-                    } catch (e2) {}
+                    } catch (e) {}
                 });
                 document.querySelectorAll(".gvc-page-fullscreen-suppressed").forEach(el => {
                     el.classList.remove("gvc-page-fullscreen-suppressed");
@@ -8917,7 +9000,7 @@
                 if (document.fullscreenElement) {
                     try {
                         document.exitFullscreen();
-                    } catch (e2) {}
+                    } catch (e) {}
                 }
                 didExit = true;
             }
@@ -9022,11 +9105,11 @@
                     if (reactivateKeyHoldState.timer) clearTimeout(reactivateKeyHoldState.timer);
                     if (reactivateKeyHoldState.hudTimer) clearTimeout(reactivateKeyHoldState.hudTimer);
                 }
-                const targetController4 = getActiveTargetController();
+                const targetController = getActiveTargetController();
                 const hudTimer = setTimeout(() => {
                     if (reactivateKeyHoldState && !reactivateKeyHoldState.triggered) {
                         reactivateKeyHoldState.hudShown = true;
-                        const notifyCtrl = targetController4 || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
+                        const notifyCtrl = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
                         if (notifyCtrl && typeof notifyCtrl.showHUD === "function") {
                             notifyCtrl.showHUD(`Hold to Reactivate (${holdToReactivate}s)...`);
                         }
@@ -9056,7 +9139,7 @@
                         if (currentConfig.holdClickAction !== "default") {
                             ensureYouTubeSpeedmasterSuppressStyle();
                         }
-                        const notify = targetController4 || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
+                        const notify = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
                         if (notify && typeof notify.showHUD === "function") {
                             notify.showHUD("Extension Reactivated");
                         }
@@ -9075,7 +9158,7 @@
             if (currentConfig.deactivateHotkeyMode === "deactivateOnly" && isCurrentlyDeactivated) {
                 return;
             }
-            const targetController3 = getActiveTargetController();
+            const targetController = getActiveTargetController();
             if (!isCurrentlyDeactivated && currentConfig.deactivateHotkeyMode === "toggle" && delay > 0) {
                 stopShortcutEvent(e);
                 activeInterceptedKeys.add(code);
@@ -9089,7 +9172,7 @@
                 restoreYouTubeSpeedmaster();
                 activeControllers.forEach(ctrl => ctrl.updateVisibility());
                 reportVideoPresence();
-                const ctrlToNotify = targetController3 || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
+                const ctrlToNotify = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
                 if (ctrlToNotify && typeof ctrlToNotify.showHUD === "function") {
                     ctrlToNotify.showHUD(`Extension Deactivated (${delay}s)`);
                 }
@@ -9114,7 +9197,7 @@
             stopShortcutEvent(e);
             activeInterceptedKeys.add(code);
             if (e.repeat) return;
-            toggleSiteDeactivation(targetController3);
+            toggleSiteDeactivation(targetController);
             return;
         }
         if (isGloballyPaused || isDomainExcluded()) {
@@ -9153,31 +9236,31 @@
             stopShortcutEvent(e);
             activeInterceptedKeys.add(code);
             if (e.repeat) return;
-            let targetController3 = getActiveTargetController();
-            if (!targetController3 || !targetController3.video || !targetController3.video.isConnected) {
+            let targetController = getActiveTargetController();
+            if (!targetController || !targetController.video || !targetController.video.isConnected) {
                 scanVideos();
-                targetController3 = getActiveTargetController();
+                targetController = getActiveTargetController();
             }
-            if (targetController3 && targetController3.video) {
-                targetController3.seekToSegment(digitMatch);
+            if (targetController && targetController.video) {
+                targetController.seekToSegment(digitMatch);
             }
             return;
         }
-        let targetController2 = getActiveTargetController();
-        if (!targetController2 || !targetController2.video || !targetController2.video.isConnected) {
+        let targetController = getActiveTargetController();
+        if (!targetController || !targetController.video || !targetController.video.isConnected) {
             scanVideos();
-            targetController2 = getActiveTargetController();
+            targetController = getActiveTargetController();
         }
-        if (!targetController2 || !targetController2.video) {
+        if (!targetController || !targetController.video) {
             const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
             const root = fsEl && fsEl !== document.documentElement && fsEl !== document.body ? fsEl : document;
             const anyVid = root.querySelector ? root.querySelector("video") : null;
             if (anyVid) {
                 scanVideos();
-                targetController2 = activeControllers.get(anyVid) || getActiveTargetController();
+                targetController = activeControllers.get(anyVid) || getActiveTargetController();
             }
         }
-        if (!targetController2 || !targetController2.video) {
+        if (!targetController || !targetController.video) {
             if (action === "nextVideo") {
                 stopShortcutEvent(e);
                 activeInterceptedKeys.add(code);
@@ -9217,7 +9300,7 @@
                     document.querySelectorAll("#gvc-fullscreen-backdrop").forEach(b => {
                         try {
                             b.remove();
-                        } catch (e2) {}
+                        } catch (e) {}
                     });
                 } else {
                     const allVids = findAllVideos(document);
@@ -9288,29 +9371,29 @@
         }
         stopShortcutEvent(e);
         activeInterceptedKeys.add(code);
-        executeShortcutAction(action, targetController2, e, code);
+        executeShortcutAction(action, targetController, e, code);
     }
-    function executeShortcutAction(action, targetController2, e, code) {
-        if (!targetController2 || !targetController2.video) return;
+    function executeShortcutAction(action, targetController, e, code) {
+        if (!targetController || !targetController.video) return;
         switch (action) {
           case "togglePlay":
-            if (!currentConfig.holdSpaceSpeedEnabled || code !== "Space" && !isSpaceKey(code, e)) {
+            if (!currentConfig.holdSpaceSpeedEnabled) {
                 if (!e.repeat) {
-                    targetController2.togglePlayPause();
+                    targetController.togglePlayPause();
                 }
                 break;
             }
-            const targetHoldSpeed = currentConfig.holdSpaceSpeed !== void 0 ? Number(currentConfig.holdSpaceSpeed) || 2 : 2;
+            const targetHoldSpeed = currentConfig.holdSpaceSpeed !== undefined ? Number(currentConfig.holdSpaceSpeed) || 2 : 2;
             if (!e.repeat) {
                 if (spaceHoldState && spaceHoldState.timer) {
                     clearTimeout(spaceHoldState.timer);
                 }
-                const currentRate = targetController2.video.playbackRate || 1;
-                const wasPaused = targetController2.video.paused;
+                const currentRate = targetController.video.playbackRate || 1;
+                const wasPaused = targetController.video.paused;
                 const timer = setTimeout(() => {
                     if (spaceHoldState && !spaceHoldState.isHolding2x) {
                         spaceHoldState.isHolding2x = true;
-                        const ctrl = spaceHoldState.controller || targetController2;
+                        const ctrl = spaceHoldState.controller || targetController;
                         if (ctrl && ctrl.video && ctrl.video.isConnected) {
                             if (ctrl.video.paused) {
                                 ctrl.video.play().catch(() => {});
@@ -9325,7 +9408,7 @@
                     startTime: Date.now(),
                     previousSpeed: currentRate,
                     wasPaused: wasPaused,
-                    controller: targetController2,
+                    controller: targetController,
                     timer: timer,
                     isHolding2x: false
                 };
@@ -9336,7 +9419,7 @@
                         spaceHoldState.timer = null;
                     }
                     spaceHoldState.isHolding2x = true;
-                    const ctrl = spaceHoldState.controller || targetController2;
+                    const ctrl = spaceHoldState.controller || targetController;
                     if (ctrl && ctrl.video && ctrl.video.isConnected) {
                         if (ctrl.video.paused) {
                             ctrl.video.play().catch(() => {});
@@ -9350,32 +9433,32 @@
 
           case "speedUp":
             isGlobalKeyReverse = false;
-            targetController2.adjustSpeed(currentConfig.speedJump || .25);
+            targetController.adjustSpeed(currentConfig.speedJump || .25);
             break;
 
           case "speedDown":
             isGlobalKeyReverse = true;
-            targetController2.adjustSpeed(-(currentConfig.speedJump || .25));
+            targetController.adjustSpeed(-(currentConfig.speedJump || .25));
             break;
 
           case "resetSpeed":
             isGlobalKeyReverse = false;
-            targetController2.setSpeed(1);
+            targetController.setSpeed(1);
             break;
 
           case "volumeUp":
             isGlobalKeyReverse = false;
-            targetController2.adjustVolume(currentConfig.volumeJump || .1);
+            targetController.adjustVolume(currentConfig.volumeJump || .1);
             break;
 
           case "volumeDown":
             isGlobalKeyReverse = true;
-            targetController2.adjustVolume(-(currentConfig.volumeJump || .1));
+            targetController.adjustVolume(-(currentConfig.volumeJump || .1));
             break;
 
           case "toggleMute":
             if (e.repeat) return;
-            targetController2.toggleMute();
+            targetController.toggleMute();
             break;
 
           case "toggleFavoriteSpeed":
@@ -9386,14 +9469,14 @@
                     if (favoriteSpeedHoldState && favoriteSpeedHoldState.timer) {
                         clearTimeout(favoriteSpeedHoldState.timer);
                     }
-                    const currentRate = targetController2.video.playbackRate || 1;
-                    const wasPaused = targetController2.video.paused;
+                    const currentRate = targetController.video.playbackRate || 1;
+                    const wasPaused = targetController.video.paused;
                     let timer = null;
                     if (isHoldEnabled) {
                         timer = setTimeout(() => {
                             if (favoriteSpeedHoldState && !favoriteSpeedHoldState.isHolding) {
                                 favoriteSpeedHoldState.isHolding = true;
-                                const ctrl = favoriteSpeedHoldState.controller || targetController2;
+                                const ctrl = favoriteSpeedHoldState.controller || targetController;
                                 if (ctrl && ctrl.video && ctrl.video.isConnected) {
                                     if (ctrl.video.paused) {
                                         ctrl.video.play().catch(() => {});
@@ -9409,7 +9492,7 @@
                         startTime: Date.now(),
                         previousSpeed: currentRate,
                         wasPaused: wasPaused,
-                        controller: targetController2,
+                        controller: targetController,
                         timer: timer,
                         isHolding: false,
                         repeated: false
@@ -9422,7 +9505,7 @@
                             favoriteSpeedHoldState.timer = null;
                         }
                         favoriteSpeedHoldState.isHolding = true;
-                        const ctrl = favoriteSpeedHoldState.controller || targetController2;
+                        const ctrl = favoriteSpeedHoldState.controller || targetController;
                         if (ctrl && ctrl.video && ctrl.video.isConnected) {
                             if (ctrl.video.paused) {
                                 ctrl.video.play().catch(() => {});
@@ -9443,14 +9526,14 @@
                     if (superSpeedHoldState && superSpeedHoldState.timer) {
                         clearTimeout(superSpeedHoldState.timer);
                     }
-                    const currentRate = targetController2.video.playbackRate || 1;
-                    const wasPaused = targetController2.video.paused;
+                    const currentRate = targetController.video.playbackRate || 1;
+                    const wasPaused = targetController.video.paused;
                     let timer = null;
                     if (isHoldEnabled) {
                         timer = setTimeout(() => {
                             if (superSpeedHoldState && !superSpeedHoldState.isHolding) {
                                 superSpeedHoldState.isHolding = true;
-                                const ctrl = superSpeedHoldState.controller || targetController2;
+                                const ctrl = superSpeedHoldState.controller || targetController;
                                 if (ctrl && ctrl.video && ctrl.video.isConnected) {
                                     if (ctrl.video.paused) {
                                         ctrl.video.play().catch(() => {});
@@ -9466,7 +9549,7 @@
                         startTime: Date.now(),
                         previousSpeed: currentRate,
                         wasPaused: wasPaused,
-                        controller: targetController2,
+                        controller: targetController,
                         timer: timer,
                         isHolding: false,
                         repeated: false
@@ -9479,7 +9562,7 @@
                             superSpeedHoldState.timer = null;
                         }
                         superSpeedHoldState.isHolding = true;
-                        const ctrl = superSpeedHoldState.controller || targetController2;
+                        const ctrl = superSpeedHoldState.controller || targetController;
                         if (ctrl && ctrl.video && ctrl.video.isConnected) {
                             if (ctrl.video.paused) {
                                 ctrl.video.play().catch(() => {});
@@ -9493,38 +9576,38 @@
             }
 
           case "toggleRepeat":
-            targetController2.toggleRepeat();
+            targetController.toggleRepeat();
             break;
 
           case "shortSkipForward":
             isGlobalKeyReverse = false;
-            targetController2.seek(currentConfig.shortSkipDuration || 5);
+            targetController.seek(currentConfig.shortSkipDuration || 5);
             break;
 
           case "shortSkipBackward":
             isGlobalKeyReverse = true;
-            targetController2.seek(-(currentConfig.shortSkipDuration || 5));
+            targetController.seek(-(currentConfig.shortSkipDuration || 5));
             break;
 
           case "longSkipForward":
             isGlobalKeyReverse = false;
-            targetController2.seek(currentConfig.longSkipDuration || 30);
+            targetController.seek(currentConfig.longSkipDuration || 30);
             break;
 
           case "longSkipBackward":
             isGlobalKeyReverse = true;
-            targetController2.seek(-(currentConfig.longSkipDuration || 30));
+            targetController.seek(-(currentConfig.longSkipDuration || 30));
             break;
 
           case "nextVideo":
             if (e.repeat) return;
-            targetController2.nextVideo();
+            targetController.nextVideo();
             scheduleHoverCheckAfterNavigation();
             break;
 
           case "prevVideo":
             if (e.repeat) return;
-            targetController2.previousVideo();
+            targetController.previousVideo();
             scheduleHoverCheckAfterNavigation();
             break;
 
@@ -9538,7 +9621,7 @@
                     clearInterval(frameHoldState.interval);
                     frameHoldState = null;
                 }
-                targetController2.stepFrame(dir);
+                targetController.stepFrame(dir);
                 const interval = setInterval(() => {
                     if (frameHoldState && frameHoldState.controller && frameHoldState.controller.video && frameHoldState.controller.video.isConnected) {
                         frameHoldState.controller.stepFrame(dir);
@@ -9553,26 +9636,26 @@
                     code: code,
                     action: action,
                     interval: interval,
-                    controller: targetController2
+                    controller: targetController
                 };
                 break;
             }
 
           case "popoutVideo":
-            targetController2.togglePiP();
+            targetController.togglePiP();
             break;
 
           case "forceFullscreen":
-            targetController2.toggleFullscreen();
+            targetController.toggleFullscreen();
             break;
 
           case "toggleSubtitles":
-            targetController2.toggleSubtitles();
+            targetController.toggleSubtitles();
             break;
 
           case "toggleVideoControls":
             if (!isControlActiveForAction("toggleVideoControls")) break;
-            toggleGlobalControlsBar(targetController2);
+            toggleGlobalControlsBar(targetController);
             break;
 
           case "toggleVisibility":
@@ -9582,7 +9665,7 @@
                 hideRestoreTimer = null;
             }
             if (isGloballyHidden) {
-                restoreControlsVisibility(targetController2);
+                restoreControlsVisibility(targetController);
             } else {
                 isGloballyHidden = true;
                 if (activeHoveredCtrl) {
@@ -9594,13 +9677,13 @@
                     if (typeof ctrl.setSubControlsVisible === "function") ctrl.setSubControlsVisible(false);
                     ctrl.updateVisibility();
                 });
-                targetController2.showHUD("Controls Hidden");
+                targetController.showHUD("Controls Hidden");
                 const duration = parseFloat(currentConfig.hideControlsDuration) || 0;
                 if (duration > 0 && !currentConfig.defaultHidden) {
                     hideRestoreTimer = setTimeout(() => {
                         hideRestoreTimer = null;
                         if (isGloballyHidden) {
-                            restoreControlsVisibility(targetController2);
+                            restoreControlsVisibility(targetController);
                         }
                     }, duration * 1e3);
                 }
@@ -9637,8 +9720,8 @@
             }
         }
         if (isGloballyPaused || isDomainExcluded()) {
-            const deactivateKey2 = shortcuts.toggleDeactivate !== void 0 ? shortcuts.toggleDeactivate : "KeyT";
-            if (reactivateKeyHoldState && (matchKeyToAction(deactivateKey2, code, e, false, false) || !deactivateKey2 && code === "KeyT" || reactivateKeyHoldState.code && code === reactivateKeyHoldState.code)) {
+            const deactivateKey = shortcuts.toggleDeactivate !== undefined ? shortcuts.toggleDeactivate : "KeyT";
+            if (reactivateKeyHoldState && (matchKeyToAction(deactivateKey, code, e, false, false) || !deactivateKey && code === "KeyT" || reactivateKeyHoldState.code && code === reactivateKeyHoldState.code)) {
                 if (reactivateKeyHoldState.timer) {
                     clearTimeout(reactivateKeyHoldState.timer);
                     reactivateKeyHoldState.timer = null;
@@ -9658,7 +9741,7 @@
             isGlobalKeyReverse = false;
             return;
         }
-        const playKey = shortcuts.togglePlay !== void 0 ? shortcuts.togglePlay : "Space";
+        const playKey = shortcuts.togglePlay !== undefined ? shortcuts.togglePlay : "Space";
         const isPlaySpaceAssigned = matchKeyToAction(playKey, "Space", null, false, false);
         const isSpaceRelease = isPlaySpaceAssigned && isSpaceKey(code, e) || spaceHoldState && (code === spaceHoldState.code || isSpaceKey(spaceHoldState.code, null));
         const isIntercepted = activeInterceptedKeys.has(code) || isSpaceRelease && activeInterceptedKeys.has("Space");
@@ -9759,7 +9842,7 @@
             }
             frameHoldState = null;
         }
-        const deactivateKey = shortcuts.toggleDeactivate !== void 0 ? shortcuts.toggleDeactivate : "KeyT";
+        const deactivateKey = shortcuts.toggleDeactivate !== undefined ? shortcuts.toggleDeactivate : "KeyT";
         if (reactivateKeyHoldState && (code === reactivateKeyHoldState.code || matchKeyToAction(deactivateKey, code, e, false, false))) {
             if (reactivateKeyHoldState.timer) {
                 clearTimeout(reactivateKeyHoldState.timer);
@@ -9786,7 +9869,7 @@
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (isGloballyPaused || isDomainExcluded()) return;
         if (activeControllers.size === 0) return;
-        const playKey = currentConfig.keyboardShortcuts && currentConfig.keyboardShortcuts.togglePlay !== void 0 ? currentConfig.keyboardShortcuts.togglePlay : "Space";
+        const playKey = currentConfig.keyboardShortcuts && currentConfig.keyboardShortcuts.togglePlay !== undefined ? currentConfig.keyboardShortcuts.togglePlay : "Space";
         if (matchKeyToAction(playKey, e.code, e, true, false) || activeInterceptedKeys.has(e.code) || getMatchingHotkeyAction(e.code, null, e)) {
             stopShortcutEvent(e);
             return;

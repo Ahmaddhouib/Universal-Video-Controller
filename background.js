@@ -41,6 +41,7 @@ const DEFAULT_CONFIG = {
     defaultMuted: false,
     siteMuteRules: {},
     defaultLoopState: "doNothing",
+    defaultProgressBar: false,
     siteLoopRules: {},
     sitePlayRules: {},
     segmentControl1To9: "force",
@@ -53,12 +54,7 @@ const DEFAULT_CONFIG = {
     hideCursorOnInactivity: true,
     hideCursorTimeout: 2.5,
     autoScrollShorts: false,
-    autoScrollShortsPresets: {
-        youtube: true,
-        instagram: true,
-        facebook: true
-    },
-    autoScrollShortsCustom: [],
+    autoScrollShortsCustom: [ "youtube.com/shorts/", "instagram.com/reels/", "facebook.com/reel/" ],
     dismissedSettingsReloadTip: false,
     dismissedPopupReloadTip: false,
     uiTheme: "auto",
@@ -234,6 +230,9 @@ chrome.runtime.onInstalled.addListener(async details => {
         if (![ "default", "boost", "favorite", "super" ].includes(merged.holdClickAction)) {
             merged.holdClickAction = DEFAULT_CONFIG.holdClickAction;
         }
+        if (typeof merged.defaultProgressBar !== "boolean") {
+            merged.defaultProgressBar = merged.defaultProgressBarState === "show";
+        }
         if (typeof merged.autoReactivateDelay !== "number" || isNaN(merged.autoReactivateDelay)) {
             merged.autoReactivateDelay = 0;
         } else {
@@ -263,19 +262,19 @@ chrome.runtime.onInstalled.addListener(async details => {
         if (!merged.keyboardShortcuts.forceFullscreen) {
             merged.keyboardShortcuts.forceFullscreen = "KeyF";
         }
-        if (merged.glowEnabled === void 0) {
+        if (merged.glowEnabled === undefined) {
             merged.glowEnabled = true;
         }
-        if (merged.deactivateHotkeyMode === void 0) {
+        if (merged.deactivateHotkeyMode === undefined) {
             merged.deactivateHotkeyMode = "deactivateOnly";
         }
-        if (merged.keyboardShortcuts.toggleDeactivate === void 0) {
+        if (merged.keyboardShortcuts.toggleDeactivate === undefined) {
             merged.keyboardShortcuts.toggleDeactivate = "KeyT";
         }
-        if (merged.keyboardShortcuts.nextVideo === void 0) {
+        if (merged.keyboardShortcuts.nextVideo === undefined) {
             merged.keyboardShortcuts.nextVideo = "KeyK";
         }
-        if (merged.keyboardShortcuts.prevVideo === void 0) {
+        if (merged.keyboardShortcuts.prevVideo === undefined) {
             merged.keyboardShortcuts.prevVideo = "KeyJ";
         }
         if (!merged.keyboardShortcuts.toggleVideoControls) {
@@ -330,7 +329,7 @@ function updateTabVideoPresence(tabId, frameId, videoCount) {
         frameMap = new Map;
         tabVideoCounts.set(numericTabId, frameMap);
     }
-    frameMap.set(frameId !== void 0 ? frameId : 0, videoCount || 0);
+    frameMap.set(frameId !== undefined ? frameId : 0, videoCount || 0);
     let totalVideos = 0;
     for (const count of frameMap.values()) {
         totalVideos += count;
@@ -360,7 +359,7 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
                         type: "queryVideoPresence"
                     }, res => {
                         if (chrome.runtime && chrome.runtime.lastError) return;
-                        if (res && res.videoCount !== void 0) {
+                        if (res && res.videoCount !== undefined) {
                             updateTabVideoPresence(tabId, 0, res.videoCount);
                         }
                     });
@@ -386,7 +385,7 @@ try {
                     type: "queryVideoPresence"
                 }, res => {
                     if (chrome.runtime && chrome.runtime.lastError) return;
-                    if (res && res.videoCount !== void 0) {
+                    if (res && res.videoCount !== undefined) {
                         updateTabVideoPresence(tabs[0].id, 0, res.videoCount);
                     }
                 });
@@ -432,7 +431,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     switch (message.type) {
       case "videoPresence":
         if (sender && sender.tab && sender.tab.id) {
-            const count = message.videoCount !== void 0 ? Number(message.videoCount) : message.hasVideo ? 1 : 0;
+            const count = message.videoCount !== undefined ? Number(message.videoCount) : message.hasVideo ? 1 : 0;
             updateTabVideoPresence(sender.tab.id, sender.frameId, count);
         }
         sendResponse({

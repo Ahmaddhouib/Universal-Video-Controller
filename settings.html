@@ -365,7 +365,7 @@
 
         
         <div class="config-card">
-          <h2 class="card-title">Multipliers</h2>
+          <h2 class="card-title">Speed & Step Multipliers</h2>
 
           <div class="setting-row">
             <div class="setting-info">
@@ -375,6 +375,7 @@
               >
             </div>
             <select id="speedJump" class="input-select">
+              <option value="0.05">0.05x</option>
               <option value="0.1">0.10x</option>
               <option value="0.25" selected>0.25x</option>
               <option value="0.5">0.50x</option>
@@ -395,67 +396,6 @@
               <option value="0.15">15%</option>
               <option value="0.2">20%</option>
             </select>
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Favorite Speed</span>
-              <span class="setting-desc"
-                >Speed target triggered by
-                <kbd class="tip-kbd" id="favoriteSpeedKeyDesc">Q</kbd
-                ><span id="favoriteSpeedHoldDesc">
-                  (or hold to boost)</span
-                ></span
-              >
-            </div>
-            <input
-              type="number"
-              id="favoriteSpeed"
-              class="input-number"
-              min="1.0"
-              max="10.0"
-              step="0.25"
-              value="1.5"
-            />
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Super Speed</span>
-              <span class="setting-desc"
-                >Turbo speed target triggered by
-                <kbd class="tip-kbd" id="superSpeedKeyDesc">E</kbd
-                ><span id="superSpeedHoldDesc"> (or hold to boost)</span></span
-              >
-            </div>
-            <input
-              type="number"
-              id="superSpeed"
-              class="input-number"
-              min="1.5"
-              max="16.0"
-              step="0.25"
-              value="2.5"
-            />
-          </div>
-
-          <div class="setting-row" id="holdSpaceSpeedRow">
-            <div class="setting-info">
-              <span class="setting-label">Hold Space Speed</span>
-              <span class="setting-desc"
-                >Custom speed multiplier while holding
-                <kbd class="tip-kbd" id="spaceSpeedKeyDescVal">Space</kbd></span
-              >
-            </div>
-            <input
-              type="number"
-              id="holdSpaceSpeed"
-              class="input-number"
-              min="1.0"
-              max="16.0"
-              step="0.25"
-              value="2.0"
-            />
           </div>
 
           <div class="setting-row">
@@ -507,14 +447,74 @@
               <span>sec</span>
             </div>
           </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Favorite Speed</span>
+              <span class="setting-desc"
+                >Speed target triggered by
+                <kbd class="tip-kbd" id="favoriteSpeedKeyDesc">Q</kbd
+                ><span id="favoriteSpeedHoldDesc">
+                  (or hold to boost)</span
+                ></span
+              >
+            </div>
+            <input
+              type="number"
+              id="favoriteSpeed"
+              class="input-number"
+              min="1.0"
+              max="10.0"
+              step="0.25"
+              value="1.5"
+            />
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Super Speed</span>
+              <span class="setting-desc"
+                >Turbo speed target triggered by
+                <kbd class="tip-kbd" id="superSpeedKeyDesc">E</kbd
+                ><span id="superSpeedHoldDesc"> (or hold to boost)</span></span
+              >
+            </div>
+            <input
+              type="number"
+              id="superSpeed"
+              class="input-number"
+              min="1.5"
+              max="16.0"
+              step="0.25"
+              value="2.5"
+            />
+          </div>
+
+          <div class="setting-row" id="holdSpaceSpeedRow">
+            <div class="setting-info">
+              <span class="setting-label"
+                >Hold <span id="holdSpaceSpeedKeyTitle">Space</span> Speed</span
+              >
+              <span class="setting-desc"
+                >Custom speed multiplier while holding
+                <kbd class="tip-kbd" id="spaceSpeedKeyDescVal">Space</kbd></span
+              >
+            </div>
+            <input
+              type="number"
+              id="holdSpaceSpeed"
+              class="input-number"
+              min="1.0"
+              max="16.0"
+              step="0.25"
+              value="2.0"
+            />
+          </div>
         </div>
 
         
-        <div class="config-card">
-          <h2 class="card-title">Behavior & Options</h2>
-
-          
-          <h3 class="setting-subsection-title">Control</h3>
+        <div class="config-card" id="behaviorSection">
+          <h2 class="card-title">Behavior</h2>
 
           <div class="setting-row">
             <div class="setting-info">
@@ -532,16 +532,31 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Default Video State</span>
+              <span class="setting-label">Hold Click Action</span>
               <span class="setting-desc"
-                >Action when a video is detected</span
+                >Action when clicking and holding over the video: speed boost,
+                favorite speed, super speed, or default</span
               >
             </div>
-            <select id="defaultVideoState" class="input-select">
-              <option value="doNothing" selected>Default</option>
-              <option value="pause">Pause</option>
-              <option value="play">Play</option>
+            <select id="holdClickAction" class="input-select">
+              <option value="default">Default</option>
+              <option value="boost" selected>Speed Boost</option>
+              <option value="favorite">Favorite Speed</option>
+              <option value="super">Super Speed</option>
             </select>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Volume Boost (Up to 600%)</span>
+              <span class="setting-desc"
+                >Amplify audio up to 600% using Web Audio gain</span
+              >
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="volumeBoostEnabled" />
+              <span class="slider"></span>
+            </label>
           </div>
 
           <div class="setting-row">
@@ -555,22 +570,6 @@
               <option value="doNothing" selected>Default</option>
               <option value="volume">Adjust Volume</option>
               <option value="speed">Adjust Speed</option>
-            </select>
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Hold Click Action</span>
-              <span class="setting-desc"
-                >Action when clicking and holding over the video: boost speed,
-                favorite speed, super speed, or default</span
-              >
-            </div>
-            <select id="holdClickAction" class="input-select">
-              <option value="default">Default</option>
-              <option value="boost" selected>Boost Speed</option>
-              <option value="favorite">Favorite Speed</option>
-              <option value="super">Super Speed</option>
             </select>
           </div>
 
@@ -712,213 +711,24 @@
               <span>sec</span>
             </div>
           </div>
+        </div>
 
-          
-          <h3 class="setting-subsection-title">Speed</h3>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Default Video Speed</span>
-              <span class="setting-desc"
-                >Initial playback speed when a video starts (0.10x -
-                16.00x)</span
-              >
-            </div>
-            <div class="input-unit">
-              <input
-                type="number"
-                id="defaultSpeed"
-                class="input-number"
-                min="0.1"
-                max="16"
-                step="0.05"
-                value="1.00"
-                placeholder="1.00"
-              />
-              <span>x</span>
-            </div>
-          </div>
-
-          
-          <h3 class="setting-subsection-title">Volume</h3>
+        
+        <div class="config-card" id="displaySection">
+          <h2 class="card-title">Display</h2>
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Default Volume</span>
+              <span class="setting-label">Interface Appearance</span>
               <span class="setting-desc"
-                >Initial playback volume for detected videos</span
+                >Auto-detect system theme, or force Dark or Light theme</span
               >
             </div>
-            <div class="default-volume-controls">
-              <div class="input-unit">
-                <input
-                  type="number"
-                  id="defaultVolume"
-                  class="input-number"
-                  min="0"
-                  max="600"
-                  step="5"
-                  value="100"
-                />
-                <span>%</span>
-              </div>
-              <label
-                class="default-mute-toggle"
-                title="Start videos muted by default"
-              >
-                <input type="checkbox" id="defaultMuted" />
-                <span class="default-mute-box">
-                  <svg
-                    class="default-mute-icon"
-                    viewBox="0 0 24 24"
-                    width="14"
-                    height="14"
-                  >
-                    <path
-                      d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"
-                      fill="currentColor"
-                    />
-                  </svg>
-                  <span class="default-mute-text" id="defaultMuteText"
-                    >Mute</span
-                  >
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Volume Boost (Up to 600%)</span>
-              <span class="setting-desc"
-                >Amplify audio up to 600% using Web Audio gain</span
-              >
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="volumeBoostEnabled" />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          
-          <h3 class="setting-subsection-title">Loop</h3>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Default Loop State</span>
-              <span class="setting-desc"
-                >Action when a video is detected
-                </span
-              >
-            </div>
-            <select id="defaultLoopState" class="input-select">
-              <option value="doNothing" selected>Default</option>
-              <option value="loop">Loop</option>
-              <option value="unloop">Don't Loop</option>
+            <select id="uiTheme" class="input-select">
+              <option value="auto" selected>Auto (System Theme)</option>
+              <option value="dark">Dark Theme</option>
+              <option value="light">Light Theme</option>
             </select>
-          </div>
-
-          
-          <h3 class="setting-subsection-title">Display</h3>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Auto-Hide Cursor on Video</span>
-              <span class="setting-desc"
-                >Hide mouse cursor after inactivity while hovering over a
-                video</span
-              >
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="hideCursorOnInactivity" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="setting-row" id="hideCursorTimeoutRow">
-            <div class="setting-info">
-              <span class="setting-label">Cursor Inactivity Delay</span>
-              <span class="setting-desc">Duration before hiding the cursor</span>
-            </div>
-            <div class="input-unit">
-              <input
-                type="number"
-                id="hideCursorTimeout"
-                class="input-number"
-                min="0.5"
-                max="30"
-                step="0.5"
-                value="2.5"
-              />
-              <span>sec</span>
-            </div>
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Show Hotkey HUD Notifications</span>
-              <span class="setting-desc"
-                >Display on-screen popup notifications (e.g. Volume, Speed,
-                Paused) when using hotkeys</span
-              >
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="showHotkeyHUD" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="setting-row" id="persistentSpeedBoostHUDRow">
-            <div class="setting-info">
-              <span class="setting-label">Keep HUD Visible While Holding Speed Buttons</span>
-              <span class="setting-desc"
-                >Keep the on-screen speed HUD Notification visible for the entire
-                duration of a speed button hold</span
-              >
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="persistentSpeedBoostHUD" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Start Hidden</span>
-              <span class="setting-desc"
-                >Controller button and Video Controls hidden until hotkey <kbd
-                  class="tip-kbd"
-                  id="startHiddenKeyDesc"
-                  >H</kbd
-                > is pressed</span
-              >
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="defaultHidden" />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="setting-row" id="hideControlsDurationRow">
-            <div class="setting-info">
-              <span class="setting-label">Auto-Restore Controller Delay</span>
-              <span class="setting-desc"
-                >Duration for the controller to remain hidden after pressing <kbd class="tip-kbd" id="autoRestoreHideKeyDesc">H</kbd> or clicking Hide before automatically reappearing (0 = stay hidden until manually restored).</span
-              >
-            </div>
-            <div class="input-unit">
-              <input
-                type="number"
-                id="hideControlsDuration"
-                class="input-number"
-                min="0"
-                max="60"
-                step="0.5"
-                value="0"
-                placeholder="0"
-              />
-              <span>sec</span>
-            </div>
           </div>
 
           <div class="setting-row">
@@ -1047,16 +857,104 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Interface Appearance</span>
+              <span class="setting-label">Show Hotkey HUD Notifications</span>
               <span class="setting-desc"
-                >Auto-detect system theme, or force Dark or Light theme</span
+                >Display on-screen popup notifications (e.g. Volume, Speed,
+                Paused) when using hotkeys</span
               >
             </div>
-            <select id="uiTheme" class="input-select">
-              <option value="auto" selected>Auto (System Theme)</option>
-              <option value="dark">Dark Theme</option>
-              <option value="light">Light Theme</option>
-            </select>
+            <label class="switch">
+              <input type="checkbox" id="showHotkeyHUD" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row" id="persistentSpeedBoostHUDRow">
+            <div class="setting-info">
+              <span class="setting-label">Keep HUD Visible While Holding Speed Buttons</span>
+              <span class="setting-desc"
+                >Keep the on-screen speed HUD Notification visible for the entire
+                duration of a speed button hold</span
+              >
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="persistentSpeedBoostHUD" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Start Hidden</span>
+              <span class="setting-desc"
+                >Controller button and Video Controls hidden until hotkey <kbd
+                  class="tip-kbd"
+                  id="startHiddenKeyDesc"
+                  >H</kbd
+                > is pressed</span
+              >
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="defaultHidden" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row" id="hideControlsDurationRow">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Restore Controller Delay</span>
+              <span class="setting-desc"
+                >Duration for the controller to remain hidden after pressing <kbd class="tip-kbd" id="autoRestoreHideKeyDesc">H</kbd> or clicking Hide before automatically reappearing (0 = stay hidden until manually restored).</span
+              >
+            </div>
+            <div class="input-unit">
+              <input
+                type="number"
+                id="hideControlsDuration"
+                class="input-number"
+                min="0"
+                max="60"
+                step="0.5"
+                value="0"
+                placeholder="0"
+              />
+              <span>sec</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Hide Controls</span>
+              <span class="setting-desc"
+                >Hide the video controls after mouse inactivity over the
+                video</span
+              >
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="autoHideButtons" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row" id="autoHideButtonsRow">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Hide Delay</span>
+              <span class="setting-desc"
+                >Duration before hiding controls/progress bar</span
+              >
+            </div>
+            <div class="input-unit">
+              <input
+                type="number"
+                id="autoHideButtonsTimeout"
+                class="input-number"
+                min="0.5"
+                max="30"
+                step="0.5"
+                value="2.5"
+              />
+              <span>sec</span>
+            </div>
           </div>
 
           <div class="setting-row">
@@ -1096,29 +994,27 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Auto-Hide Controls</span>
+              <span class="setting-label">Auto-Hide Cursor on Video</span>
               <span class="setting-desc"
-                >Hide the video controls after mouse inactivity over the
+                >Hide mouse cursor after inactivity while hovering over a
                 video</span
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="autoHideButtons" checked />
+              <input type="checkbox" id="hideCursorOnInactivity" checked />
               <span class="slider"></span>
             </label>
           </div>
 
-          <div class="setting-row" id="autoHideButtonsRow">
+          <div class="setting-row" id="hideCursorTimeoutRow">
             <div class="setting-info">
-              <span class="setting-label">Auto-Hide Delay</span>
-              <span class="setting-desc"
-                >Duration before hiding controls/progress bar</span
-              >
+              <span class="setting-label">Cursor Inactivity Delay</span>
+              <span class="setting-desc">Duration before hiding the cursor</span>
             </div>
             <div class="input-unit">
               <input
                 type="number"
-                id="autoHideButtonsTimeout"
+                id="hideCursorTimeout"
                 class="input-number"
                 min="0.5"
                 max="30"
@@ -1202,127 +1098,163 @@
           </div>
         </div>
         
-        <div class="config-card" id="autoScrollShortsSection">
-          <h2 class="card-title">Auto-Scroll</h2>
-          <p class="section-desc">
-            Automatically scroll or advance to the next video when a video ends
-            on short-form platforms.
-          </p>
-
-          <div
-            class="auto-scroll-loop-notice"
-            role="note"
-            aria-label="Auto-Scroll Loop Behavior"
+        <div
+          class="config-card website-customizations-card default-playback-card"
+          id="defaultPlaybackSection"
+        >
+          <button
+            type="button"
+            class="customizations-collapse-toggle default-playback-collapse-toggle"
+            id="defaultPlaybackCollapseToggle"
+            aria-expanded="false"
+            aria-controls="defaultPlaybackCollapseBody"
           >
-            <div class="auto-scroll-notice-body">
-              <div class="auto-scroll-notice-title">
-                <span>Loop State &amp; Auto-Scroll Rules</span>
+            <div class="customizations-toggle-left">
+              <div class="customizations-toggle-text-wrap">
+                <div class="customizations-toggle-title-row">
+                  <h2 class="card-title customizations-toggle-title">
+                    Default Playback Settings
+                  </h2>
+                </div>
+                <p class="section-desc customizations-toggle-desc">
+                  Global defaults for Speed, Volume, Muting, Looping,
+                  Play/Pause, and Progress Bar.
+                </p>
               </div>
-              <ul class="auto-scroll-notice-list">
-                <li>
-                  <strong>Auto-Disables Looping:</strong> Auto-Scroll
-                  automatically disables video looping on activated URLs so
-                  videos reach the end and scroll.
-                </li>
-                <li>
-                  <strong>User Loop Pause:</strong> When loop is enabled by the
-                  user in the video (via controller loop button or
-                  <kbd class="tip-kbd">L</kbd>),
-                  <strong>Auto-Scroll will be deactivated</strong> until loop is
-                  turned off.
-                </li>
-              </ul>
             </div>
-          </div>
-
-          <div class="setting-row" style="margin-bottom: 16px">
-            <div class="setting-info">
-              <span class="setting-label">Enable Auto-Scroll</span>
-              <span class="setting-desc"
-                >Auto-advance when a short form video ends</span
+            <div class="customizations-toggle-right">
+              <span
+                class="customizations-toggle-status"
+                id="defaultPlaybackToggleStatus"
+                >Show</span
               >
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="autoScrollShorts" />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <h3 class="setting-subsection-title">Preset Platforms</h3>
-          <p class="section-desc" style="margin-bottom: 12px; font-size: 12px">
-            Choose which preset platforms should auto-advance:
-          </p>
-
-          <div class="auto-scroll-presets-list" id="autoScrollPresetsList">
-            
-          </div>
-
-          <h3 class="setting-subsection-title">Custom URLs</h3>
-          <p class="section-desc" style="margin-bottom: 12px; font-size: 12px">
-            Add custom website domains or URL paths for auto-scrolling:
-          </p>
-
-          <div class="add-auto-scroll-box">
-            <input
-              type="text"
-              id="newAutoScrollPattern"
-              placeholder="facebook.com/reel/"
-            />
-            <button id="addAutoScrollBtn" class="btn btn-secondary btn-sm">
-              Add URL
-            </button>
-          </div>
-
-          <ul class="auto-scroll-custom-list" id="autoScrollCustomList">
-            
-          </ul>
-        </div>
-
-        
-        <div class="shortcuts-card" id="shortcutsSection">
-          <div class="card-intro">
-            <h2>Keyboard Shortcuts</h2>
-            <p>
-              Quick hotkeys that work on all video players and on the live
-              preview above.
-            </p>
-          </div>
-
-          
-          <div class="layout-selector-bar">
-            <div class="layout-info">
-              <label for="keyboardLayoutSelect" class="layout-label"
-                >Layout:</label
+              <svg
+                viewBox="0 0 24 24"
+                class="customizations-chevron-icon"
+                aria-hidden="true"
               >
-              <select id="keyboardLayoutSelect" class="layout-select">
-                <option value="qwerty">QWERTY (Standard)</option>
-                <option value="azerty">AZERTY (French)</option>
-                <option value="qwertz">QWERTZ (German)</option>
-              </select>
+                <path
+                  d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"
+                  fill="currentColor"
+                />
+              </svg>
             </div>
-            <button
-              id="autoDetectBtn"
-              class="btn btn-secondary btn-sm"
-              title="Detect keyboard layout using browser API"
-            >
-              Auto-Detect Layout
-            </button>
-          </div>
+          </button>
 
           
-          <div class="shortcuts-grid" id="shortcutsGrid">
-            
-          </div>
+          <div
+            class="customizations-collapse-body default-playback-collapse-body"
+            id="defaultPlaybackCollapseBody"
+            aria-hidden="true"
+          >
+            <div class="default-playback-rows">
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Default Video Speed</span>
+                  <span class="setting-desc"
+                    >Playback speed when a video starts (0.10x - 16.00x)</span
+                  >
+                </div>
+                <div class="input-unit">
+                  <input
+                    type="number"
+                    id="defaultSpeed"
+                    class="input-number"
+                    min="0.1"
+                    max="16"
+                    step="0.05"
+                    value="1.00"
+                    placeholder="1.00"
+                  />
+                  <span>x</span>
+                </div>
+              </div>
 
-          
-          <div class="actions-bar">
-            <div class="left-actions">
-              <button id="resetShortcutsBtn" class="btn btn-secondary btn-sm">
-                Reset Shortcuts
-              </button>
-              <button id="clearAllShortcutsBtn" class="btn btn-danger btn-sm">
-                Clear All
-              </button>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Default Volume</span>
+                  <span class="setting-desc"
+                    >Playback volume and mute state for detected videos</span
+                  >
+                </div>
+                <div class="default-volume-controls">
+                  <div class="input-unit">
+                    <input
+                      type="number"
+                      id="defaultVolume"
+                      class="input-number"
+                      min="0"
+                      max="600"
+                      step="5"
+                      value="100"
+                    />
+                    <span>%</span>
+                  </div>
+                  <label
+                    class="default-mute-toggle"
+                    title="Start videos muted by default"
+                  >
+                    <input type="checkbox" id="defaultMuted" />
+                    <span class="default-mute-box">
+                      <svg
+                        class="default-mute-icon"
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                      >
+                        <path
+                          d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"
+                          fill="currentColor"
+                        />
+                      </svg>
+                      <span class="default-mute-text" id="defaultMuteText"
+                        >Mute</span
+                      >
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Default Loop State</span>
+                  <span class="setting-desc"
+                    >Loop state when a video is detected</span
+                  >
+                </div>
+                <select id="defaultLoopState" class="input-select">
+                  <option value="doNothing" selected>Default</option>
+                  <option value="loop">Loop</option>
+                  <option value="unloop">Don't Loop</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Default Video State</span>
+                  <span class="setting-desc"
+                    >Playback state when a video is detected</span
+                  >
+                </div>
+                <select id="defaultVideoState" class="input-select">
+                  <option value="doNothing" selected>Default</option>
+                  <option value="pause">Pause</option>
+                  <option value="play">Play</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Always Show Progress Bar</span>
+                  <span class="setting-desc"
+                    >Always show floating progress bar by default across all sites</span
+                  >
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="defaultProgressBar" />
+                  <span class="slider"></span>
+                </label>
+              </div>
             </div>
           </div>
         </div>
@@ -1348,7 +1280,7 @@
                 </div>
                 <p class="section-desc customizations-toggle-desc">
                   Per-site rules for Speed, Volume, Muting, Looping, Play/Pause,
-                  and Excluded Sites.
+                  Progress Bar, and Excluded Sites.
                 </p>
               </div>
             </div>
@@ -1592,6 +1524,126 @@
               </div>
             </div>
           </div>
+        </div>
+
+        
+        <div class="shortcuts-card" id="shortcutsSection">
+          <div class="card-intro">
+            <h2>Keyboard Shortcuts</h2>
+            <p>
+              Quick hotkeys that work on all video players and on the live
+              preview above.
+            </p>
+          </div>
+
+          
+          <div class="layout-selector-bar">
+            <div class="layout-info">
+              <label for="keyboardLayoutSelect" class="layout-label"
+                >Layout:</label
+              >
+              <select id="keyboardLayoutSelect" class="layout-select">
+                <option value="qwerty">QWERTY (Standard)</option>
+                <option value="azerty">AZERTY (French)</option>
+                <option value="qwertz">QWERTZ (German)</option>
+              </select>
+            </div>
+            <button
+              id="autoDetectBtn"
+              class="btn btn-secondary btn-sm"
+              title="Detect keyboard layout using browser API"
+            >
+              Auto-Detect Layout
+            </button>
+          </div>
+
+          
+          <div class="shortcuts-grid" id="shortcutsGrid">
+            
+          </div>
+
+          
+          <div class="actions-bar">
+            <div class="left-actions">
+              <button id="resetShortcutsBtn" class="btn btn-secondary btn-sm">
+                Reset Shortcuts
+              </button>
+              <button id="clearAllShortcutsBtn" class="btn btn-danger btn-sm">
+                Clear All
+              </button>
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="config-card" id="autoScrollShortsSection">
+          <h2 class="card-title">Auto-Scroll</h2>
+          <p class="section-desc">
+            Automatically scroll or advance to the next video when a video ends
+            on short-form platforms.
+          </p>
+
+          <div
+            class="auto-scroll-loop-notice"
+            role="note"
+            aria-label="Auto-Scroll Loop Behavior"
+          >
+            <div class="auto-scroll-notice-body">
+              <div class="auto-scroll-notice-title">
+                <span>Loop State &amp; Auto-Scroll Rules</span>
+              </div>
+              <ul class="auto-scroll-notice-list">
+                <li>
+                  <strong>Auto-Disables Looping:</strong> Auto-Scroll
+                  automatically disables video looping on activated URLs so
+                  videos reach the end and scroll.
+                </li>
+                <li>
+                  <strong>User Loop Pause:</strong> When loop is enabled by the
+                  user in the video (via controller loop button or
+                  <kbd class="tip-kbd">L</kbd>),
+                  <strong>Auto-Scroll will be deactivated</strong> until loop is
+                  turned off.
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="setting-row" style="margin-bottom: 16px">
+            <div class="setting-info">
+              <span class="setting-label">Enable Auto-Scroll</span>
+              <span class="setting-desc"
+                >Auto-advance when a short form video ends</span
+              >
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="autoScrollShorts" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row setting-row-column" style="margin-bottom: 8px">
+            <div class="setting-info" style="margin-bottom: 8px">
+              <span class="setting-label">Auto-Scroll Websites &amp; URLs</span>
+              <span class="setting-desc"
+                >Websites and URL paths where auto-scrolling is enabled:</span
+              >
+            </div>
+            <div class="add-auto-scroll-box">
+              <input
+                type="text"
+                id="newAutoScrollPattern"
+                placeholder="tiktok.com"
+              />
+              <button id="addAutoScrollBtn" class="btn btn-secondary btn-sm">
+                Add URL
+              </button>
+            </div>
+          </div>
+
+          <ul class="auto-scroll-custom-list" id="autoScrollCustomList">
+            
+          </ul>
         </div>
 
         

@@ -1,6 +1,7 @@
 (function() {
     try {
-        let hexToRgbaEarly2 = function(hex, alpha) {
+        const THEME_ALPHAS = [ .06, .08, .1, .12, .14, .15, .16, .18, .2, .22, .24, .25, .28, .3, .32, .35, .4, .45, .5, .6 ];
+        function hexToRgbaEarly(hex, alpha) {
             if (!hex || typeof hex !== "string") return "rgba(56, 189, 248, " + alpha + ")";
             const clean = hex.replace("#", "");
             if (clean.length === 3) {
@@ -15,22 +16,21 @@
                 return "rgba(" + r + ", " + g + ", " + b + ", " + alpha + ")";
             }
             return "rgba(56, 189, 248, " + alpha + ")";
-        }, setAccentCssVarsEarly2 = function(activeCol, stateCol) {
+        }
+        function setAccentCssVarsEarly(activeCol, stateCol) {
             if (!activeCol) return;
             document.documentElement.style.setProperty("--accent-cyan", activeCol);
-            document.documentElement.style.setProperty("--border-focus", hexToRgbaEarly2(activeCol, .4));
-            document.documentElement.style.setProperty("--theme-active-glow", hexToRgbaEarly2(activeCol, .35));
+            document.documentElement.style.setProperty("--border-focus", hexToRgbaEarly(activeCol, .4));
+            document.documentElement.style.setProperty("--theme-active-glow", hexToRgbaEarly(activeCol, .35));
             document.documentElement.style.setProperty("--theme-active-color", activeCol);
             if (stateCol) {
                 document.documentElement.style.setProperty("--theme-state-color", stateCol);
             }
             THEME_ALPHAS.forEach(a => {
                 const key = "--theme-accent-" + Math.round(a * 100).toString().padStart(2, "0");
-                document.documentElement.style.setProperty(key, hexToRgbaEarly2(activeCol, a));
+                document.documentElement.style.setProperty(key, hexToRgbaEarly(activeCol, a));
             });
-        };
-        var hexToRgbaEarly = hexToRgbaEarly2, setAccentCssVarsEarly = setAccentCssVarsEarly2;
-        const THEME_ALPHAS = [ .06, .08, .1, .12, .14, .15, .16, .18, .2, .22, .24, .25, .28, .3, .32, .35, .4, .45, .5, .6 ];
+        }
         const saved = localStorage.getItem("gvc_ui_theme");
         const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
         let initial = "dark";
@@ -43,7 +43,7 @@
         const savedActiveColor = localStorage.getItem("gvc_active_color");
         const savedStateColor = localStorage.getItem("gvc_state_color") || "#a855f7";
         if (savedActiveColor) {
-            setAccentCssVarsEarly2(savedActiveColor, savedStateColor);
+            setAccentCssVarsEarly(savedActiveColor, savedStateColor);
         }
         if (localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true") {
             document.documentElement.classList.add("hide-popup-reload-tip");
@@ -80,7 +80,7 @@
                 let col = THEME_PRESETS_EARLY[thKey] || cfg.activeColor || "#38bdf8";
                 let sCol = THEME_STATE_PRESETS_EARLY[thKey] || cfg.activeStateColor || "#a855f7";
                 if (resolved === "light" && thKey === "monochrome") col = "#52525b";
-                setAccentCssVarsEarly2(col, sCol);
+                setAccentCssVarsEarly(col, sCol);
                 try {
                     localStorage.setItem("gvc_active_color", col);
                     localStorage.setItem("gvc_state_color", sCol);

@@ -335,19 +335,19 @@ document.addEventListener("DOMContentLoaded", async () => {
                     }
                     const defaultPreset = JSON.parse(JSON.stringify(LAYOUT_PRESETS[currentLayout] || LAYOUT_PRESETS.qwerty));
                     currentShortcuts = Object.assign({}, defaultPreset, res.config.keyboardShortcuts || {});
-                    if (currentShortcuts.forceFullscreen === void 0) {
+                    if (currentShortcuts.forceFullscreen === undefined) {
                         currentShortcuts.forceFullscreen = "KeyF";
                     }
-                    if (currentShortcuts.toggleDeactivate === void 0) {
+                    if (currentShortcuts.toggleDeactivate === undefined) {
                         currentShortcuts.toggleDeactivate = "KeyT";
                     }
-                    if (currentShortcuts.nextVideo === void 0) {
+                    if (currentShortcuts.nextVideo === undefined) {
                         currentShortcuts.nextVideo = "KeyK";
                     }
-                    if (currentShortcuts.prevVideo === void 0) {
+                    if (currentShortcuts.prevVideo === undefined) {
                         currentShortcuts.prevVideo = "KeyJ";
                     }
-                    if (currentShortcuts.toggleVideoControls === void 0) {
+                    if (currentShortcuts.toggleVideoControls === undefined) {
                         currentShortcuts.toggleVideoControls = "KeyO";
                     }
                     if (!res.config.shortcutsDefaultsUpdatedV2) {
@@ -413,7 +413,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     function getKeysForAction(actionId, shortcuts) {
         const sc = shortcuts || currentShortcuts || {};
         let val = sc[actionId];
-        if (val === void 0) {
+        if (val === undefined) {
             if (typeof DEFAULT_CONFIG !== "undefined" && DEFAULT_CONFIG && DEFAULT_CONFIG.keyboardShortcuts) {
                 val = DEFAULT_CONFIG.keyboardShortcuts[actionId];
             }
@@ -491,9 +491,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (keyboardLayoutSelect) keyboardLayoutSelect.value = "custom";
                 renderShortcuts();
                 await saveShortcuts();
-                const act2 = ACTIONS.find(a => a.id === actionId);
+                const act = ACTIONS.find(a => a.id === actionId);
                 const displayLabel = formatKeyCode(codeToRemove, currentLayout);
-                showToast(act2 ? `Removed ${displayLabel} from ${act2.title}` : "Shortcut key removed");
+                showToast(act ? `Removed ${displayLabel} from ${act.title}` : "Shortcut key removed");
                 return;
             }
             const btn = e.target.closest(".add-key-btn") || e.target.closest(".change-key-btn");
@@ -676,7 +676,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
         chrome.storage.onChanged.addListener((changes, area) => {
             if (area === "sync" && changes.config && changes.config.newValue) {
-                if (changes.config.newValue.videoControls !== void 0) {
+                if (changes.config.newValue.videoControls !== undefined) {
                     currentConfig.videoControls = changes.config.newValue.videoControls;
                     renderShortcuts();
                 }

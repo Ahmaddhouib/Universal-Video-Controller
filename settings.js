@@ -470,6 +470,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (textEl) textEl.textContent = isMuted ? "Muted" : "Mute";
     }
     const defaultLoopStateSelect = document.getElementById("defaultLoopState");
+    const defaultProgressBarSwitch = document.getElementById("defaultProgressBar");
     const segmentControl1To9Select = document.getElementById("segmentControl1To9");
     const backgroundPlaySwitch = document.getElementById("backgroundPlay");
     const scrollWheelActionSelect = document.getElementById("scrollWheelAction");
@@ -511,7 +512,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const newSitePlayMode = document.getElementById("newSitePlayMode");
     const addSitePlayBtn = document.getElementById("addSitePlayBtn");
     const autoScrollShortsSwitch = document.getElementById("autoScrollShorts");
-    const autoScrollPresetsListEl = document.getElementById("autoScrollPresetsList");
     const newAutoScrollPattern = document.getElementById("newAutoScrollPattern");
     const addAutoScrollBtn = document.getElementById("addAutoScrollBtn");
     const autoScrollCustomListEl = document.getElementById("autoScrollCustomList");
@@ -622,25 +622,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     let siteMuteRules = {};
     let siteLoopRules = {};
     let sitePlayRules = {};
-    const AUTO_SCROLL_PRESET_ITEMS = [ {
-        id: "youtube",
-        name: "YouTube Shorts",
-        pattern: "youtube.com/shorts/"
-    }, {
-        id: "instagram",
-        name: "Instagram Reels",
-        pattern: "instagram.com/reels/"
-    }, {
-        id: "facebook",
-        name: "Facebook Reels",
-        pattern: "facebook.com/reel/"
-    } ];
-    let autoScrollShortsPresets = {
-        youtube: true,
-        instagram: true,
-        facebook: true
-    };
-    let autoScrollShortsCustom = [];
+    const DEFAULT_AUTO_SCROLL_URLS = [ "youtube.com/shorts/", "instagram.com/reels/", "facebook.com/reel/" ];
+    let autoScrollShortsCustom = [ ...DEFAULT_AUTO_SCROLL_URLS ];
     let currentShortcuts = {};
     let currentLayout = "qwerty";
     let recordingActionId = null;
@@ -669,6 +652,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     hideCursorTimeout: 2.5,
                     segmentControl1To9: "force",
                     holdClickAction: "boost",
+                    defaultProgressBar: false,
                     keyboardLayout: "qwerty",
                     keyboardShortcuts: Object.assign({}, LAYOUT_PRESETS.qwerty),
                     layoutDetected: true
@@ -715,13 +699,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (speedJumpSelect) speedJumpSelect.value = cfg.speedJump || "0.25";
         if (volumeJumpSelect) volumeJumpSelect.value = cfg.volumeJump || "0.1";
-        if (favoriteSpeedInput) favoriteSpeedInput.value = cfg.favoriteSpeed !== void 0 ? cfg.favoriteSpeed : 1.5;
+        if (favoriteSpeedInput) favoriteSpeedInput.value = cfg.favoriteSpeed !== undefined ? cfg.favoriteSpeed : 1.5;
         if (holdFavoriteSpeedSwitch) {
             holdFavoriteSpeedSwitch.checked = cfg.holdFavoriteSpeedEnabled !== false;
             const favHoldDesc = document.getElementById("favoriteSpeedHoldDesc");
             if (favHoldDesc) favHoldDesc.style.display = holdFavoriteSpeedSwitch.checked ? "inline" : "none";
         }
-        if (superSpeedInput) superSpeedInput.value = cfg.superSpeed !== void 0 ? cfg.superSpeed : 2.5;
+        if (superSpeedInput) superSpeedInput.value = cfg.superSpeed !== undefined ? cfg.superSpeed : 2.5;
         if (holdSuperSpeedSwitch) {
             holdSuperSpeedSwitch.checked = cfg.holdSuperSpeedEnabled !== false;
             const superHoldDesc = document.getElementById("superSpeedHoldDesc");
@@ -731,22 +715,22 @@ document.addEventListener("DOMContentLoaded", async () => {
             holdSpaceSpeedSwitch.checked = cfg.holdSpaceSpeedEnabled !== false;
         }
         if (holdSpaceSpeedInput) {
-            holdSpaceSpeedInput.value = cfg.holdSpaceSpeed !== void 0 ? cfg.holdSpaceSpeed : 2;
+            holdSpaceSpeedInput.value = cfg.holdSpaceSpeed !== undefined ? cfg.holdSpaceSpeed : 2;
         }
         updateHoldSpaceSpeedState();
         if (persistentSpeedBoostHUDSwitch) {
             persistentSpeedBoostHUDSwitch.checked = cfg.persistentSpeedBoostHUD !== false;
         }
-        if (shortSkipInput) shortSkipInput.value = cfg.shortSkipDuration !== void 0 ? cfg.shortSkipDuration : 5;
-        if (longSkipInput) longSkipInput.value = cfg.longSkipDuration !== void 0 ? cfg.longSkipDuration : 10;
+        if (shortSkipInput) shortSkipInput.value = cfg.shortSkipDuration !== undefined ? cfg.shortSkipDuration : 5;
+        if (longSkipInput) longSkipInput.value = cfg.longSkipDuration !== undefined ? cfg.longSkipDuration : 10;
         if (autoMinimizeSwitch) autoMinimizeSwitch.checked = cfg.autoMinimize !== false;
-        if (autoMinimizeTimeoutInput) autoMinimizeTimeoutInput.value = (cfg.autoMinimizeTimeout !== void 0 ? cfg.autoMinimizeTimeout : 2500) / 1e3;
+        if (autoMinimizeTimeoutInput) autoMinimizeTimeoutInput.value = (cfg.autoMinimizeTimeout !== undefined ? cfg.autoMinimizeTimeout : 2500) / 1e3;
         updateAutoMinimizeState();
         if (autoHideButtonsSwitch) autoHideButtonsSwitch.checked = cfg.autoHideButtons !== false;
-        if (autoHideButtonsTimeoutInput) autoHideButtonsTimeoutInput.value = (cfg.autoHideButtonsTimeout !== void 0 ? cfg.autoHideButtonsTimeout : 2500) / 1e3;
+        if (autoHideButtonsTimeoutInput) autoHideButtonsTimeoutInput.value = (cfg.autoHideButtonsTimeout !== undefined ? cfg.autoHideButtonsTimeout : 2500) / 1e3;
         updateAutoHideButtonsState();
         if (hideCursorOnInactivitySwitch) hideCursorOnInactivitySwitch.checked = cfg.hideCursorOnInactivity !== false;
-        if (hideCursorTimeoutInput) hideCursorTimeoutInput.value = cfg.hideCursorTimeout !== void 0 ? cfg.hideCursorTimeout : 2.5;
+        if (hideCursorTimeoutInput) hideCursorTimeoutInput.value = cfg.hideCursorTimeout !== undefined ? cfg.hideCursorTimeout : 2.5;
         updateHideCursorOnInactivityState();
         if (showHotkeyHUDSwitch) showHotkeyHUDSwitch.checked = cfg.showHotkeyHUD !== false;
         updatePersistentSpeedBoostHUDState();
@@ -755,13 +739,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (defaultHiddenSwitch) defaultHiddenSwitch.checked = !!cfg.defaultHidden;
         updateHideControlsDurationState();
         if (defaultSpeedInput) {
-            const spd = cfg.defaultSpeed !== void 0 ? cfg.defaultSpeed : 1;
+            const spd = cfg.defaultSpeed !== undefined ? cfg.defaultSpeed : 1;
             defaultSpeedInput.value = parseFloat(spd).toFixed(2);
         }
         if (defaultVolumeInput) {
             const isBoost = cfg.volumeBoostEnabled === true;
             defaultVolumeInput.max = isBoost ? "600" : "100";
-            const vol = cfg.defaultVolume !== void 0 ? cfg.defaultVolume : 1;
+            const vol = cfg.defaultVolume !== undefined ? cfg.defaultVolume : 1;
             const pct = Math.round(vol <= 6 ? vol * 100 : vol);
             defaultVolumeInput.value = isBoost ? Math.min(600, Math.max(0, pct)) : Math.min(100, Math.max(0, pct));
         }
@@ -776,17 +760,17 @@ document.addEventListener("DOMContentLoaded", async () => {
             controlsTriggerSelect.value = cfg.controlsTrigger === "click" ? "click" : "hover";
         }
         if (controlsFadeInDelayInput) {
-            controlsFadeInDelayInput.value = cfg.controlsFadeInDelay !== void 0 ? cfg.controlsFadeInDelay : .2;
+            controlsFadeInDelayInput.value = cfg.controlsFadeInDelay !== undefined ? cfg.controlsFadeInDelay : .2;
         }
         updateControlsFadeInDelayState();
         if (hideControlsDurationInput) {
-            hideControlsDurationInput.value = cfg.hideControlsDuration !== void 0 ? cfg.hideControlsDuration : 0;
+            hideControlsDurationInput.value = cfg.hideControlsDuration !== undefined ? cfg.hideControlsDuration : 0;
         }
         renderVideoControlsList();
-        if (opacityInput) opacityInput.value = cfg.opacity !== void 0 ? cfg.opacity : .9;
-        if (opacityVal) opacityVal.textContent = `${Math.round((cfg.opacity !== void 0 ? cfg.opacity : .9) * 100)}%`;
-        if (overlaySizeInput) overlaySizeInput.value = cfg.overlaySize !== void 0 ? cfg.overlaySize : 1;
-        if (overlaySizeVal) overlaySizeVal.textContent = `${Math.round((cfg.overlaySize !== void 0 ? cfg.overlaySize : 1) * 100)}%`;
+        if (opacityInput) opacityInput.value = cfg.opacity !== undefined ? cfg.opacity : .9;
+        if (opacityVal) opacityVal.textContent = `${Math.round((cfg.opacity !== undefined ? cfg.opacity : .9) * 100)}%`;
+        if (overlaySizeInput) overlaySizeInput.value = cfg.overlaySize !== undefined ? cfg.overlaySize : 1;
+        if (overlaySizeVal) overlaySizeVal.textContent = `${Math.round((cfg.overlaySize !== undefined ? cfg.overlaySize : 1) * 100)}%`;
         excludedDomains = Array.from(cfg.excludedDomains || []);
         renderExcludedDomains();
         siteControlsRules = Array.isArray(cfg.siteControlsRules) ? Array.from(cfg.siteControlsRules) : [];
@@ -804,7 +788,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (defaultVideoStateSelect) {
             defaultVideoStateSelect.value = cfg.defaultVideoState || "doNothing";
         }
-        const isMuted = cfg.defaultMuted === true || cfg.defaultAudioState === "mute" || cfg.defaultVolume !== void 0 && Number(cfg.defaultVolume) === 0;
+        const isMuted = cfg.defaultMuted === true || cfg.defaultAudioState === "mute" || cfg.defaultVolume !== undefined && Number(cfg.defaultVolume) === 0;
         if (defaultMutedCheckbox) {
             defaultMutedCheckbox.checked = isMuted;
             updateDefaultMuteLabel(isMuted);
@@ -822,6 +806,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (defaultLoopStateSelect) {
             defaultLoopStateSelect.value = cfg.defaultLoopState || "doNothing";
         }
+        if (defaultProgressBarSwitch) {
+            defaultProgressBarSwitch.checked = !!(cfg.defaultProgressBar || cfg.defaultProgressBarState === "show");
+        }
         siteLoopRules = Object.assign({}, cfg.siteLoopRules || {});
         renderSiteLoopRules();
         sitePlayRules = Object.assign({}, cfg.sitePlayRules || {});
@@ -829,13 +816,23 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (autoScrollShortsSwitch) {
             autoScrollShortsSwitch.checked = !!cfg.autoScrollShorts;
         }
-        autoScrollShortsPresets = Object.assign({
-            youtube: true,
-            instagram: true,
-            facebook: true
-        }, cfg.autoScrollShortsPresets || {});
-        renderAutoScrollPresets();
-        autoScrollShortsCustom = Array.isArray(cfg.autoScrollShortsCustom) ? [ ...cfg.autoScrollShortsCustom ] : [];
+        if (Array.isArray(cfg.autoScrollShortsCustom) && cfg.autoScrollShortsCustom.length > 0) {
+            autoScrollShortsCustom = [ ...cfg.autoScrollShortsCustom ];
+        } else if (cfg.autoScrollShortsPresets) {
+            autoScrollShortsCustom = [];
+            if (cfg.autoScrollShortsPresets.youtube !== false) autoScrollShortsCustom.push("youtube.com/shorts/");
+            if (cfg.autoScrollShortsPresets.instagram !== false) autoScrollShortsCustom.push("instagram.com/reels/");
+            if (cfg.autoScrollShortsPresets.facebook !== false) autoScrollShortsCustom.push("facebook.com/reel/");
+            if (Array.isArray(cfg.autoScrollShortsCustom)) {
+                for (const c of cfg.autoScrollShortsCustom) {
+                    if (!autoScrollShortsCustom.includes(c)) autoScrollShortsCustom.push(c);
+                }
+            }
+        } else if (Array.isArray(cfg.autoScrollShortsCustom)) {
+            autoScrollShortsCustom = [ ...cfg.autoScrollShortsCustom ];
+        } else {
+            autoScrollShortsCustom = [ ...DEFAULT_AUTO_SCROLL_URLS ];
+        }
         renderAutoScrollCustomList();
         if (segmentControl1To9Select) {
             segmentControl1To9Select.value = cfg.segmentControl1To9 === "doNothing" ? "doNothing" : "force";
@@ -850,10 +847,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             deactivateHotkeyModeSelect.value = cfg.deactivateHotkeyMode || "deactivateOnly";
         }
         if (autoReactivateDelayInput) {
-            autoReactivateDelayInput.value = cfg.autoReactivateDelay !== void 0 ? cfg.autoReactivateDelay : 0;
+            autoReactivateDelayInput.value = cfg.autoReactivateDelay !== undefined ? cfg.autoReactivateDelay : 0;
         }
         if (holdToReactivateDelayInput) {
-            holdToReactivateDelayInput.value = cfg.holdToReactivateDelay !== void 0 ? cfg.holdToReactivateDelay : 0;
+            holdToReactivateDelayInput.value = cfg.holdToReactivateDelay !== undefined ? cfg.holdToReactivateDelay : 0;
         }
         syncReactivateInputsState();
         applyUITheme(cfg.uiTheme || "auto");
@@ -873,19 +870,19 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         const defaultPreset = JSON.parse(JSON.stringify(LAYOUT_PRESETS[currentLayout] || LAYOUT_PRESETS.qwerty));
         currentShortcuts = Object.assign({}, defaultPreset, cfg.keyboardShortcuts || {});
-        if (currentShortcuts.forceFullscreen === void 0) {
+        if (currentShortcuts.forceFullscreen === undefined) {
             currentShortcuts.forceFullscreen = "KeyF";
         }
-        if (currentShortcuts.toggleDeactivate === void 0) {
+        if (currentShortcuts.toggleDeactivate === undefined) {
             currentShortcuts.toggleDeactivate = "KeyT";
         }
-        if (currentShortcuts.nextVideo === void 0) {
+        if (currentShortcuts.nextVideo === undefined) {
             currentShortcuts.nextVideo = "KeyK";
         }
-        if (currentShortcuts.prevVideo === void 0) {
+        if (currentShortcuts.prevVideo === undefined) {
             currentShortcuts.prevVideo = "KeyJ";
         }
-        if (currentShortcuts.toggleVideoControls === void 0) {
+        if (currentShortcuts.toggleVideoControls === undefined) {
             currentShortcuts.toggleVideoControls = "KeyO";
         }
         if (!cfg.shortcutsDefaultsUpdatedV2) {
@@ -979,8 +976,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             videoControls: Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ],
             controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : currentConfig.controllerPosition || "topLeft",
             controlsTrigger: controlsTriggerSelect ? controlsTriggerSelect.value : currentConfig.controlsTrigger || "hover",
-            controlsFadeInDelay: controlsFadeInDelayInput ? Math.max(0, Math.min(2, parseFloat(controlsFadeInDelayInput.value) || .2)) : currentConfig.controlsFadeInDelay !== void 0 ? currentConfig.controlsFadeInDelay : .2,
-            hideControlsDuration: hideControlsDurationInput ? Math.max(0, Math.min(60, parseFloat(hideControlsDurationInput.value) || 0)) : currentConfig.hideControlsDuration !== void 0 ? currentConfig.hideControlsDuration : 0
+            controlsFadeInDelay: controlsFadeInDelayInput ? Math.max(0, Math.min(2, parseFloat(controlsFadeInDelayInput.value) || .2)) : currentConfig.controlsFadeInDelay !== undefined ? currentConfig.controlsFadeInDelay : .2,
+            hideControlsDuration: hideControlsDurationInput ? Math.max(0, Math.min(60, parseFloat(hideControlsDurationInput.value) || 0)) : currentConfig.hideControlsDuration !== undefined ? currentConfig.hideControlsDuration : 0,
+            defaultProgressBar: defaultProgressBarSwitch ? defaultProgressBarSwitch.checked : false
         };
         window.dispatchEvent(new CustomEvent("omni-live-theme", {
             detail: draft
@@ -1074,7 +1072,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         holdSpaceSpeedSwitch.addEventListener("change", () => {
             updateHoldSpaceSpeedState();
             updatePersistentSpeedBoostHUDState();
-            triggerAutoSave(holdSpaceSpeedSwitch.checked ? "Hold Space for Speed Boost enabled" : "Hold Space for Speed Boost disabled");
+            const playKey = formatActionKeysForDesc("togglePlay", currentLayout);
+            const keyLabel = playKey && playKey !== "None" ? playKey : "Space";
+            triggerAutoSave(holdSpaceSpeedSwitch.checked ? `Hold ${keyLabel} for Speed Boost enabled` : `Hold ${keyLabel} for Speed Boost disabled`);
         });
     }
     if (persistentSpeedBoostHUDSwitch) {
@@ -1598,22 +1598,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (e.key === "Enter") addSitePlayBtn.click();
         });
     }
-    function renderAutoScrollPresets() {
-        if (!autoScrollPresetsListEl) return;
-        autoScrollPresetsListEl.innerHTML = "";
-        AUTO_SCROLL_PRESET_ITEMS.forEach(p => {
-            const isChecked = autoScrollShortsPresets[p.id] !== false;
-            const item = document.createElement("div");
-            item.className = "auto-scroll-preset-item";
-            item.innerHTML = `\n        <div class="auto-scroll-preset-info">\n          <span class="auto-scroll-preset-name">${p.name}</span>\n          <span class="auto-scroll-preset-pattern"><code>${p.pattern}</code></span>\n        </div>\n        <label class="switch">\n          <input type="checkbox" class="auto-scroll-preset-toggle" data-preset-id="${p.id}" ${isChecked ? "checked" : ""} />\n          <span class="slider"></span>\n        </label>\n      `;
-            autoScrollPresetsListEl.appendChild(item);
-        });
-    }
     function renderAutoScrollCustomList() {
         if (!autoScrollCustomListEl) return;
         autoScrollCustomListEl.innerHTML = "";
         if (autoScrollShortsCustom.length === 0) {
-            autoScrollCustomListEl.innerHTML = '<li style="font-size:12px;color:var(--text-dim);font-style:italic;">No custom websites configured.</li>';
+            autoScrollCustomListEl.innerHTML = '<li style="font-size:12px;color:var(--text-dim);font-style:italic;">No auto-scroll websites configured.</li>';
             return;
         }
         autoScrollShortsCustom.forEach((pat, index) => {
@@ -1626,16 +1615,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (autoScrollShortsSwitch) {
         autoScrollShortsSwitch.addEventListener("change", () => {
             triggerAutoSave(autoScrollShortsSwitch.checked ? "Auto-Scroll Short Form Content enabled" : "Auto-Scroll Short Form Content disabled");
-        });
-    }
-    if (autoScrollPresetsListEl) {
-        autoScrollPresetsListEl.addEventListener("change", e => {
-            const toggle = e.target.closest(".auto-scroll-preset-toggle");
-            if (toggle) {
-                const pid = toggle.dataset.presetId;
-                autoScrollShortsPresets[pid] = toggle.checked;
-                triggerAutoSave();
-            }
         });
     }
     if (addAutoScrollBtn && newAutoScrollPattern) {
@@ -1676,9 +1655,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             activeStateColor: activeStateColorInput ? activeStateColorInput.value : currentConfig.activeStateColor || "#a855f7",
             speedJump: speedJumpSelect ? parseFloat(speedJumpSelect.value) : currentConfig.speedJump || .25,
             volumeJump: volumeJumpSelect ? parseFloat(volumeJumpSelect.value) : currentConfig.volumeJump || .1,
-            favoriteSpeed: favoriteSpeedInput ? parseFloat(favoriteSpeedInput.value) : currentConfig.favoriteSpeed !== void 0 ? currentConfig.favoriteSpeed : 1.5,
+            favoriteSpeed: favoriteSpeedInput ? parseFloat(favoriteSpeedInput.value) : currentConfig.favoriteSpeed !== undefined ? currentConfig.favoriteSpeed : 1.5,
             holdFavoriteSpeedEnabled: holdFavoriteSpeedSwitch ? holdFavoriteSpeedSwitch.checked : true,
-            superSpeed: superSpeedInput ? parseFloat(superSpeedInput.value) : currentConfig.superSpeed !== void 0 ? currentConfig.superSpeed : 2.5,
+            superSpeed: superSpeedInput ? parseFloat(superSpeedInput.value) : currentConfig.superSpeed !== undefined ? currentConfig.superSpeed : 2.5,
             holdSuperSpeedEnabled: holdSuperSpeedSwitch ? holdSuperSpeedSwitch.checked : true,
             holdSpaceSpeedEnabled: holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true,
             holdSpaceSpeed: holdSpaceSpeedInput ? parseFloat(holdSpaceSpeedInput.value) || 2 : 2,
@@ -1686,24 +1665,25 @@ document.addEventListener("DOMContentLoaded", async () => {
             shortSkipDuration: shortSkipInput ? parseInt(shortSkipInput.value, 10) : currentConfig.shortSkipDuration || 5,
             longSkipDuration: longSkipInput ? parseInt(longSkipInput.value, 10) : currentConfig.longSkipDuration || 10,
             autoMinimize: autoMinimizeSwitch ? autoMinimizeSwitch.checked : currentConfig.autoMinimize !== false,
-            autoMinimizeTimeout: autoMinimizeTimeoutInput ? Math.round(parseFloat(autoMinimizeTimeoutInput.value) * 1e3) : currentConfig.autoMinimizeTimeout !== void 0 ? currentConfig.autoMinimizeTimeout : 2500,
+            autoMinimizeTimeout: autoMinimizeTimeoutInput ? Math.round(parseFloat(autoMinimizeTimeoutInput.value) * 1e3) : currentConfig.autoMinimizeTimeout !== undefined ? currentConfig.autoMinimizeTimeout : 2500,
             autoHideButtons: autoHideButtonsSwitch ? autoHideButtonsSwitch.checked : currentConfig.autoHideButtons !== false,
-            autoHideButtonsTimeout: autoHideButtonsTimeoutInput ? Math.round(parseFloat(autoHideButtonsTimeoutInput.value) * 1e3) : currentConfig.autoHideButtonsTimeout !== void 0 ? currentConfig.autoHideButtonsTimeout : 2500,
+            autoHideButtonsTimeout: autoHideButtonsTimeoutInput ? Math.round(parseFloat(autoHideButtonsTimeoutInput.value) * 1e3) : currentConfig.autoHideButtonsTimeout !== undefined ? currentConfig.autoHideButtonsTimeout : 2500,
             hideCursorOnInactivity: hideCursorOnInactivitySwitch ? hideCursorOnInactivitySwitch.checked : true,
-            hideCursorTimeout: hideCursorTimeoutInput ? Math.max(.5, Math.min(30, parseFloat(hideCursorTimeoutInput.value) || 2.5)) : currentConfig.hideCursorTimeout !== void 0 ? currentConfig.hideCursorTimeout : 2.5,
+            hideCursorTimeout: hideCursorTimeoutInput ? Math.max(.5, Math.min(30, parseFloat(hideCursorTimeoutInput.value) || 2.5)) : currentConfig.hideCursorTimeout !== undefined ? currentConfig.hideCursorTimeout : 2.5,
             showHotkeyHUD: showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : currentConfig.showHotkeyHUD !== false,
             defaultHidden: defaultHiddenSwitch ? defaultHiddenSwitch.checked : !!currentConfig.defaultHidden,
-            defaultSpeed: defaultSpeedInput ? Math.max(.1, Math.min(16, parseFloat(defaultSpeedInput.value) || 1)) : currentConfig.defaultSpeed !== void 0 ? currentConfig.defaultSpeed : 1,
-            defaultVolume: defaultVolumeInput ? Math.max(0, Math.min(volumeBoostSwitch && volumeBoostSwitch.checked ? 600 : 100, parseFloat(defaultVolumeInput.value) || 100)) / 100 : currentConfig.defaultVolume !== void 0 ? currentConfig.defaultVolume : 1,
+            defaultSpeed: defaultSpeedInput ? Math.max(.1, Math.min(16, parseFloat(defaultSpeedInput.value) || 1)) : currentConfig.defaultSpeed !== undefined ? currentConfig.defaultSpeed : 1,
+            defaultVolume: defaultVolumeInput ? Math.max(0, Math.min(volumeBoostSwitch && volumeBoostSwitch.checked ? 600 : 100, parseFloat(defaultVolumeInput.value) || 100)) / 100 : currentConfig.defaultVolume !== undefined ? currentConfig.defaultVolume : 1,
             videoControls: Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ],
             controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : currentConfig.controllerPosition || "topLeft",
             controlsTrigger: controlsTriggerSelect ? controlsTriggerSelect.value : currentConfig.controlsTrigger || "hover",
-            controlsFadeInDelay: controlsFadeInDelayInput ? Math.max(0, Math.min(2, parseFloat(controlsFadeInDelayInput.value) || .2)) : currentConfig.controlsFadeInDelay !== void 0 ? currentConfig.controlsFadeInDelay : .2,
-            hideControlsDuration: hideControlsDurationInput ? Math.max(0, Math.min(60, parseFloat(hideControlsDurationInput.value) || 0)) : currentConfig.hideControlsDuration !== void 0 ? currentConfig.hideControlsDuration : 0,
+            controlsFadeInDelay: controlsFadeInDelayInput ? Math.max(0, Math.min(2, parseFloat(controlsFadeInDelayInput.value) || .2)) : currentConfig.controlsFadeInDelay !== undefined ? currentConfig.controlsFadeInDelay : .2,
+            hideControlsDuration: hideControlsDurationInput ? Math.max(0, Math.min(60, parseFloat(hideControlsDurationInput.value) || 0)) : currentConfig.hideControlsDuration !== undefined ? currentConfig.hideControlsDuration : 0,
+            defaultProgressBar: defaultProgressBarSwitch ? defaultProgressBarSwitch.checked : false,
             volumeBoostEnabled: volumeBoostSwitch ? volumeBoostSwitch.checked : false,
             backgroundPlay: backgroundPlaySwitch ? backgroundPlaySwitch.checked : true,
-            opacity: opacityInput ? parseFloat(opacityInput.value) : currentConfig.opacity !== void 0 ? currentConfig.opacity : .9,
-            overlaySize: overlaySizeInput ? parseFloat(overlaySizeInput.value) : currentConfig.overlaySize !== void 0 ? currentConfig.overlaySize : 1,
+            opacity: opacityInput ? parseFloat(opacityInput.value) : currentConfig.opacity !== undefined ? currentConfig.opacity : .9,
+            overlaySize: overlaySizeInput ? parseFloat(overlaySizeInput.value) : currentConfig.overlaySize !== undefined ? currentConfig.overlaySize : 1,
             glowEnabled: glowEnabledSwitch ? glowEnabledSwitch.checked : currentConfig.glowEnabled !== false,
             excludedDomains: excludedDomains,
             siteControlsRules: siteControlsRules,
@@ -1714,19 +1694,19 @@ document.addEventListener("DOMContentLoaded", async () => {
             defaultAudioState: defaultMutedCheckbox && defaultMutedCheckbox.checked ? "mute" : "doNothing",
             siteMuteRules: siteMuteRules,
             defaultLoopState: defaultLoopStateSelect ? defaultLoopStateSelect.value : "doNothing",
+            defaultProgressBar: defaultProgressBarSwitch ? defaultProgressBarSwitch.checked : false,
             siteLoopRules: siteLoopRules,
             sitePlayRules: sitePlayRules,
             autoScrollShorts: autoScrollShortsSwitch ? autoScrollShortsSwitch.checked : false,
-            autoScrollShortsPresets: autoScrollShortsPresets,
             autoScrollShortsCustom: autoScrollShortsCustom,
             segmentControl1To9: segmentControl1To9Select ? segmentControl1To9Select.value : "force",
             scrollWheelAction: scrollWheelActionSelect ? scrollWheelActionSelect.value : "doNothing",
             holdClickAction: holdClickActionSelect ? holdClickActionSelect.value : "boost",
             deactivateHotkeyMode: deactivateHotkeyModeSelect ? deactivateHotkeyModeSelect.value : currentConfig.deactivateHotkeyMode || "deactivateOnly",
-            autoReactivateDelay: autoReactivateDelayInput ? Math.max(0, Math.min(60, parseFloat(autoReactivateDelayInput.value) || 0)) : currentConfig.autoReactivateDelay !== void 0 ? currentConfig.autoReactivateDelay : 0,
-            holdToReactivateDelay: holdToReactivateDelayInput ? Math.max(0, Math.min(60, parseFloat(holdToReactivateDelayInput.value) || 0)) : currentConfig.holdToReactivateDelay !== void 0 ? currentConfig.holdToReactivateDelay : 0,
-            dismissedSettingsReloadTip: currentConfig.dismissedSettingsReloadTip !== void 0 ? currentConfig.dismissedSettingsReloadTip : localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true",
-            dismissedPopupReloadTip: currentConfig.dismissedPopupReloadTip !== void 0 ? currentConfig.dismissedPopupReloadTip : localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true",
+            autoReactivateDelay: autoReactivateDelayInput ? Math.max(0, Math.min(60, parseFloat(autoReactivateDelayInput.value) || 0)) : currentConfig.autoReactivateDelay !== undefined ? currentConfig.autoReactivateDelay : 0,
+            holdToReactivateDelay: holdToReactivateDelayInput ? Math.max(0, Math.min(60, parseFloat(holdToReactivateDelayInput.value) || 0)) : currentConfig.holdToReactivateDelay !== undefined ? currentConfig.holdToReactivateDelay : 0,
+            dismissedSettingsReloadTip: currentConfig.dismissedSettingsReloadTip !== undefined ? currentConfig.dismissedSettingsReloadTip : localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true",
+            dismissedPopupReloadTip: currentConfig.dismissedPopupReloadTip !== undefined ? currentConfig.dismissedPopupReloadTip : localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true",
             uiTheme: uiThemeSelect ? uiThemeSelect.value : currentConfig.uiTheme || "auto",
             keyboardLayout: currentLayout,
             keyboardShortcuts: currentShortcuts,
@@ -1839,6 +1819,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         defaultLoopStateSelect.addEventListener("change", () => {
             const label = defaultLoopStateSelect.options[defaultLoopStateSelect.selectedIndex].text;
             triggerAutoSave(`Default Loop State set to: ${label}`);
+        });
+    }
+    if (defaultProgressBarSwitch) {
+        defaultProgressBarSwitch.addEventListener("change", () => {
+            notifyLiveTheme();
+            triggerAutoSave(`Always Show Progress Bar ${defaultProgressBarSwitch.checked ? "Enabled" : "Disabled"}`);
         });
     }
     if (scrollWheelActionSelect) {
@@ -2050,7 +2036,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     function getKeysForAction(actionId, shortcuts) {
         const sc = shortcuts || currentShortcuts || {};
         let val = sc[actionId];
-        if (val === void 0) {
+        if (val === undefined) {
             if (typeof DEFAULT_CONFIG !== "undefined" && DEFAULT_CONFIG && DEFAULT_CONFIG.keyboardShortcuts) {
                 val = DEFAULT_CONFIG.keyboardShortcuts[actionId];
             }
@@ -2078,6 +2064,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (descSpaceSpeedEl) descSpaceSpeedEl.textContent = displayPlayPauseKey;
         const descSpaceSpeedValEl = document.getElementById("spaceSpeedKeyDescVal");
         if (descSpaceSpeedValEl) descSpaceSpeedValEl.textContent = displayPlayPauseKey;
+        const titleSpaceSpeedEl = document.getElementById("holdSpaceSpeedKeyTitle");
+        if (titleSpaceSpeedEl) titleSpaceSpeedEl.textContent = displayPlayPauseKey;
         const displaySuperKey = formatActionKeysForDesc("toggleSuperSpeed", currentLayout);
         const tipSuperEl = document.getElementById("tipSuperSpeedKey");
         if (tipSuperEl) tipSuperEl.textContent = displaySuperKey;
@@ -2192,9 +2180,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const updatedKeys = currentKeys.filter(k => k !== codeToRemove);
                 currentShortcuts[actionId] = updatedKeys;
                 renderShortcuts();
-                const act2 = ACTIONS.find(a => a.id === actionId);
+                const act = ACTIONS.find(a => a.id === actionId);
                 const displayLabel = formatKeyCode(codeToRemove, currentLayout);
-                triggerAutoSave(act2 ? `Removed ${displayLabel} from ${act2.title}` : "Shortcut key removed");
+                triggerAutoSave(act ? `Removed ${displayLabel} from ${act.title}` : "Shortcut key removed");
                 return;
             }
             const btn = e.target.closest(".add-key-btn") || e.target.closest(".change-key-btn");
@@ -2460,6 +2448,20 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
+    const defaultPlaybackCollapseToggle = document.getElementById("defaultPlaybackCollapseToggle");
+    const defaultPlaybackSection = document.getElementById("defaultPlaybackSection");
+    const defaultPlaybackCollapseBody = document.getElementById("defaultPlaybackCollapseBody");
+    const defaultPlaybackToggleStatus = document.getElementById("defaultPlaybackToggleStatus");
+    if (defaultPlaybackCollapseToggle && defaultPlaybackSection && defaultPlaybackCollapseBody) {
+        defaultPlaybackCollapseToggle.addEventListener("click", () => {
+            const isExpanded = defaultPlaybackSection.classList.toggle("expanded");
+            defaultPlaybackCollapseToggle.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+            defaultPlaybackCollapseBody.setAttribute("aria-hidden", isExpanded ? "false" : "true");
+            if (defaultPlaybackToggleStatus) {
+                defaultPlaybackToggleStatus.textContent = isExpanded ? "Hide" : "Show";
+            }
+        });
+    }
     const customizationsCollapseToggle = document.getElementById("customizationsCollapseToggle");
     const websiteCustomizationsSection = document.getElementById("websiteCustomizationsSection");
     const customizationsCollapseBody = document.getElementById("customizationsCollapseBody");
@@ -2520,10 +2522,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (document.documentElement) {
             document.documentElement.classList.add("gvc-support-active");
         }
-        const previewVideo2 = document.getElementById("previewVideo");
-        if (previewVideo2 && !previewVideo2.paused) {
+        const previewVideo = document.getElementById("previewVideo");
+        if (previewVideo && !previewVideo.paused) {
             try {
-                previewVideo2.pause();
+                previewVideo.pause();
             } catch (e) {}
         }
         if (typeof window.__gvcSetSupportActive === "function") {
@@ -2719,7 +2721,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged) {
             chrome.storage.onChanged.addListener((changes, area) => {
                 if (area === "sync" && changes.config && changes.config.newValue) {
-                    if (changes.config.newValue.uiTheme !== void 0) {
+                    if (changes.config.newValue.uiTheme !== undefined) {
                         currentConfig.uiTheme = changes.config.newValue.uiTheme;
                         applyUITheme(changes.config.newValue.uiTheme);
                     }

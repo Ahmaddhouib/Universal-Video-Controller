@@ -309,13 +309,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         const hostLower = currentHostname.toLowerCase();
         const rootKey = getRootDomainKey();
         let raw = null;
-        if (cfg.siteSpeeds[key] !== void 0) {
+        if (cfg.siteSpeeds[key] !== undefined) {
             raw = Number(cfg.siteSpeeds[key]);
-        } else if (cfg.siteSpeeds["www." + key] !== void 0) {
+        } else if (cfg.siteSpeeds["www." + key] !== undefined) {
             raw = Number(cfg.siteSpeeds["www." + key]);
-        } else if (cfg.siteSpeeds[hostLower] !== void 0) {
+        } else if (cfg.siteSpeeds[hostLower] !== undefined) {
             raw = Number(cfg.siteSpeeds[hostLower]);
-        } else if (rootKey && cfg.siteSpeeds[rootKey] !== void 0) {
+        } else if (rootKey && cfg.siteSpeeds[rootKey] !== undefined) {
             raw = Number(cfg.siteSpeeds[rootKey]);
         }
         if (raw !== null && !isNaN(raw) && raw > 0) {
@@ -331,13 +331,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         const hostLower = currentHostname.toLowerCase();
         const rootKey = getRootDomainKey();
         let raw = null;
-        if (cfg.siteVolumes[key] !== void 0) {
+        if (cfg.siteVolumes[key] !== undefined) {
             raw = Number(cfg.siteVolumes[key]);
-        } else if (cfg.siteVolumes["www." + key] !== void 0) {
+        } else if (cfg.siteVolumes["www." + key] !== undefined) {
             raw = Number(cfg.siteVolumes["www." + key]);
-        } else if (cfg.siteVolumes[hostLower] !== void 0) {
+        } else if (cfg.siteVolumes[hostLower] !== undefined) {
             raw = Number(cfg.siteVolumes[hostLower]);
-        } else if (rootKey && cfg.siteVolumes[rootKey] !== void 0) {
+        } else if (rootKey && cfg.siteVolumes[rootKey] !== undefined) {
             raw = Number(cfg.siteVolumes[rootKey]);
         }
         if (raw !== null && !isNaN(raw) && raw >= 0) {
@@ -421,8 +421,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     function updateSiteCustomUI(updateInputs = true) {
         const isBoost = currentConfig.volumeBoostEnabled === true;
         const maxVolume = 600;
-        const defSpd = currentConfig.defaultSpeed !== void 0 && currentConfig.defaultSpeed !== null ? Number(currentConfig.defaultSpeed) : 1;
-        const defVol = currentConfig.defaultVolume !== void 0 && currentConfig.defaultVolume !== null ? currentConfig.defaultVolume : 1;
+        const defSpd = currentConfig.defaultSpeed !== undefined && currentConfig.defaultSpeed !== null ? Number(currentConfig.defaultSpeed) : 1;
+        const defVol = currentConfig.defaultVolume !== undefined && currentConfig.defaultVolume !== null ? currentConfig.defaultVolume : 1;
         const defPct = Math.round(defVol <= 6 ? defVol * 100 : defVol);
         if (siteSpeedInput) {
             siteSpeedInput.placeholder = defSpd.toFixed(2);
@@ -501,7 +501,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 type: "getTabVideoPresence",
                 tabId: tab.id
             }, bgRes => {
-                if (!chrome.runtime.lastError && bgRes && bgRes.totalVideos !== void 0) {
+                if (!chrome.runtime.lastError && bgRes && bgRes.totalVideos !== undefined) {
                     updateVideoPresenceUI(bgRes.totalVideos);
                 }
             });
@@ -517,11 +517,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                     return;
                 }
             }
-            const isExcluded = res.isExcluded !== void 0 ? !!res.isExcluded : isDomainExcluded(currentConfig);
+            const isExcluded = res.isExcluded !== undefined ? !!res.isExcluded : isDomainExcluded(currentConfig);
             updateExclusionUI(isExcluded);
-            const isActive = res.isActive !== void 0 ? !!res.isActive : res.enabled !== void 0 ? !!res.enabled : !isExcluded;
+            const isActive = res.isActive !== undefined ? !!res.isActive : res.enabled !== undefined ? !!res.enabled : !isExcluded;
             updateActiveToggleUI(isActive, false);
-            const count = res.videoCount !== void 0 ? Number(res.videoCount) : res.hasVideo ? 1 : 0;
+            const count = res.videoCount !== undefined ? Number(res.videoCount) : res.hasVideo ? 1 : 0;
             if (count > 0) {
                 updateVideoPresenceUI(count);
             }
@@ -587,13 +587,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                 enabled: willBeActive
             }, res => {
                 if (chrome.runtime.lastError || !res) return;
-                if (res.isActive !== void 0) {
+                if (res.isActive !== undefined) {
                     updateActiveToggleUI(res.isActive, false);
-                    if (res.isExcluded !== void 0) {
+                    if (res.isExcluded !== undefined) {
                         updateExclusionUI(res.isExcluded);
                     }
                 }
-                if (res.videoCount !== void 0) {
+                if (res.videoCount !== undefined) {
                     updateVideoPresenceUI(res.videoCount);
                 }
             });
@@ -633,7 +633,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 enabled: !willBeExcluded
             }, res => {
                 if (chrome.runtime.lastError || !res) return;
-                if (res.videoCount !== void 0) {
+                if (res.videoCount !== undefined) {
                     updateVideoPresenceUI(res.videoCount);
                 }
             });
@@ -807,7 +807,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const handleVolumeCommit = async () => {
             if (!currentHostname || promptActive) return;
             const raw = parseFloat(siteVolumeInput.value);
-            const defVol = currentConfig.defaultVolume !== void 0 && currentConfig.defaultVolume !== null ? currentConfig.defaultVolume : 1;
+            const defVol = currentConfig.defaultVolume !== undefined && currentConfig.defaultVolume !== null ? currentConfig.defaultVolume : 1;
             const defPct = Math.round(defVol <= 6 ? defVol * 100 : defVol);
             if (isNaN(raw) || raw < 0) {
                 siteVolumeInput.value = String(defPct);
@@ -1050,7 +1050,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const prevBoost = currentConfig.volumeBoostEnabled === true;
                 currentConfig = changes.config.newValue;
                 const newBoost = currentConfig.volumeBoostEnabled === true;
-                if (changes.config.newValue.uiTheme !== void 0) {
+                if (changes.config.newValue.uiTheme !== undefined) {
                     applyUITheme(changes.config.newValue.uiTheme);
                 } else {
                     applyActiveTheme(currentConfig);
@@ -1062,9 +1062,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     try {
         const manifest = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getManifest ? chrome.runtime.getManifest() : null;
-        const versionTag2 = document.getElementById("versionTag");
-        if (manifest && manifest.version && versionTag2) {
-            versionTag2.textContent = `v${manifest.version}`;
+        const versionTag = document.getElementById("versionTag");
+        if (manifest && manifest.version && versionTag) {
+            versionTag.textContent = `v${manifest.version}`;
         }
         const checkUpdateBtn = document.getElementById("checkUpdateBtn");
         if (checkUpdateBtn) {
