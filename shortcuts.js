@@ -144,7 +144,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
     const LAYOUT_PRESETS = {
         qwerty: {
-            togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+            togglePlay: [ "Space", "NumpadEnter" ],
             speedUp: "KeyD",
             speedDown: "KeyA",
             resetSpeed: "KeyR",
@@ -169,7 +169,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVideoControls: "KeyO"
         },
         azerty: {
-            togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+            togglePlay: [ "Space", "NumpadEnter" ],
             speedUp: "KeyD",
             speedDown: "KeyA",
             resetSpeed: "KeyR",
@@ -194,7 +194,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVideoControls: "KeyO"
         },
         qwertz: {
-            togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+            togglePlay: [ "Space", "NumpadEnter" ],
             speedUp: "KeyD",
             speedDown: "KeyA",
             resetSpeed: "KeyR",
@@ -354,7 +354,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         let needsSave = false;
                         const playKeys = getKeysForAction("togglePlay", currentShortcuts);
                         if (playKeys.length === 1 && playKeys[0] === "Space") {
-                            currentShortcuts.togglePlay = [ "Space", "Enter", "NumpadEnter" ];
+                            currentShortcuts.togglePlay = [ "Space", "NumpadEnter" ];
                             needsSave = true;
                         }
                         const ensureKey = (actId, keyToAdd) => {
@@ -390,6 +390,26 @@ document.addEventListener("DOMContentLoaded", async () => {
                         removeKey("volumeUp", "ArrowUp", "KeyW");
                         removeKey("volumeDown", "ArrowDown", "KeyS");
                         res.config.shortcutsDefaultsUpdatedV3 = true;
+                        if (needsSave) {
+                            res.config.keyboardShortcuts = currentShortcuts;
+                            chrome.storage.sync.set({
+                                config: res.config
+                            }).catch(() => {});
+                        }
+                    }
+                    if (!res.config.shortcutsDefaultsUpdatedV4) {
+                        let needsSave = false;
+                        if (currentShortcuts && currentShortcuts.togglePlay) {
+                            if (Array.isArray(currentShortcuts.togglePlay) && currentShortcuts.togglePlay.includes("Enter")) {
+                                currentShortcuts.togglePlay = currentShortcuts.togglePlay.filter(k => k !== "Enter");
+                                if (currentShortcuts.togglePlay.length === 1) currentShortcuts.togglePlay = currentShortcuts.togglePlay[0];
+                                needsSave = true;
+                            } else if (currentShortcuts.togglePlay === "Enter") {
+                                currentShortcuts.togglePlay = [ "Space", "NumpadEnter" ];
+                                needsSave = true;
+                            }
+                        }
+                        res.config.shortcutsDefaultsUpdatedV4 = true;
                         if (needsSave) {
                             res.config.keyboardShortcuts = currentShortcuts;
                             chrome.storage.sync.set({

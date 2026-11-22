@@ -231,7 +231,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
     const LAYOUT_PRESETS = {
         qwerty: {
-            togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+            togglePlay: [ "Space", "NumpadEnter" ],
             speedUp: "KeyD",
             speedDown: "KeyA",
             resetSpeed: "KeyR",
@@ -256,7 +256,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVideoControls: "KeyO"
         },
         azerty: {
-            togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+            togglePlay: [ "Space", "NumpadEnter" ],
             speedUp: "KeyD",
             speedDown: "KeyA",
             resetSpeed: "KeyR",
@@ -281,7 +281,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVideoControls: "KeyO"
         },
         qwertz: {
-            togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+            togglePlay: [ "Space", "NumpadEnter" ],
             speedUp: "KeyD",
             speedDown: "KeyA",
             resetSpeed: "KeyR",
@@ -361,9 +361,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const speedJumpSelect = document.getElementById("speedJump");
     const volumeJumpSelect = document.getElementById("volumeJump");
     const favoriteSpeedInput = document.getElementById("favoriteSpeed");
-    const holdFavoriteSpeedSwitch = document.getElementById("holdFavoriteSpeedEnabled");
     const superSpeedInput = document.getElementById("superSpeed");
-    const holdSuperSpeedSwitch = document.getElementById("holdSuperSpeedEnabled");
     const holdSpaceSpeedSwitch = document.getElementById("holdSpaceSpeedEnabled");
     const holdSpaceSpeedRow = document.getElementById("holdSpaceSpeedRow");
     const holdSpaceSpeedInput = document.getElementById("holdSpaceSpeed");
@@ -441,10 +439,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     function updatePersistentSpeedBoostHUDState() {
         const isHUDActive = showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : true;
         const isSpaceBoostOn = holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true;
-        const isFavoriteBoostOn = holdFavoriteSpeedSwitch ? holdFavoriteSpeedSwitch.checked : true;
-        const isSuperBoostOn = holdSuperSpeedSwitch ? holdSuperSpeedSwitch.checked : true;
-        const anyHoldBoostActive = isSpaceBoostOn || isFavoriteBoostOn || isSuperBoostOn;
-        const isEnabled = isHUDActive && anyHoldBoostActive;
+        const isEnabled = isHUDActive && isSpaceBoostOn;
         if (persistentSpeedBoostHUDRow) {
             persistentSpeedBoostHUDRow.classList.toggle("is-disabled", !isEnabled);
         }
@@ -557,6 +552,45 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const settingsReloadTip = document.getElementById("settingsReloadTip");
     const dismissSettingsReloadTipBtn = document.getElementById("dismissSettingsReloadTipBtn");
+    const topRateBanner = document.getElementById("topRateBanner") || document.querySelector(".top-rate-banner");
+    const dismissSettingsReviewBtn = document.getElementById("dismissSettingsReviewBtn");
+    if (topRateBanner) {
+        try {
+            if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_settings_review") === "true") {
+                topRateBanner.style.display = "none";
+                document.documentElement.classList.add("hide-settings-review-banner");
+            }
+        } catch (e) {}
+    }
+    if (dismissSettingsReviewBtn && topRateBanner) {
+        dismissSettingsReviewBtn.addEventListener("click", async e => {
+            e.preventDefault();
+            e.stopPropagation();
+            topRateBanner.style.opacity = "0";
+            topRateBanner.style.transform = "translateY(-4px)";
+            setTimeout(() => {
+                topRateBanner.style.display = "none";
+            }, 200);
+            try {
+                localStorage.setItem("gvc_dismissed_review_banner", "true");
+                localStorage.setItem("gvc_dismissed_settings_review", "true");
+                localStorage.setItem("gvc_dismissed_popup_review", "true");
+            } catch (err) {}
+            document.documentElement.classList.add("hide-settings-review-banner");
+            document.documentElement.classList.add("hide-popup-review-banner");
+            currentConfig.dismissedReviewBanner = true;
+            currentConfig.dismissedSettingsReview = true;
+            currentConfig.dismissedPopupReview = true;
+            try {
+                await chrome.storage.sync.set({
+                    config: currentConfig,
+                    dismissedReviewBanner: true,
+                    dismissedSettingsReview: true,
+                    dismissedPopupReview: true
+                });
+            } catch (err) {}
+        });
+    }
     if (settingsReloadTip) {
         try {
             if (localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true") {
@@ -689,6 +723,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             } catch (e) {}
             document.documentElement.classList.add("hide-settings-reload-tip");
         }
+        if ((cfg.dismissedReviewBanner || cfg.dismissedSettingsReview) && topRateBanner) {
+            topRateBanner.style.display = "none";
+            try {
+                localStorage.setItem("gvc_dismissed_review_banner", "true");
+                localStorage.setItem("gvc_dismissed_settings_review", "true");
+            } catch (e) {}
+            document.documentElement.classList.add("hide-settings-review-banner");
+        }
         currentTheme = cfg.theme || "cyberNeon";
         highlightTheme(currentTheme);
         if (currentTheme === "custom") {
@@ -700,17 +742,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (speedJumpSelect) speedJumpSelect.value = cfg.speedJump || "0.25";
         if (volumeJumpSelect) volumeJumpSelect.value = cfg.volumeJump || "0.1";
         if (favoriteSpeedInput) favoriteSpeedInput.value = cfg.favoriteSpeed !== undefined ? cfg.favoriteSpeed : 1.5;
-        if (holdFavoriteSpeedSwitch) {
-            holdFavoriteSpeedSwitch.checked = cfg.holdFavoriteSpeedEnabled !== false;
-            const favHoldDesc = document.getElementById("favoriteSpeedHoldDesc");
-            if (favHoldDesc) favHoldDesc.style.display = holdFavoriteSpeedSwitch.checked ? "inline" : "none";
-        }
+        const favHoldDesc = document.getElementById("favoriteSpeedHoldDesc");
+        if (favHoldDesc) favHoldDesc.style.display = "inline";
         if (superSpeedInput) superSpeedInput.value = cfg.superSpeed !== undefined ? cfg.superSpeed : 2.5;
-        if (holdSuperSpeedSwitch) {
-            holdSuperSpeedSwitch.checked = cfg.holdSuperSpeedEnabled !== false;
-            const superHoldDesc = document.getElementById("superSpeedHoldDesc");
-            if (superHoldDesc) superHoldDesc.style.display = holdSuperSpeedSwitch.checked ? "inline" : "none";
-        }
+        const superHoldDesc = document.getElementById("superSpeedHoldDesc");
+        if (superHoldDesc) superHoldDesc.style.display = "inline";
         if (holdSpaceSpeedSwitch) {
             holdSpaceSpeedSwitch.checked = cfg.holdSpaceSpeedEnabled !== false;
         }
@@ -889,7 +925,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             let needsSave = false;
             const playKeys = getKeysForAction("togglePlay", currentShortcuts);
             if (playKeys.length === 1 && playKeys[0] === "Space") {
-                currentShortcuts.togglePlay = [ "Space", "Enter", "NumpadEnter" ];
+                currentShortcuts.togglePlay = [ "Space", "NumpadEnter" ];
                 needsSave = true;
             }
             const ensureKey = (actId, keyToAdd) => {
@@ -927,6 +963,28 @@ document.addEventListener("DOMContentLoaded", async () => {
             removeKey("volumeUp", "ArrowUp", "KeyW");
             removeKey("volumeDown", "ArrowDown", "KeyS");
             cfg.shortcutsDefaultsUpdatedV3 = true;
+            if (needsSave) {
+                cfg.keyboardShortcuts = currentShortcuts;
+                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
+                    chrome.storage.sync.set({
+                        config: cfg
+                    }).catch(() => {});
+                }
+            }
+        }
+        if (!cfg.shortcutsDefaultsUpdatedV4) {
+            let needsSave = false;
+            if (currentShortcuts && currentShortcuts.togglePlay) {
+                if (Array.isArray(currentShortcuts.togglePlay) && currentShortcuts.togglePlay.includes("Enter")) {
+                    currentShortcuts.togglePlay = currentShortcuts.togglePlay.filter(k => k !== "Enter");
+                    if (currentShortcuts.togglePlay.length === 1) currentShortcuts.togglePlay = currentShortcuts.togglePlay[0];
+                    needsSave = true;
+                } else if (currentShortcuts.togglePlay === "Enter") {
+                    currentShortcuts.togglePlay = [ "Space", "NumpadEnter" ];
+                    needsSave = true;
+                }
+            }
+            cfg.shortcutsDefaultsUpdatedV4 = true;
             if (needsSave) {
                 cfg.keyboardShortcuts = currentShortcuts;
                 if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
@@ -1048,24 +1106,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         hideControlsDurationInput.addEventListener("input", () => scheduleAutoSave(400));
         hideControlsDurationInput.addEventListener("change", () => {
             triggerAutoSave(`Hide Controls Duration set to: ${hideControlsDurationInput.value}s`);
-        });
-    }
-    if (holdFavoriteSpeedSwitch) {
-        holdFavoriteSpeedSwitch.addEventListener("change", () => {
-            const val = holdFavoriteSpeedSwitch.checked;
-            const favHoldDesc = document.getElementById("favoriteSpeedHoldDesc");
-            if (favHoldDesc) favHoldDesc.style.display = val ? "inline" : "none";
-            updatePersistentSpeedBoostHUDState();
-            triggerAutoSave(val ? "Hold to Boost Favorite Speed enabled" : "Hold to Boost Favorite Speed disabled");
-        });
-    }
-    if (holdSuperSpeedSwitch) {
-        holdSuperSpeedSwitch.addEventListener("change", () => {
-            const val = holdSuperSpeedSwitch.checked;
-            const superHoldDesc = document.getElementById("superSpeedHoldDesc");
-            if (superHoldDesc) superHoldDesc.style.display = val ? "inline" : "none";
-            updatePersistentSpeedBoostHUDState();
-            triggerAutoSave(val ? "Hold to Boost Super Speed enabled" : "Hold to Boost Super Speed disabled");
         });
     }
     if (holdSpaceSpeedSwitch) {
@@ -1656,9 +1696,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             speedJump: speedJumpSelect ? parseFloat(speedJumpSelect.value) : currentConfig.speedJump || .25,
             volumeJump: volumeJumpSelect ? parseFloat(volumeJumpSelect.value) : currentConfig.volumeJump || .1,
             favoriteSpeed: favoriteSpeedInput ? parseFloat(favoriteSpeedInput.value) : currentConfig.favoriteSpeed !== undefined ? currentConfig.favoriteSpeed : 1.5,
-            holdFavoriteSpeedEnabled: holdFavoriteSpeedSwitch ? holdFavoriteSpeedSwitch.checked : true,
+            holdFavoriteSpeedEnabled: true,
             superSpeed: superSpeedInput ? parseFloat(superSpeedInput.value) : currentConfig.superSpeed !== undefined ? currentConfig.superSpeed : 2.5,
-            holdSuperSpeedEnabled: holdSuperSpeedSwitch ? holdSuperSpeedSwitch.checked : true,
+            holdSuperSpeedEnabled: true,
             holdSpaceSpeedEnabled: holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true,
             holdSpaceSpeed: holdSpaceSpeedInput ? parseFloat(holdSpaceSpeedInput.value) || 2 : 2,
             persistentSpeedBoostHUD: persistentSpeedBoostHUDSwitch ? persistentSpeedBoostHUDSwitch.checked : true,
@@ -1707,6 +1747,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             holdToReactivateDelay: holdToReactivateDelayInput ? Math.max(0, Math.min(60, parseFloat(holdToReactivateDelayInput.value) || 0)) : currentConfig.holdToReactivateDelay !== undefined ? currentConfig.holdToReactivateDelay : 0,
             dismissedSettingsReloadTip: currentConfig.dismissedSettingsReloadTip !== undefined ? currentConfig.dismissedSettingsReloadTip : localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true",
             dismissedPopupReloadTip: currentConfig.dismissedPopupReloadTip !== undefined ? currentConfig.dismissedPopupReloadTip : localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true",
+            dismissedReviewBanner: currentConfig.dismissedReviewBanner !== undefined ? currentConfig.dismissedReviewBanner : localStorage.getItem("gvc_dismissed_review_banner") === "true",
+            dismissedSettingsReview: currentConfig.dismissedSettingsReview !== undefined ? currentConfig.dismissedSettingsReview : localStorage.getItem("gvc_dismissed_settings_review") === "true",
+            dismissedPopupReview: currentConfig.dismissedPopupReview !== undefined ? currentConfig.dismissedPopupReview : localStorage.getItem("gvc_dismissed_popup_review") === "true",
             uiTheme: uiThemeSelect ? uiThemeSelect.value : currentConfig.uiTheme || "auto",
             keyboardLayout: currentLayout,
             keyboardShortcuts: currentShortcuts,
@@ -1927,10 +1970,16 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const detected = await detectLayout();
                     const wasSettingsTipDismissed = currentConfig.dismissedSettingsReloadTip || localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true";
                     const wasPopupTipDismissed = currentConfig.dismissedPopupReloadTip || localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true";
+                    const wasReviewBannerDismissed = currentConfig.dismissedReviewBanner || localStorage.getItem("gvc_dismissed_review_banner") === "true";
+                    const wasSettingsReviewDismissed = currentConfig.dismissedSettingsReview || localStorage.getItem("gvc_dismissed_settings_review") === "true";
+                    const wasPopupReviewDismissed = currentConfig.dismissedPopupReview || localStorage.getItem("gvc_dismissed_popup_review") === "true";
                     const cfg = {
                         ...res.config,
                         dismissedSettingsReloadTip: wasSettingsTipDismissed,
                         dismissedPopupReloadTip: wasPopupTipDismissed,
+                        dismissedReviewBanner: wasReviewBannerDismissed,
+                        dismissedSettingsReview: wasSettingsReviewDismissed,
+                        dismissedPopupReview: wasPopupReviewDismissed,
                         keyboardLayout: detected,
                         keyboardShortcuts: JSON.parse(JSON.stringify(LAYOUT_PRESETS[detected] || LAYOUT_PRESETS.qwerty)),
                         layoutDetected: true
@@ -2500,13 +2549,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             link.title = `Rate us 5 stars on ${STORE_NAME}`;
         }
     });
-    const topRateBanner = document.querySelector(".top-rate-banner");
     if (topRateBanner) {
         if (topRateBanner.title && topRateBanner.title.includes("Chrome Web Store")) {
             topRateBanner.title = `Rate us 5 stars on ${STORE_NAME}`;
         }
         topRateBanner.addEventListener("click", e => {
-            if (e.target.closest("a")) {
+            if (e.target.closest("a") || e.target.closest("button")) {
                 return;
             }
             window.open(STORE_REVIEW_URL, "_blank", "noopener,noreferrer");

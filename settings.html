@@ -139,10 +139,10 @@
             type="button"
             id="openTipModalBtn"
             class="header-coffee-link"
-            title="Support development - Leave a tip"
+            title="Support development - Donate"
           >
-            <img src="icons/176696.png" class="tip-icon-img" alt="Tip" />
-            <span>Leave a Tip</span>
+            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" />
+            <span>Donate</span>
           </button>
           <button
             type="button"
@@ -174,6 +174,7 @@
         
         <div
           class="top-rate-banner"
+          id="topRateBanner"
           title="Rate us 5 stars on the Chrome Web Store"
         >
           <a
@@ -237,26 +238,42 @@
               </span>
             </span>
           </div>
-          <a
-            href="https://chromewebstore.google.com/detail/universal-video-controlle/dmepibiilnbbpgchbjdfegbibklhmgdi"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="top-rate-cta"
-            title="Rate us 5 stars on the Chrome Web Store"
-          >
-            <span>Rate 5 Stars</span>
-            <svg
-              class="top-rate-arrow"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+          <div class="top-rate-actions">
+            <a
+              href="https://chromewebstore.google.com/detail/universal-video-controlle/dmepibiilnbbpgchbjdfegbibklhmgdi"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="top-rate-cta"
+              title="Rate us 5 stars on the Chrome Web Store"
             >
-              <path d="M5 12h14M12 5l7 7-7 7" />
-            </svg>
-          </a>
+              <span>Rate 5 Stars</span>
+              <svg
+                class="top-rate-arrow"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M5 12h14M12 5l7 7-7 7" />
+              </svg>
+            </a>
+            <button
+              type="button"
+              class="top-rate-dismiss-btn"
+              id="dismissSettingsReviewBtn"
+              title="Dismiss forever"
+              aria-label="Dismiss banner forever"
+            >
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+                  fill="currentColor"
+                />
+              </svg>
+            </button>
+          </div>
         </div>
 
         
@@ -282,85 +299,6 @@
               />
             </svg>
           </button>
-        </div>
-
-        
-        <div class="config-card">
-          <h2 class="card-title">Theme Presets</h2>
-          <div class="theme-grid">
-            <button class="theme-card active" data-theme="cyberNeon">
-              <div class="theme-preview cyber-neon">
-                <span class="dot d1"></span>
-                <span class="dot d2"></span>
-                <span class="dot d3"></span>
-              </div>
-              <span class="theme-name">Cyber Neon</span>
-            </button>
-
-            <button class="theme-card" data-theme="deepAmethyst">
-              <div class="theme-preview deep-amethyst">
-                <span class="dot d1"></span>
-                <span class="dot d2"></span>
-                <span class="dot d3"></span>
-              </div>
-              <span class="theme-name">Deep Amethyst</span>
-            </button>
-
-            <button class="theme-card" data-theme="emeraldWave">
-              <div class="theme-preview emerald-wave">
-                <span class="dot d1"></span>
-                <span class="dot d2"></span>
-                <span class="dot d3"></span>
-              </div>
-              <span class="theme-name">Emerald Wave</span>
-            </button>
-
-            <button class="theme-card" data-theme="goldenSunset">
-              <div class="theme-preview golden-sunset">
-                <span class="dot d1"></span>
-                <span class="dot d2"></span>
-                <span class="dot d3"></span>
-              </div>
-              <span class="theme-name">Golden Sunset</span>
-            </button>
-
-            <button class="theme-card" data-theme="monochrome">
-              <div class="theme-preview monochrome">
-                <span class="dot d1"></span>
-                <span class="dot d2"></span>
-                <span class="dot d3"></span>
-              </div>
-              <span class="theme-name">Dark Titanium</span>
-            </button>
-
-            <button class="theme-card" data-theme="custom">
-              <div class="theme-preview custom-theme">
-                <span class="dot d1"></span>
-                <span class="dot d2"></span>
-                <span class="dot d3"></span>
-              </div>
-              <span class="theme-name">Custom Colors</span>
-            </button>
-          </div>
-
-          <div class="custom-colors-wrap" id="customColorsWrap">
-            <div class="color-item">
-              <label for="buttonBgColor">Controls Background</label>
-              <input type="color" id="buttonBgColor" value="#181926" />
-            </div>
-            <div class="color-item">
-              <label for="activeColor">Controller & HUD</label>
-              <input type="color" id="activeColor" value="#38bdf8" />
-            </div>
-            <div class="color-item">
-              <label for="buttonsColor">Controls (Default)</label>
-              <input type="color" id="buttonsColor" value="#cbd5e1" />
-            </div>
-            <div class="color-item">
-              <label for="activeStateColor">Active State Indicator</label>
-              <input type="color" id="activeStateColor" value="#a855f7" />
-            </div>
-          </div>
         </div>
 
         
@@ -575,35 +513,6 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Hold to Boost Favorite Speed</span>
-              <span class="setting-desc"
-                >Hold
-                <kbd class="tip-kbd" id="favoriteSpeedHoldKeyDesc">Q</kbd> to
-                boost speed</span
-              >
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="holdFavoriteSpeedEnabled" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Hold to Boost Super Speed</span>
-              <span class="setting-desc"
-                >Hold <kbd class="tip-kbd" id="superSpeedHoldKeyDesc">E</kbd> to
-                boost speed</span
-              >
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="holdSuperSpeedEnabled" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
               <span class="setting-label">0-9 Segment Control</span>
               <span class="setting-desc"
                 >Number keys (0-9) to jump through video segment</span
@@ -709,6 +618,85 @@
                 placeholder="Off"
               />
               <span>sec</span>
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="config-card theme-presets-card">
+          <h2 class="card-title">Theme Presets</h2>
+          <div class="theme-grid">
+            <button class="theme-card active" data-theme="cyberNeon">
+              <div class="theme-preview cyber-neon">
+                <span class="dot d1"></span>
+                <span class="dot d2"></span>
+                <span class="dot d3"></span>
+              </div>
+              <span class="theme-name">Cyber Neon</span>
+            </button>
+
+            <button class="theme-card" data-theme="deepAmethyst">
+              <div class="theme-preview deep-amethyst">
+                <span class="dot d1"></span>
+                <span class="dot d2"></span>
+                <span class="dot d3"></span>
+              </div>
+              <span class="theme-name">Deep Amethyst</span>
+            </button>
+
+            <button class="theme-card" data-theme="emeraldWave">
+              <div class="theme-preview emerald-wave">
+                <span class="dot d1"></span>
+                <span class="dot d2"></span>
+                <span class="dot d3"></span>
+              </div>
+              <span class="theme-name">Emerald Wave</span>
+            </button>
+
+            <button class="theme-card" data-theme="goldenSunset">
+              <div class="theme-preview golden-sunset">
+                <span class="dot d1"></span>
+                <span class="dot d2"></span>
+                <span class="dot d3"></span>
+              </div>
+              <span class="theme-name">Golden Sunset</span>
+            </button>
+
+            <button class="theme-card" data-theme="monochrome">
+              <div class="theme-preview monochrome">
+                <span class="dot d1"></span>
+                <span class="dot d2"></span>
+                <span class="dot d3"></span>
+              </div>
+              <span class="theme-name">Dark Titanium</span>
+            </button>
+
+            <button class="theme-card" data-theme="custom">
+              <div class="theme-preview custom-theme">
+                <span class="dot d1"></span>
+                <span class="dot d2"></span>
+                <span class="dot d3"></span>
+              </div>
+              <span class="theme-name">Custom Colors</span>
+            </button>
+          </div>
+
+          <div class="custom-colors-wrap" id="customColorsWrap">
+            <div class="color-item">
+              <label for="buttonBgColor">Controls Background</label>
+              <input type="color" id="buttonBgColor" value="#181926" />
+            </div>
+            <div class="color-item">
+              <label for="activeColor">Controller & HUD</label>
+              <input type="color" id="activeColor" value="#38bdf8" />
+            </div>
+            <div class="color-item">
+              <label for="buttonsColor">Controls (Default)</label>
+              <input type="color" id="buttonsColor" value="#cbd5e1" />
+            </div>
+            <div class="color-item">
+              <label for="activeStateColor">Active State Indicator</label>
+              <input type="color" id="activeStateColor" value="#a855f7" />
             </div>
           </div>
         </div>
@@ -883,6 +871,10 @@
             </label>
           </div>
 
+          <div class="setting-subgroup-title">
+            Visibility
+          </div>
+
           <div class="setting-row">
             <div class="setting-info">
               <span class="setting-label">Start Hidden</span>
@@ -917,6 +909,39 @@
                 step="0.5"
                 value="0"
                 placeholder="0"
+              />
+              <span>sec</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Hide Cursor on Video</span>
+              <span class="setting-desc"
+                >Hide mouse cursor after inactivity while hovering over a
+                video</span
+              >
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="hideCursorOnInactivity" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row" id="hideCursorTimeoutRow">
+            <div class="setting-info">
+              <span class="setting-label">Cursor Inactivity Delay</span>
+              <span class="setting-desc">Duration before hiding the cursor</span>
+            </div>
+            <div class="input-unit">
+              <input
+                type="number"
+                id="hideCursorTimeout"
+                class="input-number"
+                min="0.5"
+                max="30"
+                step="0.5"
+                value="2.5"
               />
               <span>sec</span>
             </div>
@@ -991,39 +1016,6 @@
               <span>sec</span>
             </div>
           </div>
-
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-label">Auto-Hide Cursor on Video</span>
-              <span class="setting-desc"
-                >Hide mouse cursor after inactivity while hovering over a
-                video</span
-              >
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="hideCursorOnInactivity" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="setting-row" id="hideCursorTimeoutRow">
-            <div class="setting-info">
-              <span class="setting-label">Cursor Inactivity Delay</span>
-              <span class="setting-desc">Duration before hiding the cursor</span>
-            </div>
-            <div class="input-unit">
-              <input
-                type="number"
-                id="hideCursorTimeout"
-                class="input-number"
-                min="0.5"
-                max="30"
-                step="0.5"
-                value="2.5"
-              />
-              <span>sec</span>
-            </div>
-          </div>
         </div>
 
         
@@ -1037,10 +1029,10 @@
             type="button"
             id="openTipModalBottomBtn"
             class="header-coffee-link"
-            title="Support development - Leave a tip"
+            title="Support development - Donate"
           >
-            <img src="icons/176696.png" class="tip-icon-img" alt="Tip" />
-            <span>Leave a Tip</span>
+            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" />
+            <span>Donate</span>
           </button>
         </div>
       </section>

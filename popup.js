@@ -104,6 +104,52 @@ document.addEventListener("DOMContentLoaded", async () => {
     const openSettingsBtn = document.getElementById("openSettingsBtn");
     const openTipBtn = document.getElementById("openTipBtn");
     const rateUsLink = document.getElementById("rateUsLink");
+    const popupRatePrompt = document.getElementById("popupRatePrompt") || document.querySelector(".rate-prompt");
+    const dismissPopupReviewBtn = document.getElementById("dismissPopupReviewBtn");
+    if (popupRatePrompt) {
+        try {
+            if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_popup_review") === "true") {
+                popupRatePrompt.style.display = "none";
+                document.documentElement.classList.add("hide-popup-review-banner");
+            }
+        } catch (e) {}
+    }
+    if (dismissPopupReviewBtn && popupRatePrompt) {
+        dismissPopupReviewBtn.addEventListener("click", async e => {
+            e.preventDefault();
+            e.stopPropagation();
+            popupRatePrompt.style.opacity = "0";
+            popupRatePrompt.style.transform = "translateY(-4px)";
+            setTimeout(() => {
+                popupRatePrompt.style.display = "none";
+            }, 200);
+            try {
+                localStorage.setItem("gvc_dismissed_review_banner", "true");
+                localStorage.setItem("gvc_dismissed_popup_review", "true");
+                localStorage.setItem("gvc_dismissed_settings_review", "true");
+            } catch (err) {}
+            document.documentElement.classList.add("hide-popup-review-banner");
+            document.documentElement.classList.add("hide-settings-review-banner");
+            currentConfig.dismissedReviewBanner = true;
+            currentConfig.dismissedPopupReview = true;
+            currentConfig.dismissedSettingsReview = true;
+            if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
+                try {
+                    const data = await chrome.storage.sync.get("config");
+                    const cfg = data && data.config || {};
+                    cfg.dismissedReviewBanner = true;
+                    cfg.dismissedPopupReview = true;
+                    cfg.dismissedSettingsReview = true;
+                    await chrome.storage.sync.set({
+                        config: cfg,
+                        dismissedReviewBanner: true,
+                        dismissedPopupReview: true,
+                        dismissedSettingsReview: true
+                    });
+                } catch (err) {}
+            }
+        });
+    }
     const themeToggleBtn = document.getElementById("themeToggleBtn");
     const popupToast = document.getElementById("popupToast");
     let popupToastTimeout = null;
@@ -168,7 +214,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const LAYOUT_PRESETS = {
         qwerty: {
-            togglePlay: "Space",
+            togglePlay: [ "Space", "NumpadEnter" ],
             speedUp: "KeyD",
             speedDown: "KeyA",
             resetSpeed: "KeyR",
@@ -192,7 +238,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleDeactivate: "KeyT"
         },
         azerty: {
-            togglePlay: "Space",
+            togglePlay: [ "Space", "NumpadEnter" ],
             speedUp: "KeyD",
             speedDown: "KeyA",
             resetSpeed: "KeyR",
@@ -216,7 +262,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleDeactivate: "KeyT"
         },
         qwertz: {
-            togglePlay: "Space",
+            togglePlay: [ "Space", "NumpadEnter" ],
             speedUp: "KeyD",
             speedDown: "KeyA",
             resetSpeed: "KeyR",
@@ -246,6 +292,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             const storageData = await chrome.storage.sync.get("config");
             currentConfig = storageData && storageData.config || {};
             applyActiveTheme(currentConfig);
+            if ((currentConfig.dismissedReviewBanner || currentConfig.dismissedPopupReview) && popupRatePrompt) {
+                popupRatePrompt.style.display = "none";
+                document.documentElement.classList.add("hide-popup-review-banner");
+                try {
+                    localStorage.setItem("gvc_dismissed_review_banner", "true");
+                    localStorage.setItem("gvc_dismissed_popup_review", "true");
+                } catch (err) {}
+            }
         }
         if (currentConfig.keyboardShortcuts) {
             if (!currentConfig.keyboardShortcuts.forceFullscreen) {

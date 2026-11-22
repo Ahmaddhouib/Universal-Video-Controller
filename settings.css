@@ -542,6 +542,34 @@ body {
   border-bottom: none;
 }
 
+
+#persistentSpeedBoostHUDRow {
+  border-bottom: none;
+}
+
+.setting-subgroup-title {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.85px;
+  color: var(--accent-cyan, #38bdf8);
+  margin-top: 16px;
+  padding: 18px 0 10px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="light"] #persistentSpeedBoostHUDRow {
+  border-bottom: none;
+}
+
+[data-theme="light"] .setting-subgroup-title {
+  color: var(--accent-cyan, #0284c7);
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+}
+
 .setting-info {
   display: flex;
   flex-direction: column;
@@ -1413,6 +1441,7 @@ input:checked + .slider:before {
   gap: 24px;
 }
 
+.preview-panel .theme-presets-card,
 .preview-panel .about-hero-card {
   margin-bottom: 0;
 }
@@ -2094,6 +2123,49 @@ input:checked + .slider:before {
   transform: translateX(3px);
 }
 
+.top-rate-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.top-rate-dismiss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.top-rate-dismiss-btn:hover {
+  color: #f1f5f9;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.top-rate-dismiss-btn:active {
+  transform: scale(0.92);
+}
+
+.top-rate-dismiss-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+html.hide-settings-review-banner #topRateBanner,
+html.hide-settings-review-banner .top-rate-banner {
+  display: none !important;
+}
+
 
 @container (max-width: 580px) {
   .top-rate-banner {
@@ -2110,8 +2182,11 @@ input:checked + .slider:before {
     grid-area: stars;
     justify-self: start;
   }
-  .top-rate-cta {
+  .top-rate-actions {
     grid-area: cta;
+    justify-self: end;
+  }
+  .top-rate-cta {
     justify-self: end;
   }
   .top-rate-info {
@@ -2138,8 +2213,11 @@ input:checked + .slider:before {
     grid-area: stars;
     justify-self: start;
   }
-  .top-rate-cta {
+  .top-rate-actions {
     grid-area: cta;
+    justify-self: end;
+  }
+  .top-rate-cta {
     justify-self: end;
   }
   .top-rate-info {
@@ -3493,6 +3571,17 @@ body:has(#tipModal.active) .omni-shadow-host {
   background: rgba(217, 119, 6, 0.12);
   border-color: rgba(217, 119, 6, 0.35);
   color: #92400e;
+}
+
+[data-theme="light"] .top-rate-dismiss-btn {
+  color: #64748b;
+  background: transparent;
+  border: none;
+}
+
+[data-theme="light"] .top-rate-dismiss-btn:hover {
+  color: #0f172a;
+  background: rgba(0, 0, 0, 0.06);
 }
 
 [data-theme="light"] .top-rate-cta:hover {

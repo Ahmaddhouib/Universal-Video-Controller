@@ -57,10 +57,13 @@ const DEFAULT_CONFIG = {
     autoScrollShortsCustom: [ "youtube.com/shorts/", "instagram.com/reels/", "facebook.com/reel/" ],
     dismissedSettingsReloadTip: false,
     dismissedPopupReloadTip: false,
+    dismissedReviewBanner: false,
+    dismissedSettingsReview: false,
+    dismissedPopupReview: false,
     uiTheme: "auto",
     keyboardLayout: "qwerty",
     keyboardShortcuts: {
-        togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+        togglePlay: [ "Space", "NumpadEnter" ],
         speedUp: "KeyD",
         speedDown: "KeyA",
         resetSpeed: "KeyR",
@@ -88,7 +91,7 @@ const DEFAULT_CONFIG = {
 
 const LAYOUT_PRESETS = {
     qwerty: {
-        togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+        togglePlay: [ "Space", "NumpadEnter" ],
         speedUp: "KeyD",
         speedDown: "KeyA",
         resetSpeed: "KeyR",
@@ -113,7 +116,7 @@ const LAYOUT_PRESETS = {
         toggleVideoControls: "KeyO"
     },
     azerty: {
-        togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+        togglePlay: [ "Space", "NumpadEnter" ],
         speedUp: "KeyD",
         speedDown: "KeyA",
         resetSpeed: "KeyR",
@@ -138,7 +141,7 @@ const LAYOUT_PRESETS = {
         toggleVideoControls: "KeyO"
     },
     qwertz: {
-        togglePlay: [ "Space", "Enter", "NumpadEnter" ],
+        togglePlay: [ "Space", "NumpadEnter" ],
         speedUp: "KeyD",
         speedDown: "KeyA",
         resetSpeed: "KeyR",
@@ -279,6 +282,19 @@ chrome.runtime.onInstalled.addListener(async details => {
         }
         if (!merged.keyboardShortcuts.toggleVideoControls) {
             merged.keyboardShortcuts.toggleVideoControls = "KeyO";
+        }
+        if (!merged.shortcutsDefaultsUpdatedV4) {
+            if (merged.keyboardShortcuts && merged.keyboardShortcuts.togglePlay) {
+                if (Array.isArray(merged.keyboardShortcuts.togglePlay) && merged.keyboardShortcuts.togglePlay.includes("Enter")) {
+                    merged.keyboardShortcuts.togglePlay = merged.keyboardShortcuts.togglePlay.filter(k => k !== "Enter");
+                    if (merged.keyboardShortcuts.togglePlay.length === 1) {
+                        merged.keyboardShortcuts.togglePlay = merged.keyboardShortcuts.togglePlay[0];
+                    }
+                } else if (merged.keyboardShortcuts.togglePlay === "Enter") {
+                    merged.keyboardShortcuts.togglePlay = [ "Space", "NumpadEnter" ];
+                }
+            }
+            merged.shortcutsDefaultsUpdatedV4 = true;
         }
         await chrome.storage.sync.set({
             config: merged

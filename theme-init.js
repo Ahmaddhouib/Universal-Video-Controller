@@ -51,8 +51,14 @@
         if (localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true") {
             document.documentElement.classList.add("hide-settings-reload-tip");
         }
+        if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_settings_review") === "true") {
+            document.documentElement.classList.add("hide-settings-review-banner");
+        }
+        if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_popup_review") === "true") {
+            document.documentElement.classList.add("hide-popup-review-banner");
+        }
         if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-            chrome.storage.sync.get([ "config", "dismissedPopupReloadTip", "dismissedSettingsReloadTip" ], data => {
+            chrome.storage.sync.get([ "config", "dismissedPopupReloadTip", "dismissedSettingsReloadTip", "dismissedReviewBanner", "dismissedPopupReview", "dismissedSettingsReview" ], data => {
                 const cfg = data && data.config || {};
                 const t = cfg.uiTheme || "auto";
                 const resolved = t === "auto" ? prefersLight ? "light" : "dark" : t;
@@ -95,6 +101,20 @@
                     document.documentElement.classList.add("hide-settings-reload-tip");
                     try {
                         localStorage.setItem("gvc_dismissed_settings_reload_tip", "true");
+                    } catch (e) {}
+                }
+                if (cfg.dismissedReviewBanner || cfg.dismissedSettingsReview || data && (data.dismissedReviewBanner || data.dismissedSettingsReview)) {
+                    document.documentElement.classList.add("hide-settings-review-banner");
+                    try {
+                        localStorage.setItem("gvc_dismissed_review_banner", "true");
+                        localStorage.setItem("gvc_dismissed_settings_review", "true");
+                    } catch (e) {}
+                }
+                if (cfg.dismissedReviewBanner || cfg.dismissedPopupReview || data && (data.dismissedReviewBanner || data.dismissedPopupReview)) {
+                    document.documentElement.classList.add("hide-popup-review-banner");
+                    try {
+                        localStorage.setItem("gvc_dismissed_review_banner", "true");
+                        localStorage.setItem("gvc_dismissed_popup_review", "true");
                     } catch (e) {}
                 }
             });
