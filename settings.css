@@ -60,6 +60,16 @@ body {
 }
 
 
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+
 .app-header {
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-color);
@@ -145,6 +155,12 @@ body {
   flex-shrink: 0;
 }
 
+.btn:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 10px var(--theme-active-glow, rgba(56, 189, 248, 0.35));
+}
+
 .btn svg {
   width: 16px;
   height: 16px;
@@ -184,6 +200,12 @@ body {
 
 .btn-danger:hover {
   background: rgba(244, 63, 94, 0.22);
+}
+
+.btn-danger:focus-visible {
+  outline: 2px solid var(--accent-rose);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 10px rgba(244, 63, 94, 0.35);
 }
 
 .btn-sm {
@@ -402,6 +424,12 @@ body {
   border-color: rgba(255, 255, 255, 0.2);
 }
 
+.theme-card:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  border-color: var(--accent-cyan);
+}
+
 .theme-card.active {
   border-color: var(--accent-cyan);
   box-shadow: 0 0 12px var(--theme-active-glow, rgba(56, 189, 248, 0.35));
@@ -499,6 +527,11 @@ body {
 .color-item input[type="color"]::-webkit-color-swatch {
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 6px;
+}
+
+.color-item input[type="color"]:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
 }
 
 
@@ -602,6 +635,12 @@ body {
 }
 
 .input-select:focus, .input-number:focus {
+  border-color: var(--accent-cyan);
+}
+
+.input-select:focus-visible, .input-number:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 1px;
   border-color: var(--accent-cyan);
 }
 
@@ -743,6 +782,12 @@ input:checked + .slider:before {
   transform: translateX(18px);
 }
 
+.switch input:focus-visible + .slider {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 10px var(--theme-active-glow, rgba(56, 189, 248, 0.4));
+}
+
 
 .add-site-speed-box {
   display: flex;
@@ -777,6 +822,22 @@ input:checked + .slider:before {
 }
 
 .add-site-speed-box input:focus {
+  border-color: var(--accent-cyan);
+}
+
+.add-site-speed-box input:focus-visible,
+.add-site-volume-box input:focus-visible,
+.site-volume-input-wrap input:focus-visible,
+.add-site-mute-box input:focus-visible,
+.add-site-mute-box select:focus-visible,
+.add-site-loop-box input:focus-visible,
+.add-site-loop-box select:focus-visible,
+.add-site-play-box input:focus-visible,
+.add-site-play-box select:focus-visible,
+.add-auto-scroll-box input:focus-visible,
+.search-box input:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 1px;
   border-color: var(--accent-cyan);
 }
 
@@ -1740,6 +1801,13 @@ input:checked + .slider:before {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
 }
 
+.header-issues-btn:focus-visible,
+.header-source-btn:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  border-color: var(--accent-cyan);
+}
+
 .header-issues-btn:active,
 .header-source-btn:active {
   transform: scale(0.97);
@@ -1851,6 +1919,11 @@ input:checked + .slider:before {
   color: #ffffff;
 }
 
+.issues-close-btn:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
 .issues-dropdown-body {
   display: flex;
   align-items: center;
@@ -1901,6 +1974,11 @@ input:checked + .slider:before {
   background: var(--theme-accent-22, rgba(56, 189, 248, 0.22));
   border-color: var(--accent-cyan);
   color: #ffffff;
+}
+
+.issues-copy-btn:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
 }
 
 .issues-copy-btn.copied {
@@ -4393,4 +4471,27 @@ body:has(#tipModal.active) .omni-shadow-host {
 [data-theme="light"] .video-control-badge {
   background: var(--theme-accent-12, rgba(2, 132, 199, 0.12));
   color: var(--accent-cyan);
+}
+
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent-cyan) !important;
+  outline-offset: 2px !important;
+}
+
+.switch input:focus-visible + .slider {
+  outline: 2px solid var(--accent-cyan) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 10px var(--theme-active-glow, rgba(56, 189, 248, 0.4)) !important;
+}
+
+.btn-danger:focus-visible {
+  outline: 2px solid var(--accent-rose) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 10px rgba(244, 63, 94, 0.35) !important;
 }

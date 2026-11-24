@@ -219,7 +219,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVideoControls: "KeyO"
         }
     };
-    const RESERVED_CODES = [ "Escape", "Tab", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "ShiftLeft", "ShiftRight", "CapsLock", "MediaTrackPrevious", "MediaTrackNext", "MediaPlayPause", "MediaStop" ];
+    const RESERVED_CODES = [ "Escape", "Tab", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "ShiftLeft", "ShiftRight", "CapsLock", "MediaTrackPrevious", "MediaTrackNext", "MediaPlayPause", "MediaStop", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" ];
     const keyboardLayoutSelect = document.getElementById("keyboardLayoutSelect");
     const autoDetectBtn = document.getElementById("autoDetectBtn");
     const shortcutsGrid = document.getElementById("shortcutsGrid");
@@ -237,6 +237,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     let currentShortcuts = {};
     let currentLayout = "qwerty";
     let recordingActionId = null;
+    let recordingPreviousFocus = null;
     let hardwareLayoutMap = null;
     async function detectLayout() {
         try {
@@ -461,8 +462,69 @@ document.addEventListener("DOMContentLoaded", async () => {
             const actDesc = act.id === "togglePlay" ? `Toggle video playback or hold ${playKeyLabel} for speed boost` : act.desc;
             const row = document.createElement("div");
             row.className = `shortcut-row${isControlDisabled ? " control-disabled" : ""}`;
-            const badgesHtml = isNone ? `<div class="key-badge-item is-empty"><span class="key-badge empty">None</span></div>` : keys.map(k => `\n            <div class="key-badge-item" data-code="${k}" data-id="${act.id}">\n              <span class="key-badge">${formatKeyCode(k, currentLayout)}</span>\n              <button type="button" class="remove-key-btn" data-id="${act.id}" data-code="${k}" title="Remove ${formatKeyCode(k, currentLayout)}" aria-label="Remove key"><svg viewBox="0 0 12 12" width="8" height="8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"></line><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"></line></svg></button>\n            </div>\n          `).join("");
-            row.innerHTML = `\n        <div class="action-info">\n          <div class="action-title-wrap">\n            <span class="action-title">${act.title}</span>\n            ${isControlDisabled ? `<span class="control-disabled-badge" title="This control is currently disabled in Video Controls">Disabled in Video Controls</span>` : ""}\n          </div>\n          <span class="action-desc">${actDesc}</span>\n        </div>\n        <div class="key-badge-wrap">\n          <div class="key-badges-list">\n            ${badgesHtml}\n          </div>\n          <button type="button" class="add-key-btn change-key-btn" data-id="${act.id}">Add Key</button>\n        </div>\n      `;
+            const actionInfo = document.createElement("div");
+            actionInfo.className = "action-info";
+            const actionTitleWrap = document.createElement("div");
+            actionTitleWrap.className = "action-title-wrap";
+            const actionTitle = document.createElement("span");
+            actionTitle.className = "action-title";
+            actionTitle.textContent = act.title;
+            actionTitleWrap.appendChild(actionTitle);
+            if (isControlDisabled) {
+                const disabledBadge = document.createElement("span");
+                disabledBadge.className = "control-disabled-badge";
+                disabledBadge.title = "This control is currently disabled in Video Controls";
+                disabledBadge.textContent = "Disabled in Video Controls";
+                actionTitleWrap.appendChild(disabledBadge);
+            }
+            const actionDesc = document.createElement("span");
+            actionDesc.className = "action-desc";
+            actionDesc.textContent = actDesc;
+            actionInfo.appendChild(actionTitleWrap);
+            actionInfo.appendChild(actionDesc);
+            const keyBadgeWrap = document.createElement("div");
+            keyBadgeWrap.className = "key-badge-wrap";
+            const keyBadgesList = document.createElement("div");
+            keyBadgesList.className = "key-badges-list";
+            if (isNone) {
+                const emptyItem = document.createElement("div");
+                emptyItem.className = "key-badge-item is-empty";
+                const emptyBadge = document.createElement("span");
+                emptyBadge.className = "key-badge empty";
+                emptyBadge.textContent = "None";
+                emptyItem.appendChild(emptyBadge);
+                keyBadgesList.appendChild(emptyItem);
+            } else {
+                keys.forEach(k => {
+                    const item = document.createElement("div");
+                    item.className = "key-badge-item";
+                    item.dataset.code = k;
+                    item.dataset.id = act.id;
+                    const badge = document.createElement("span");
+                    badge.className = "key-badge";
+                    badge.textContent = formatKeyCode(k, currentLayout);
+                    const removeBtn = document.createElement("button");
+                    removeBtn.type = "button";
+                    removeBtn.className = "remove-key-btn";
+                    removeBtn.dataset.id = act.id;
+                    removeBtn.dataset.code = k;
+                    removeBtn.title = `Remove ${formatKeyCode(k, currentLayout)}`;
+                    removeBtn.setAttribute("aria-label", "Remove key");
+                    removeBtn.innerHTML = '<svg viewBox="0 0 12 12" width="8" height="8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"></line><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"></line></svg>';
+                    item.appendChild(badge);
+                    item.appendChild(removeBtn);
+                    keyBadgesList.appendChild(item);
+                });
+            }
+            const addBtn = document.createElement("button");
+            addBtn.type = "button";
+            addBtn.className = "add-key-btn change-key-btn";
+            addBtn.dataset.id = act.id;
+            addBtn.textContent = "Add Key";
+            keyBadgeWrap.appendChild(keyBadgesList);
+            keyBadgeWrap.appendChild(addBtn);
+            row.appendChild(actionInfo);
+            row.appendChild(keyBadgeWrap);
             shortcutsGrid.appendChild(row);
         });
     }
@@ -518,6 +580,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             const btn = e.target.closest(".add-key-btn") || e.target.closest(".change-key-btn");
             if (!btn) return;
+            recordingPreviousFocus = btn;
             recordingActionId = btn.dataset.id;
             const act = ACTIONS.find(a => a.id === recordingActionId);
             if (!act) return;
@@ -569,7 +632,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                 keyPreview.classList.add("conflict");
                 keyPreview.textContent = "Key not allowed";
             }
-            if (keyPreviewHint) keyPreviewHint.textContent = "Reserved browser/system key";
+            if (keyPreviewHint) {
+                if (/^F([1-9]|1[0-2])$/.test(e.code)) {
+                    keyPreviewHint.textContent = "Function keys (F1-F12) are reserved by the browser";
+                } else {
+                    keyPreviewHint.textContent = "Reserved browser/system key";
+                }
+            }
             return;
         }
         const newCode = e.code;
@@ -641,6 +710,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (keyPreview) keyPreview.classList.remove("conflict");
         window.removeEventListener("keydown", onKeyDownCapture, true);
         recordingActionId = null;
+        if (recordingPreviousFocus && typeof recordingPreviousFocus.focus === "function") {
+            recordingPreviousFocus.focus();
+            recordingPreviousFocus = null;
+        }
     }
     if (cancelModalBtn) cancelModalBtn.addEventListener("click", closeModal);
     if (clearModalKeyBtn) {

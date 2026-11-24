@@ -89,6 +89,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const siteToggleText = document.getElementById("siteToggleText");
     const statusDot = document.getElementById("statusDot");
     const domainVideoSub = document.getElementById("domainVideoSub");
+    const domainReloadSub = document.getElementById("domainReloadSub");
     const siteCustomCard = document.getElementById("siteCustomCard");
     const siteInternalNotice = document.getElementById("siteInternalNotice");
     const clearAllSiteRulesBtn = document.getElementById("clearAllSiteRulesBtn");
@@ -153,14 +154,139 @@ document.addEventListener("DOMContentLoaded", async () => {
     const themeToggleBtn = document.getElementById("themeToggleBtn");
     const popupToast = document.getElementById("popupToast");
     let popupToastTimeout = null;
-    function showPopupToast(msg) {
+    function showPopupToast(msg, isError = false) {
         if (!popupToast) return;
         popupToast.textContent = msg;
+        if (isError) {
+            popupToast.style.background = "rgba(239, 68, 68, 0.95)";
+        } else {
+            popupToast.style.background = "";
+        }
         popupToast.classList.add("show");
         clearTimeout(popupToastTimeout);
         popupToastTimeout = setTimeout(() => {
             popupToast.classList.remove("show");
+            popupToast.style.background = "";
         }, 2800);
+    }
+    function compactConfig(cfg) {
+        if (!cfg || typeof cfg !== "object") return cfg;
+        const clean = {
+            ...cfg
+        };
+        const ruleDicts = [ "siteSpeeds", "siteVolumes", "siteMuteRules", "siteLoopRules", "sitePlayRules" ];
+        for (const dictName of ruleDicts) {
+            if (clean[dictName] && typeof clean[dictName] === "object") {
+                const pruned = Object.create(null);
+                for (const [k, v] of Object.entries(clean[dictName])) {
+                    if (!k || k === "__proto__" || k === "constructor" || k === "prototype") continue;
+                    if (v === null || v === undefined || v === "" || v === "doNothing" || v === "none") continue;
+                    if (typeof v === "number" && isNaN(v)) continue;
+                    pruned[k] = v;
+                }
+                clean[dictName] = pruned;
+            }
+        }
+        if (Array.isArray(clean.excludedDomains)) {
+            clean.excludedDomains = Array.from(new Set(clean.excludedDomains.filter(Boolean)));
+        }
+        if (Array.isArray(clean.siteControlsRules)) {
+            clean.siteControlsRules = Array.from(new Set(clean.siteControlsRules.filter(Boolean)));
+        }
+        if (Array.isArray(clean.autoScrollShortsCustom)) {
+            clean.autoScrollShortsCustom = Array.from(new Set(clean.autoScrollShortsCustom.filter(Boolean)));
+        }
+        return clean;
+    }
+    function getConfigByteLength(obj) {
+        try {
+            return (new TextEncoder).encode(JSON.stringify(obj)).length;
+        } catch (e) {
+            return 0;
+        }
+    }
+    async function getStoredConfig() {
+        let cfg = {};
+        try {
+            if (typeof chrome !== "undefined" && chrome.storage) {
+                if (chrome.storage.sync) {
+                    const syncData = await chrome.storage.sync.get("config");
+                    if (syncData && syncData.config) {
+                        cfg = {
+                            ...syncData.config
+                        };
+                    }
+                }
+                if (chrome.storage.local) {
+                    const localData = await chrome.storage.local.get("config");
+                    if (localData && localData.config) {
+                        cfg = {
+                            ...cfg,
+                            ...localData.config
+                        };
+                    }
+                }
+            }
+        } catch (e) {}
+        return cfg;
+    }
+    async function savePopupConfig(cfg) {
+        const clean = compactConfig(cfg);
+        let saveSuccess = false;
+        let savedToLocalFallback = false;
+        let saveError = null;
+        try {
+            if (typeof chrome !== "undefined" && chrome.storage) {
+                const byteLen = getConfigByteLength({
+                    config: clean
+                });
+                const SYNC_ITEM_SAFE_LIMIT = 8100;
+                if (byteLen <= SYNC_ITEM_SAFE_LIMIT && chrome.storage.sync) {
+                    try {
+                        await chrome.storage.sync.set({
+                            config: clean
+                        });
+                        saveSuccess = true;
+                        if (chrome.storage.local) {
+                            chrome.storage.local.remove("config").catch(() => {});
+                        }
+                    } catch (syncErr) {
+                        const isQuota = syncErr && (syncErr.name === "QuotaExceededError" || syncErr.message && /quota/i.test(syncErr.message));
+                        if (isQuota && chrome.storage.local) {
+                            await chrome.storage.local.set({
+                                config: clean
+                            });
+                            saveSuccess = true;
+                            savedToLocalFallback = true;
+                        } else {
+                            throw syncErr;
+                        }
+                    }
+                } else if (chrome.storage.local) {
+                    await chrome.storage.local.set({
+                        config: clean
+                    });
+                    saveSuccess = true;
+                    savedToLocalFallback = true;
+                } else {
+                    throw new Error("Storage quota exceeded");
+                }
+            }
+        } catch (e) {
+            saveError = e;
+            console.error("Failed to save popup config:", e);
+        }
+        if (saveSuccess) {
+            currentConfig = clean;
+            if (savedToLocalFallback) {
+                showPopupToast("Sync quota exceeded. Saved locally.", true);
+            }
+            return true;
+        } else {
+            const errorMsg = saveError && (saveError.name === "QuotaExceededError" || saveError.message && /quota/i.test(saveError.message)) ? "Failed: Sync storage quota exceeded!" : "Failed to save settings!";
+            showPopupToast(errorMsg, true);
+            return false;
+        }
     }
     const versionTag = document.querySelector(".version-tag");
     if (versionTag && typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function") {
@@ -181,6 +307,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             tab = tabs && tabs[0];
         } catch (e) {}
     }
+    let currentHost = "";
     let currentHostname = "";
     function setInputsDisabled(disabled) {
         if (siteSpeedInput) siteSpeedInput.disabled = disabled;
@@ -193,8 +320,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (tab && tab.url && (tab.url.startsWith("http:") || tab.url.startsWith("https:") || tab.url.startsWith("file:"))) {
         try {
             const currentUrl = new URL(tab.url);
-            currentHostname = currentUrl.hostname || (currentUrl.protocol === "file:" ? "local_file" : "");
-            currentDomainEl.textContent = currentHostname === "local_file" ? "Local Test Page" : currentHostname;
+            currentHost = (currentUrl.host || (currentUrl.protocol === "file:" ? "local_file" : "")).toLowerCase();
+            currentHostname = (currentUrl.hostname || (currentUrl.protocol === "file:" ? "local_file" : "")).toLowerCase();
+            const displayDomain = currentHostname === "local_file" ? "Local Test Page" : currentHost || currentHostname;
+            currentDomainEl.textContent = displayDomain;
             if (siteInternalNotice) siteInternalNotice.style.display = "none";
             if (siteToggleBtn) siteToggleBtn.style.display = "flex";
             setInputsDisabled(false);
@@ -288,18 +417,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
     let currentConfig = {};
     try {
-        if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-            const storageData = await chrome.storage.sync.get("config");
-            currentConfig = storageData && storageData.config || {};
-            applyActiveTheme(currentConfig);
-            if ((currentConfig.dismissedReviewBanner || currentConfig.dismissedPopupReview) && popupRatePrompt) {
-                popupRatePrompt.style.display = "none";
-                document.documentElement.classList.add("hide-popup-review-banner");
-                try {
-                    localStorage.setItem("gvc_dismissed_review_banner", "true");
-                    localStorage.setItem("gvc_dismissed_popup_review", "true");
-                } catch (err) {}
-            }
+        currentConfig = await getStoredConfig();
+        applyActiveTheme(currentConfig);
+        if ((currentConfig.dismissedReviewBanner || currentConfig.dismissedPopupReview) && popupRatePrompt) {
+            popupRatePrompt.style.display = "none";
+            document.documentElement.classList.add("hide-popup-review-banner");
+            try {
+                localStorage.setItem("gvc_dismissed_review_banner", "true");
+                localStorage.setItem("gvc_dismissed_popup_review", "true");
+            } catch (err) {}
         }
         if (currentConfig.keyboardShortcuts) {
             if (!currentConfig.keyboardShortcuts.forceFullscreen) {
@@ -337,7 +463,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         } catch (e) {}
     }
     function getDomainKey() {
-        return currentHostname ? currentHostname.toLowerCase().replace(/^www\./, "") : "";
+        const target = currentHost || currentHostname;
+        return target ? target.toLowerCase().replace(/^www\./, "") : "";
     }
     function getRootDomainKey() {
         if (!currentHostname) return "";
@@ -347,79 +474,67 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         return currentHostname.toLowerCase();
     }
-    function isDomainExcluded(cfg) {
-        if (!cfg || !cfg.excludedDomains || !currentHostname) return false;
-        const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
+    function getDomainCandidates() {
+        const host = (currentHost || "").toLowerCase();
+        const hostname = (currentHostname || "").toLowerCase();
+        const hostStripped = host.replace(/^www\./, "");
+        const hostnameStripped = hostname.replace(/^www\./, "");
         const rootKey = getRootDomainKey();
+        const candidates = [];
+        if (hostStripped) candidates.push(hostStripped);
+        if (host && host !== hostStripped) candidates.push(host);
+        if (hostnameStripped && !candidates.includes(hostnameStripped)) candidates.push(hostnameStripped);
+        if (hostname && !candidates.includes(hostname)) candidates.push(hostname);
+        if (rootKey && !candidates.includes(rootKey)) candidates.push(rootKey);
+        return candidates;
+    }
+    function lookupDomainRuleInPopup(dict) {
+        if (!dict || typeof dict !== "object") return null;
+        const candidates = getDomainCandidates();
+        for (const c of candidates) {
+            if (dict[c] !== undefined) return dict[c];
+        }
+        return null;
+    }
+    function isDomainExcluded(cfg) {
+        if (!cfg || !cfg.excludedDomains || !currentHostname && !currentHost) return false;
+        const candidates = getDomainCandidates();
+        const candidateSet = new Set(candidates.map(c => c.toLowerCase()));
         return (cfg.excludedDomains || []).some(d => {
             const norm = String(d).toLowerCase().replace(/^www\./, "");
-            return norm === key || norm === hostLower || rootKey && norm === rootKey;
+            return candidateSet.has(norm) || candidateSet.has(String(d).toLowerCase());
         });
     }
     function getSiteSpeedForHostname(cfg) {
-        if (!cfg || !cfg.siteSpeeds || !currentHostname) return null;
-        const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
-        const rootKey = getRootDomainKey();
-        let raw = null;
-        if (cfg.siteSpeeds[key] !== undefined) {
-            raw = Number(cfg.siteSpeeds[key]);
-        } else if (cfg.siteSpeeds["www." + key] !== undefined) {
-            raw = Number(cfg.siteSpeeds["www." + key]);
-        } else if (cfg.siteSpeeds[hostLower] !== undefined) {
-            raw = Number(cfg.siteSpeeds[hostLower]);
-        } else if (rootKey && cfg.siteSpeeds[rootKey] !== undefined) {
-            raw = Number(cfg.siteSpeeds[rootKey]);
-        }
-        if (raw !== null && !isNaN(raw) && raw > 0) {
-            return Math.min(100, raw);
+        if (!cfg || !cfg.siteSpeeds || !currentHostname && !currentHost) return null;
+        const raw = lookupDomainRuleInPopup(cfg.siteSpeeds);
+        if (raw !== null && !isNaN(raw) && Number(raw) > 0) {
+            return Math.min(100, Number(raw));
         }
         return null;
     }
     function getSiteVolumeForHostname(cfg) {
-        if (!cfg || !cfg.siteVolumes || !currentHostname) return null;
+        if (!cfg || !cfg.siteVolumes || !currentHostname && !currentHost) return null;
         const isBoost = cfg.volumeBoostEnabled === true;
         const maxVal = isBoost ? 6 : 1;
-        const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
-        const rootKey = getRootDomainKey();
-        let raw = null;
-        if (cfg.siteVolumes[key] !== undefined) {
-            raw = Number(cfg.siteVolumes[key]);
-        } else if (cfg.siteVolumes["www." + key] !== undefined) {
-            raw = Number(cfg.siteVolumes["www." + key]);
-        } else if (cfg.siteVolumes[hostLower] !== undefined) {
-            raw = Number(cfg.siteVolumes[hostLower]);
-        } else if (rootKey && cfg.siteVolumes[rootKey] !== undefined) {
-            raw = Number(cfg.siteVolumes[rootKey]);
-        }
-        if (raw !== null && !isNaN(raw) && raw >= 0) {
-            const clamped = Math.min(maxVal, raw);
+        const raw = lookupDomainRuleInPopup(cfg.siteVolumes);
+        if (raw !== null && !isNaN(raw) && Number(raw) >= 0) {
+            const clamped = Math.min(maxVal, Number(raw));
             return clamped;
         }
         return null;
     }
     function getSiteMuteRuleForHostname(cfg) {
-        if (!cfg || !cfg.siteMuteRules || !currentHostname) return null;
-        const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
-        const rootKey = getRootDomainKey();
-        return cfg.siteMuteRules[key] || cfg.siteMuteRules["www." + key] || cfg.siteMuteRules[hostLower] || rootKey && cfg.siteMuteRules[rootKey] || null;
+        if (!cfg || !cfg.siteMuteRules || !currentHostname && !currentHost) return null;
+        return lookupDomainRuleInPopup(cfg.siteMuteRules);
     }
     function getSiteLoopRuleForHostname(cfg) {
-        if (!cfg || !cfg.siteLoopRules || !currentHostname) return null;
-        const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
-        const rootKey = getRootDomainKey();
-        return cfg.siteLoopRules[key] || cfg.siteLoopRules["www." + key] || cfg.siteLoopRules[hostLower] || rootKey && cfg.siteLoopRules[rootKey] || null;
+        if (!cfg || !cfg.siteLoopRules || !currentHostname && !currentHost) return null;
+        return lookupDomainRuleInPopup(cfg.siteLoopRules);
     }
     function getSitePlayRuleForHostname(cfg) {
-        if (!cfg || !cfg.sitePlayRules || !currentHostname) return null;
-        const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
-        const rootKey = getRootDomainKey();
-        return cfg.sitePlayRules[key] || cfg.sitePlayRules["www." + key] || cfg.sitePlayRules[hostLower] || rootKey && cfg.sitePlayRules[rootKey] || null;
+        if (!cfg || !cfg.sitePlayRules || !currentHostname && !currentHost) return null;
+        return lookupDomainRuleInPopup(cfg.sitePlayRules);
     }
     function updateActiveToggleUI(isActive, animate = true) {
         if (!siteToggleBtn) return;
@@ -430,12 +545,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (isActive) {
             siteToggleBtn.classList.add("is-active");
+            siteToggleBtn.setAttribute("aria-checked", "true");
             if (statusDot) statusDot.className = "status-dot";
             if (siteToggleText) siteToggleText.textContent = "Active";
         } else {
             siteToggleBtn.classList.remove("is-active");
+            siteToggleBtn.setAttribute("aria-checked", "false");
             if (statusDot) statusDot.className = "status-dot paused";
             if (siteToggleText) siteToggleText.textContent = "Inactive";
+            if (domainVideoSub) domainVideoSub.style.display = "none";
         }
         if (!animate) {
             void siteToggleBtn.offsetHeight;
@@ -443,6 +561,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     function updateExclusionUI(isExcluded) {
         if (isExcluded) {
+            if (domainVideoSub && (!domainReloadSub || domainReloadSub.style.display === "none")) {
+                domainVideoSub.style.display = "none";
+            }
             if (siteStatusBadge) {
                 siteStatusBadge.className = "site-status-badge is-excluded";
             }
@@ -458,23 +579,94 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
     }
+    let lastKnownVideoCount = 0;
     function updateVideoPresenceUI(videoCount) {
+        if (videoCount !== undefined) {
+            lastKnownVideoCount = Number(videoCount) || 0;
+        }
         if (!domainVideoSub) return;
         if (isBrowserInternalPage || !currentHostname) {
             domainVideoSub.style.display = "none";
             return;
         }
-        const count = Number(videoCount) || 0;
-        if (count <= 0) {
+        const isInactive = siteToggleBtn && !siteToggleBtn.classList.contains("is-active") || isDomainExcluded(currentConfig);
+        if (isInactive) {
+            domainVideoSub.style.display = "none";
+            return;
+        }
+        if (domainReloadSub && domainReloadSub.style.display !== "none") {
+            domainVideoSub.style.display = "none";
+            return;
+        }
+        if (lastKnownVideoCount <= 0) {
             domainVideoSub.textContent = "No video detected";
             domainVideoSub.style.display = "block";
         } else {
             domainVideoSub.style.display = "none";
         }
     }
+    function updateReloadNoticeUI(needsReload) {
+        if (!domainReloadSub) return;
+        const isInactive = siteToggleBtn && !siteToggleBtn.classList.contains("is-active");
+        if (needsReload && isInactive && !isBrowserInternalPage && currentHostname) {
+            domainReloadSub.textContent = "Reload recommended";
+            domainReloadSub.style.display = "block";
+            if (domainVideoSub) domainVideoSub.style.display = "none";
+        } else {
+            domainReloadSub.style.display = "none";
+            if (!isInactive) {
+                updateVideoPresenceUI(lastKnownVideoCount);
+            } else if (domainVideoSub) {
+                domainVideoSub.style.display = "none";
+            }
+        }
+    }
+    const storageWriteLimiter = {
+        writeTimestamps: [],
+        prune() {
+            const now = Date.now();
+            this.writeTimestamps = this.writeTimestamps.filter(t => now - t < 6e4);
+            return this.writeTimestamps.length;
+        },
+        getTier() {
+            const count = this.prune();
+            if (count < 50) return "guard-free";
+            if (count < 100) return "guardrail";
+            return "stopped";
+        },
+        recordWrite() {
+            this.writeTimestamps.push(Date.now());
+        },
+        getNextAvailableSlotDelay() {
+            this.prune();
+            if (this.writeTimestamps.length < 100) return 0;
+            const oldest = this.writeTimestamps[0];
+            return Math.max(50, 6e4 - (Date.now() - oldest) + 50);
+        }
+    };
+    let isInteractingWithSpeed = false;
+    let speedInteractionCooldown = null;
+    function markSpeedInteracting() {
+        isInteractingWithSpeed = true;
+        if (speedInteractionCooldown) clearTimeout(speedInteractionCooldown);
+        speedInteractionCooldown = setTimeout(() => {
+            isInteractingWithSpeed = false;
+            speedInteractionCooldown = null;
+        }, 400);
+    }
+    let isInteractingWithVolume = false;
+    let volumeInteractionCooldown = null;
+    function markVolumeInteracting() {
+        isInteractingWithVolume = true;
+        if (volumeInteractionCooldown) clearTimeout(volumeInteractionCooldown);
+        volumeInteractionCooldown = setTimeout(() => {
+            isInteractingWithVolume = false;
+            volumeInteractionCooldown = null;
+        }, 400);
+    }
     function updateSiteCustomUI(updateInputs = true) {
         const isBoost = currentConfig.volumeBoostEnabled === true;
-        const maxVolume = 600;
+        const maxVolume = isBoost ? 600 : 100;
         const defSpd = currentConfig.defaultSpeed !== undefined && currentConfig.defaultSpeed !== null ? Number(currentConfig.defaultSpeed) : 1;
         const defVol = currentConfig.defaultVolume !== undefined && currentConfig.defaultVolume !== null ? currentConfig.defaultVolume : 1;
         const defPct = Math.round(defVol <= 6 ? defVol * 100 : defVol);
@@ -496,28 +688,30 @@ document.addEventListener("DOMContentLoaded", async () => {
             return;
         }
         let speedVal = getSiteSpeedForHostname(currentConfig);
+        const isSpeedBusy = document.activeElement === siteSpeedInput || isInteractingWithSpeed;
         if (speedVal !== null) {
             if (speedVal > 16) {
                 speedVal = 16;
                 saveSiteSpeed(16);
             }
-            if (updateInputs || document.activeElement !== siteSpeedInput) {
+            if (updateInputs || !isSpeedBusy) {
                 if (siteSpeedInput) siteSpeedInput.value = speedVal.toFixed(2);
             }
             if (siteSpeedSub) siteSpeedSub.textContent = `Custom: ${speedVal.toFixed(2)}x`;
         } else {
-            if (updateInputs || document.activeElement !== siteSpeedInput) {
+            if (updateInputs || !isSpeedBusy) {
                 if (siteSpeedInput) siteSpeedInput.value = defSpd.toFixed(2);
             }
             if (siteSpeedSub) siteSpeedSub.textContent = `Default: ${defSpd.toFixed(2)}x`;
         }
         const volumeVal = getSiteVolumeForHostname(currentConfig);
+        const isVolumeBusy = document.activeElement === siteVolumeInput || isInteractingWithVolume;
         if (volumeVal !== null) {
             let pct = Math.round(volumeVal * 100);
             if (!isBoost && pct > 100) {
                 pct = 100;
             }
-            if (updateInputs || document.activeElement !== siteVolumeInput) {
+            if (updateInputs || !isVolumeBusy) {
                 if (siteVolumeInput) siteVolumeInput.value = pct;
             }
             if (siteVolumeSub) siteVolumeSub.textContent = `Custom: ${pct}%${isBoost && pct > 100 ? " (Boost)" : ""}`;
@@ -525,7 +719,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 saveSiteVolume(1);
             }
         } else {
-            if (updateInputs || document.activeElement !== siteVolumeInput) {
+            if (updateInputs || !isVolumeBusy) {
                 if (siteVolumeInput) siteVolumeInput.value = String(defPct);
             }
             if (siteVolumeSub) siteVolumeSub.textContent = `Default: ${defPct}%`;
@@ -544,7 +738,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const initialExcluded = isDomainExcluded(currentConfig);
     updateExclusionUI(initialExcluded);
     updateActiveToggleUI(!initialExcluded, false);
-    updateVideoPresenceUI(0);
     updateSiteCustomUI(true);
     requestAnimationFrame(() => {
         if (siteToggleBtn) siteToggleBtn.classList.remove("no-transition");
@@ -562,6 +755,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         } catch (e) {}
         const handleStatusResponse = res => {
             if (chrome.runtime.lastError || !res) {
+                updateVideoPresenceUI(0);
                 return;
             }
             if (res.domain) {
@@ -575,10 +769,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             updateExclusionUI(isExcluded);
             const isActive = res.isActive !== undefined ? !!res.isActive : res.enabled !== undefined ? !!res.enabled : !isExcluded;
             updateActiveToggleUI(isActive, false);
-            const count = res.videoCount !== undefined ? Number(res.videoCount) : res.hasVideo ? 1 : 0;
-            if (count > 0) {
-                updateVideoPresenceUI(count);
+            if (res.needsReload !== undefined) {
+                updateReloadNoticeUI(res.needsReload && !isActive);
+            } else {
+                updateReloadNoticeUI(false);
             }
+            const count = res.videoCount !== undefined ? Number(res.videoCount) : res.hasVideo ? 1 : 0;
+            updateVideoPresenceUI(count);
         };
         try {
             chrome.tabs.sendMessage(tab.id, {
@@ -609,36 +806,37 @@ document.addEventListener("DOMContentLoaded", async () => {
         const currentlyActive = siteToggleBtn && siteToggleBtn.classList.contains("is-active");
         const willBeActive = !currentlyActive;
         updateActiveToggleUI(willBeActive, true);
+        updateReloadNoticeUI(!willBeActive);
         let list = Array.from(currentConfig.excludedDomains || []);
+        const candidateSet = new Set(getDomainCandidates().map(c => c.toLowerCase()));
         const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
-        const rootKey = getRootDomainKey();
         if (willBeActive) {
             list = list.filter(d => {
                 const norm = String(d).toLowerCase().replace(/^www\./, "");
-                return norm !== key && norm !== hostLower && (!rootKey || norm !== rootKey);
+                return !candidateSet.has(norm) && !candidateSet.has(String(d).toLowerCase());
             });
             updateExclusionUI(false);
         } else {
             const isCurrentlyExcluded = list.some(d => {
                 const norm = String(d).toLowerCase().replace(/^www\./, "");
-                return norm === key || norm === hostLower || rootKey && norm === rootKey;
+                return candidateSet.has(norm) || candidateSet.has(String(d).toLowerCase());
             });
-            if (!isCurrentlyExcluded && (key || hostLower)) {
-                list.push(key || hostLower);
+            if (!isCurrentlyExcluded && key) {
+                list.push(key);
             }
             updateExclusionUI(true);
         }
         currentConfig.excludedDomains = list;
-        try {
-            await chrome.storage.sync.set({
-                config: currentConfig
-            });
-        } catch (e) {}
+        const saveOk = await savePopupConfig(currentConfig);
+        if (!saveOk) {
+            updateExclusionUI(!willBeActive);
+            return;
+        }
         if (tab && tab.id) {
             chrome.tabs.sendMessage(tab.id, {
                 type: "setDomainStatus",
-                enabled: willBeActive
+                enabled: willBeActive,
+                excludedDomains: list
             }, res => {
                 if (chrome.runtime.lastError || !res) return;
                 if (res.isActive !== undefined) {
@@ -647,46 +845,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                         updateExclusionUI(res.isExcluded);
                     }
                 }
-                if (res.videoCount !== undefined) {
-                    updateVideoPresenceUI(res.videoCount);
+                if (res.needsReload !== undefined) {
+                    updateReloadNoticeUI(res.needsReload && !willBeActive);
                 }
-            });
-        }
-    }
-    async function toggleSiteExclusion() {
-        if (!currentHostname) return;
-        const storageData = await chrome.storage.sync.get("config");
-        const cfg = storageData.config || {};
-        let list = Array.from(cfg.excludedDomains || []);
-        const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
-        const rootKey = getRootDomainKey();
-        const isCurrentlyExcluded = list.some(d => {
-            const norm = String(d).toLowerCase().replace(/^www\./, "");
-            return norm === key || norm === hostLower || rootKey && norm === rootKey;
-        });
-        const willBeExcluded = !isCurrentlyExcluded;
-        if (willBeExcluded) {
-            list.push(key || currentHostname);
-        } else {
-            list = list.filter(d => {
-                const norm = String(d).toLowerCase().replace(/^www\./, "");
-                return norm !== key && norm !== hostLower && (!rootKey || norm !== rootKey);
-            });
-        }
-        cfg.excludedDomains = list;
-        currentConfig = cfg;
-        await chrome.storage.sync.set({
-            config: cfg
-        });
-        updateExclusionUI(willBeExcluded);
-        updateActiveToggleUI(!willBeExcluded, true);
-        if (tab && tab.id) {
-            chrome.tabs.sendMessage(tab.id, {
-                type: "setDomainStatus",
-                enabled: !willBeExcluded
-            }, res => {
-                if (chrome.runtime.lastError || !res) return;
                 if (res.videoCount !== undefined) {
                     updateVideoPresenceUI(res.videoCount);
                 }
@@ -694,27 +855,35 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
     if (siteToggleBtn) siteToggleBtn.addEventListener("click", toggleActiveState);
-    async function saveSiteSpeed(speedValue) {
-        if (!currentHostname) return;
+    if (domainReloadSub) {
+        domainReloadSub.addEventListener("click", () => {
+            if (tab && tab.id) {
+                chrome.tabs.reload(tab.id);
+                window.close();
+            }
+        });
+    }
+    async function saveSiteSpeed(speedValue, forceCommit = false) {
+        if (!currentHostname && !currentHost) return;
+        if (!forceCommit && storageWriteLimiter.getTier() === "stopped") {
+            return;
+        }
+        storageWriteLimiter.recordWrite();
         const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
-        const rootKey = getRootDomainKey();
-        const storageData = await chrome.storage.sync.get("config");
-        const cfg = storageData.config || {};
+        const cfg = await getStoredConfig();
         if (!cfg.siteSpeeds) cfg.siteSpeeds = {};
         const isDefault = speedValue === null;
         if (isDefault) {
-            delete cfg.siteSpeeds[key];
-            delete cfg.siteSpeeds["www." + key];
-            delete cfg.siteSpeeds[hostLower];
-            if (rootKey) delete cfg.siteSpeeds[rootKey];
+            const candidates = getDomainCandidates();
+            for (const c of candidates) {
+                delete cfg.siteSpeeds[c];
+                delete cfg.siteSpeeds["www." + c];
+            }
         } else {
             cfg.siteSpeeds[key] = Math.max(.1, Math.min(16, speedValue));
         }
-        currentConfig = cfg;
-        await chrome.storage.sync.set({
-            config: cfg
-        });
+        const saveOk = await savePopupConfig(cfg);
+        if (!saveOk) return;
         updateSiteCustomUI(false);
         if (tab && tab.id) {
             chrome.tabs.sendMessage(tab.id, {
@@ -726,8 +895,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
     if (siteSpeedInput) {
+        let speedDebounceTimer = null;
+        let speedHoldFlushTimer = null;
+        const dispatchLiveSpeed = speed => {
+            if (tab && tab.id && currentHostname) {
+                chrome.tabs.sendMessage(tab.id, {
+                    type: "setSiteSpeed",
+                    speed: speed
+                }, () => {
+                    if (chrome.runtime.lastError) {}
+                });
+            }
+        };
         const handleSpeedDigitChange = () => {
             if (!currentHostname) return;
+            markSpeedInteracting();
             const raw = parseFloat(siteSpeedInput.value);
             if (isNaN(raw) || raw <= 0) return;
             if (raw > 16) {
@@ -735,34 +917,79 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             const clampedRaw = parseFloat(siteSpeedInput.value);
             const speed = Math.max(.1, Math.min(16, Math.round(clampedRaw * 100) / 100));
-            saveSiteSpeed(speed);
+            dispatchLiveSpeed(speed);
+            if (siteSpeedSub) {
+                siteSpeedSub.textContent = `Custom: ${speed.toFixed(2)}x`;
+            }
+            const tier = storageWriteLimiter.getTier();
+            if (tier === "guard-free") {
+                if (speedDebounceTimer) {
+                    clearTimeout(speedDebounceTimer);
+                    speedDebounceTimer = null;
+                }
+                if (speedHoldFlushTimer) {
+                    clearTimeout(speedHoldFlushTimer);
+                    speedHoldFlushTimer = null;
+                }
+                saveSiteSpeed(speed);
+                return;
+            }
+            if (tier === "guardrail") {
+                if (speedDebounceTimer) {
+                    clearTimeout(speedDebounceTimer);
+                }
+                speedDebounceTimer = setTimeout(() => {
+                    speedDebounceTimer = null;
+                    if (!currentHostname) return;
+                    const currentRaw = parseFloat(siteSpeedInput.value);
+                    if (isNaN(currentRaw) || currentRaw <= 0) return;
+                    const currentSpeed = Math.max(.1, Math.min(16, Math.round(currentRaw * 100) / 100));
+                    saveSiteSpeed(currentSpeed);
+                }, 250);
+                return;
+            }
+            if (tier === "stopped") {
+                if (speedHoldFlushTimer) clearTimeout(speedHoldFlushTimer);
+                const delay = storageWriteLimiter.getNextAvailableSlotDelay();
+                speedHoldFlushTimer = setTimeout(() => {
+                    speedHoldFlushTimer = null;
+                    if (!currentHostname) return;
+                    const currentRaw = parseFloat(siteSpeedInput.value);
+                    if (isNaN(currentRaw) || currentRaw <= 0) return;
+                    const currentSpeed = Math.max(.1, Math.min(16, Math.round(currentRaw * 100) / 100));
+                    saveSiteSpeed(currentSpeed);
+                }, delay);
+            }
+        };
+        const handleSpeedCommit = () => {
+            if (speedDebounceTimer) {
+                clearTimeout(speedDebounceTimer);
+                speedDebounceTimer = null;
+            }
+            if (speedHoldFlushTimer) {
+                clearTimeout(speedHoldFlushTimer);
+                speedHoldFlushTimer = null;
+            }
+            if (!currentHostname) return;
+            markSpeedInteracting();
+            const raw = parseFloat(siteSpeedInput.value);
+            if (isNaN(raw) || raw <= 0) {
+                siteSpeedInput.value = "1.00";
+                saveSiteSpeed(1, true);
+            } else {
+                const speed = Math.max(.1, Math.min(16, Math.round(raw * 100) / 100));
+                siteSpeedInput.value = speed.toFixed(2);
+                saveSiteSpeed(speed, true);
+            }
+            updateSiteCustomUI(true);
         };
         siteSpeedInput.addEventListener("input", handleSpeedDigitChange);
-        siteSpeedInput.addEventListener("blur", () => {
-            if (!currentHostname) return;
-            const raw = parseFloat(siteSpeedInput.value);
-            if (isNaN(raw) || raw <= 0) {
-                siteSpeedInput.value = "1.00";
-                saveSiteSpeed(1);
-            } else {
-                const speed = Math.max(.1, Math.min(16, Math.round(raw * 100) / 100));
-                siteSpeedInput.value = speed.toFixed(2);
-                saveSiteSpeed(speed);
+        siteSpeedInput.addEventListener("blur", handleSpeedCommit);
+        siteSpeedInput.addEventListener("change", handleSpeedCommit);
+        siteSpeedInput.addEventListener("keydown", e => {
+            if (e.key === "Enter") {
+                siteSpeedInput.blur();
             }
-            updateSiteCustomUI(true);
-        });
-        siteSpeedInput.addEventListener("change", () => {
-            if (!currentHostname) return;
-            const raw = parseFloat(siteSpeedInput.value);
-            if (isNaN(raw) || raw <= 0) {
-                siteSpeedInput.value = "1.00";
-                saveSiteSpeed(1);
-            } else {
-                const speed = Math.max(.1, Math.min(16, Math.round(raw * 100) / 100));
-                siteSpeedInput.value = speed.toFixed(2);
-                saveSiteSpeed(speed);
-            }
-            updateSiteCustomUI(true);
         });
     }
     function promptBoostConfirm(message) {
@@ -776,13 +1003,18 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
             }
             if (msgEl && message) msgEl.textContent = message;
+            const previousActiveElement = document.activeElement;
             modal.style.display = "flex";
+            cancelBtn.focus();
             const cleanup = result => {
                 modal.style.display = "none";
                 confirmBtn.removeEventListener("click", onConfirm);
                 cancelBtn.removeEventListener("click", onCancel);
                 modal.removeEventListener("click", onBackdropClick);
                 window.removeEventListener("keydown", onKeyDown);
+                if (previousActiveElement && typeof previousActiveElement.focus === "function") {
+                    previousActiveElement.focus();
+                }
                 resolve(result);
             };
             const onConfirm = () => cleanup(true);
@@ -794,7 +1026,25 @@ document.addEventListener("DOMContentLoaded", async () => {
             };
             const onKeyDown = e => {
                 if (e.key === "Escape") {
+                    e.preventDefault();
                     cleanup(false);
+                    return;
+                }
+                if (e.key === "Tab") {
+                    const focusable = [ cancelBtn, confirmBtn ];
+                    const first = focusable[0];
+                    const last = focusable[focusable.length - 1];
+                    if (e.shiftKey) {
+                        if (document.activeElement === first || !modal.contains(document.activeElement)) {
+                            e.preventDefault();
+                            last.focus();
+                        }
+                    } else {
+                        if (document.activeElement === last || !modal.contains(document.activeElement)) {
+                            e.preventDefault();
+                            first.focus();
+                        }
+                    }
                 }
             };
             confirmBtn.addEventListener("click", onConfirm);
@@ -803,13 +1053,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             window.addEventListener("keydown", onKeyDown);
         });
     }
-    async function saveSiteVolume(volumeFraction, enableBoost = false) {
-        if (!currentHostname) return;
+    async function saveSiteVolume(volumeFraction, enableBoost = false, forceCommit = false) {
+        if (!currentHostname && !currentHost) return;
+        if (!forceCommit && storageWriteLimiter.getTier() === "stopped") {
+            return;
+        }
+        storageWriteLimiter.recordWrite();
         const key = getDomainKey();
-        const hostLower = currentHostname.toLowerCase();
-        const rootKey = getRootDomainKey();
-        const storageData = await chrome.storage.sync.get("config");
-        const cfg = storageData.config || {};
+        const cfg = await getStoredConfig();
         if (!cfg.siteVolumes) cfg.siteVolumes = {};
         if (enableBoost) {
             cfg.volumeBoostEnabled = true;
@@ -818,18 +1069,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         const maxFraction = isBoost ? 6 : 1;
         const isDefault = volumeFraction === null;
         if (isDefault) {
-            delete cfg.siteVolumes[key];
-            delete cfg.siteVolumes["www." + key];
-            delete cfg.siteVolumes[hostLower];
-            if (rootKey) delete cfg.siteVolumes[rootKey];
+            const candidates = getDomainCandidates();
+            for (const c of candidates) {
+                delete cfg.siteVolumes[c];
+                delete cfg.siteVolumes["www." + c];
+            }
         } else {
             const clamped = Math.max(0, Math.min(maxFraction, volumeFraction));
             cfg.siteVolumes[key] = clamped;
         }
-        currentConfig = cfg;
-        await chrome.storage.sync.set({
-            config: cfg
-        });
+        const saveOk = await savePopupConfig(cfg);
+        if (!saveOk) return;
         updateSiteCustomUI(false);
         if (tab && tab.id) {
             const sendVal = isDefault ? null : cfg.siteVolumes ? cfg.siteVolumes[key] : null;
@@ -843,29 +1093,92 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (siteVolumeInput) {
         let promptActive = false;
+        let volumeDebounceTimer = null;
+        let volumeHoldFlushTimer = null;
+        const dispatchLiveVolume = fraction => {
+            if (tab && tab.id && currentHostname) {
+                chrome.tabs.sendMessage(tab.id, {
+                    type: "setSiteVolume",
+                    volume: fraction
+                }, () => {
+                    if (chrome.runtime.lastError) {}
+                });
+            }
+        };
         const handleVolumeDigitChange = () => {
             if (!currentHostname) return;
+            markVolumeInteracting();
             const raw = parseFloat(siteVolumeInput.value);
             if (isNaN(raw) || raw < 0) return;
-            if (raw > 600) {
-                siteVolumeInput.value = 600;
-            }
             const isBoost = currentConfig.volumeBoostEnabled === true;
-            if (isBoost || raw <= 100) {
-                const clampedRaw = parseFloat(siteVolumeInput.value);
-                const maxPct = isBoost ? 600 : 100;
-                const pct = Math.max(0, Math.min(maxPct, Math.round(clampedRaw)));
-                saveSiteVolume(pct / 100);
+            const maxPct = isBoost ? 600 : 100;
+            if (raw > maxPct) {
+                siteVolumeInput.value = maxPct;
+            }
+            const clampedRaw = parseFloat(siteVolumeInput.value);
+            const pct = Math.max(0, Math.min(maxPct, Math.round(clampedRaw)));
+            const frac = pct / 100;
+            dispatchLiveVolume(frac);
+            if (siteVolumeSub) {
+                siteVolumeSub.textContent = `Custom: ${pct}%${isBoost && pct > 100 ? " (Boost)" : ""}`;
+            }
+            const tier = storageWriteLimiter.getTier();
+            if (tier === "guard-free") {
+                if (volumeDebounceTimer) {
+                    clearTimeout(volumeDebounceTimer);
+                    volumeDebounceTimer = null;
+                }
+                if (volumeHoldFlushTimer) {
+                    clearTimeout(volumeHoldFlushTimer);
+                    volumeHoldFlushTimer = null;
+                }
+                saveSiteVolume(frac);
+                return;
+            }
+            if (tier === "guardrail") {
+                if (volumeDebounceTimer) {
+                    clearTimeout(volumeDebounceTimer);
+                }
+                volumeDebounceTimer = setTimeout(() => {
+                    volumeDebounceTimer = null;
+                    if (!currentHostname) return;
+                    const currentRaw = parseFloat(siteVolumeInput.value);
+                    if (isNaN(currentRaw) || currentRaw < 0) return;
+                    const currentPct = Math.max(0, Math.min(maxPct, Math.round(currentRaw)));
+                    saveSiteVolume(currentPct / 100);
+                }, 250);
+                return;
+            }
+            if (tier === "stopped") {
+                if (volumeHoldFlushTimer) clearTimeout(volumeHoldFlushTimer);
+                const delay = storageWriteLimiter.getNextAvailableSlotDelay();
+                volumeHoldFlushTimer = setTimeout(() => {
+                    volumeHoldFlushTimer = null;
+                    if (!currentHostname) return;
+                    const currentRaw = parseFloat(siteVolumeInput.value);
+                    if (isNaN(currentRaw) || currentRaw < 0) return;
+                    const currentPct = Math.max(0, Math.min(maxPct, Math.round(currentRaw)));
+                    saveSiteVolume(currentPct / 100);
+                }, delay);
             }
         };
         const handleVolumeCommit = async () => {
+            if (volumeDebounceTimer) {
+                clearTimeout(volumeDebounceTimer);
+                volumeDebounceTimer = null;
+            }
+            if (volumeHoldFlushTimer) {
+                clearTimeout(volumeHoldFlushTimer);
+                volumeHoldFlushTimer = null;
+            }
             if (!currentHostname || promptActive) return;
+            markVolumeInteracting();
             const raw = parseFloat(siteVolumeInput.value);
             const defVol = currentConfig.defaultVolume !== undefined && currentConfig.defaultVolume !== null ? currentConfig.defaultVolume : 1;
             const defPct = Math.round(defVol <= 6 ? defVol * 100 : defVol);
             if (isNaN(raw) || raw < 0) {
                 siteVolumeInput.value = String(defPct);
-                await saveSiteVolume(defVol <= 6 ? defVol : defVol / 100);
+                await saveSiteVolume(defVol <= 6 ? defVol : defVol / 100, false, true);
                 updateSiteCustomUI(true);
                 return;
             }
@@ -878,17 +1191,17 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (proceed) {
                     currentConfig.volumeBoostEnabled = true;
                     siteVolumeInput.value = pct;
-                    await saveSiteVolume(pct / 100, true);
+                    await saveSiteVolume(pct / 100, true, true);
                     showPopupToast(`Volume Boost enabled (${pct}%)`);
                 } else {
                     siteVolumeInput.value = 100;
-                    await saveSiteVolume(1, false);
+                    await saveSiteVolume(1, false, true);
                 }
             } else {
                 const maxPct = isBoost ? 600 : 100;
                 const finalPct = Math.max(0, Math.min(maxPct, pct));
                 siteVolumeInput.value = finalPct;
-                await saveSiteVolume(finalPct / 100);
+                await saveSiteVolume(finalPct / 100, false, true);
             }
             updateSiteCustomUI(true);
         };
@@ -903,115 +1216,96 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (siteMuteSelect) {
         siteMuteSelect.addEventListener("change", async () => {
-            if (!currentHostname) return;
+            if (!currentHostname && !currentHost) return;
             const key = getDomainKey();
-            const hostLower = currentHostname.toLowerCase();
             const val = siteMuteSelect.value;
-            const storageData = await chrome.storage.sync.get("config");
-            const cfg = storageData.config || {};
+            const cfg = await getStoredConfig();
             if (!cfg.siteMuteRules) cfg.siteMuteRules = {};
             if (val === "none") {
-                delete cfg.siteMuteRules[key];
-                delete cfg.siteMuteRules["www." + key];
-                delete cfg.siteMuteRules[hostLower];
+                const candidates = getDomainCandidates();
+                for (const c of candidates) {
+                    delete cfg.siteMuteRules[c];
+                    delete cfg.siteMuteRules["www." + c];
+                }
             } else {
                 cfg.siteMuteRules[key] = val;
             }
-            currentConfig = cfg;
-            await chrome.storage.sync.set({
-                config: cfg
-            });
+            const saveOk = await savePopupConfig(cfg);
+            if (!saveOk) return;
             updateSiteCustomUI(false);
         });
     }
     if (siteLoopSelect) {
         siteLoopSelect.addEventListener("change", async () => {
-            if (!currentHostname) return;
+            if (!currentHostname && !currentHost) return;
             const key = getDomainKey();
-            const hostLower = currentHostname.toLowerCase();
             const val = siteLoopSelect.value;
-            const storageData = await chrome.storage.sync.get("config");
-            const cfg = storageData.config || {};
+            const cfg = await getStoredConfig();
             if (!cfg.siteLoopRules) cfg.siteLoopRules = {};
             if (val === "none") {
-                delete cfg.siteLoopRules[key];
-                delete cfg.siteLoopRules["www." + key];
-                delete cfg.siteLoopRules[hostLower];
+                const candidates = getDomainCandidates();
+                for (const c of candidates) {
+                    delete cfg.siteLoopRules[c];
+                    delete cfg.siteLoopRules["www." + c];
+                }
             } else {
                 cfg.siteLoopRules[key] = val;
             }
-            currentConfig = cfg;
-            await chrome.storage.sync.set({
-                config: cfg
-            });
+            const saveOk = await savePopupConfig(cfg);
+            if (!saveOk) return;
             updateSiteCustomUI(false);
         });
     }
     if (sitePlaySelect) {
         sitePlaySelect.addEventListener("change", async () => {
-            if (!currentHostname) return;
+            if (!currentHostname && !currentHost) return;
             const key = getDomainKey();
-            const hostLower = currentHostname.toLowerCase();
             const val = sitePlaySelect.value;
-            const storageData = await chrome.storage.sync.get("config");
-            const cfg = storageData.config || {};
+            const cfg = await getStoredConfig();
             if (!cfg.sitePlayRules) cfg.sitePlayRules = {};
             if (val === "none") {
-                delete cfg.sitePlayRules[key];
-                delete cfg.sitePlayRules["www." + key];
-                delete cfg.sitePlayRules[hostLower];
+                const candidates = getDomainCandidates();
+                for (const c of candidates) {
+                    delete cfg.sitePlayRules[c];
+                    delete cfg.sitePlayRules["www." + c];
+                }
             } else {
                 cfg.sitePlayRules[key] = val;
             }
-            currentConfig = cfg;
-            await chrome.storage.sync.set({
-                config: cfg
-            });
+            const saveOk = await savePopupConfig(cfg);
+            if (!saveOk) return;
             updateSiteCustomUI(false);
         });
     }
     if (clearAllSiteRulesBtn) {
         clearAllSiteRulesBtn.addEventListener("click", async () => {
-            if (!currentHostname) return;
-            const key = getDomainKey();
-            const hostLower = currentHostname.toLowerCase();
-            const rootKey = getRootDomainKey();
-            const storageData = await chrome.storage.sync.get("config");
-            const cfg = storageData.config || {};
-            if (cfg.siteSpeeds) {
-                delete cfg.siteSpeeds[key];
-                delete cfg.siteSpeeds["www." + key];
-                delete cfg.siteSpeeds[hostLower];
-                if (rootKey) delete cfg.siteSpeeds[rootKey];
-            }
-            if (cfg.siteVolumes) {
-                delete cfg.siteVolumes[key];
-                delete cfg.siteVolumes["www." + key];
-                delete cfg.siteVolumes[hostLower];
-                if (rootKey) delete cfg.siteVolumes[rootKey];
-            }
-            if (cfg.siteMuteRules) {
-                delete cfg.siteMuteRules[key];
-                delete cfg.siteMuteRules["www." + key];
-                delete cfg.siteMuteRules[hostLower];
-                if (rootKey) delete cfg.siteMuteRules[rootKey];
-            }
-            if (cfg.siteLoopRules) {
-                delete cfg.siteLoopRules[key];
-                delete cfg.siteLoopRules["www." + key];
-                delete cfg.siteLoopRules[hostLower];
-                if (rootKey) delete cfg.siteLoopRules[rootKey];
-            }
-            if (cfg.sitePlayRules) {
-                delete cfg.sitePlayRules[key];
-                delete cfg.sitePlayRules["www." + key];
-                delete cfg.sitePlayRules[hostLower];
-                if (rootKey) delete cfg.sitePlayRules[rootKey];
-            }
-            currentConfig = cfg;
-            await chrome.storage.sync.set({
-                config: cfg
+            if (!currentHostname && !currentHost) return;
+            const candidates = getDomainCandidates();
+            const cfg = await getStoredConfig();
+            candidates.forEach(c => {
+                if (cfg.siteSpeeds) {
+                    delete cfg.siteSpeeds[c];
+                    delete cfg.siteSpeeds["www." + c];
+                }
+                if (cfg.siteVolumes) {
+                    delete cfg.siteVolumes[c];
+                    delete cfg.siteVolumes["www." + c];
+                }
+                if (cfg.siteMuteRules) {
+                    delete cfg.siteMuteRules[c];
+                    delete cfg.siteMuteRules["www." + c];
+                }
+                if (cfg.siteLoopRules) {
+                    delete cfg.siteLoopRules[c];
+                    delete cfg.siteLoopRules["www." + c];
+                }
+                if (cfg.sitePlayRules) {
+                    delete cfg.sitePlayRules[c];
+                    delete cfg.sitePlayRules["www." + c];
+                }
             });
+            const saveOk = await savePopupConfig(cfg);
+            if (!saveOk) return;
             updateSiteCustomUI(true);
             if (tab && tab.id) {
                 chrome.tabs.sendMessage(tab.id, {
@@ -1099,7 +1393,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
     chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === "sync") {
+        if (area === "sync" || area === "local") {
             if (changes.config && changes.config.newValue) {
                 const prevBoost = currentConfig.volumeBoostEnabled === true;
                 currentConfig = changes.config.newValue;

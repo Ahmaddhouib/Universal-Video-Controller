@@ -104,6 +104,12 @@ body {
   flex-shrink: 0;
 }
 
+.btn:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 10px var(--theme-active-glow, rgba(56, 189, 248, 0.35));
+}
+
 .btn svg {
   width: 16px;
   height: 16px;
@@ -216,6 +222,11 @@ body {
 
 .layout-select:focus {
   border-color: var(--accent-cyan);
+}
+
+.layout-select:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 1px;
 }
 
 .btn-sm {

@@ -3,21 +3,82 @@
     if (window.__GVC_BG_PLAY_INJECTED__) return;
     window.__GVC_BG_PLAY_INJECTED__ = true;
     let isEnabled = true;
-    window.addEventListener("gvc-background-play-toggle", e => {
-        if (e && e.detail && typeof e.detail.enabled === "boolean") {
-            isEnabled = e.detail.enabled;
-        }
-    });
     let lastUserGesture = Date.now();
     const onGesture = () => {
         lastUserGesture = Date.now();
     };
-    [ "pointerdown", "mousedown", "keydown", "click", "touchstart" ].forEach(evt => {
+    [ "pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "click", "dblclick", "touchstart", "touchend" ].forEach(evt => {
         window.addEventListener(evt, onGesture, {
             capture: true,
             passive: true
         });
+        if (document) {
+            document.addEventListener(evt, onGesture, {
+                capture: true,
+                passive: true
+            });
+        }
     });
+    let lastMediaSessionAction = 0;
+    let isMediaSessionHandling = false;
+    const wrapMediaSessionHandler = handler => {
+        if (typeof handler !== "function") return handler;
+        return function(...args) {
+            lastUserGesture = Date.now();
+            lastMediaSessionAction = Date.now();
+            isMediaSessionHandling = true;
+            try {
+                return handler.apply(this, args);
+            } finally {
+                isMediaSessionHandling = false;
+            }
+        };
+    };
+    if (typeof MediaSession !== "undefined" && MediaSession.prototype && MediaSession.prototype.setActionHandler) {
+        try {
+            const origProtoSetActionHandler = MediaSession.prototype.setActionHandler;
+            MediaSession.prototype.setActionHandler = function(action, handler) {
+                if (action === "pause" || action === "playpause" || action === "stop") {
+                    return origProtoSetActionHandler.call(this, action, wrapMediaSessionHandler(handler));
+                }
+                return origProtoSetActionHandler.apply(this, arguments);
+            };
+        } catch (e) {}
+    }
+    if (typeof navigator !== "undefined" && navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === "function") {
+        try {
+            const origNavSetActionHandler = navigator.mediaSession.setActionHandler;
+            navigator.mediaSession.setActionHandler = function(action, handler) {
+                if (action === "pause" || action === "playpause" || action === "stop") {
+                    return origNavSetActionHandler.call(this, action, wrapMediaSessionHandler(handler));
+                }
+                return origNavSetActionHandler.apply(this, arguments);
+            };
+        } catch (e) {}
+    }
+    let bgPlayPort = null;
+    const initHandler = e => {
+        if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_INIT" && e.ports && e.ports[0]) {
+            window.removeEventListener("message", initHandler, true);
+            e.stopImmediatePropagation();
+            bgPlayPort = e.ports[0];
+            bgPlayPort.onmessage = msgEvt => {
+                if (!msgEvt || !msgEvt.data) return;
+                if (typeof msgEvt.data.enabled === "boolean") {
+                    isEnabled = msgEvt.data.enabled;
+                }
+                if (msgEvt.data.type === "user-gesture") {
+                    lastUserGesture = Date.now();
+                }
+            };
+            try {
+                bgPlayPort.postMessage({
+                    type: "GVC_BG_PLAY_ACK"
+                });
+            } catch (_) {}
+        }
+    };
+    window.addEventListener("message", initHandler, true);
     const nativeVisibilityStateDesc = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
     const nativeHiddenDesc = Object.getOwnPropertyDescriptor(Document.prototype, "hidden");
     const origHasFocus = Document.prototype.hasFocus;
@@ -93,13 +154,40 @@
             e.stopImmediatePropagation();
         }
     }, true);
+    const checkMediaState = media => {
+        try {
+            const isPiP = document.pictureInPictureElement === media || media && media.webkitPresentationMode === "picture-in-picture";
+            const isVideoEnded = !!media.ended || media.duration > 0 && isFinite(media.duration) && media.currentTime >= media.duration;
+            const isExplicitBypass = !!media.__gvc_bypass_pause || media.dataset && !!media.dataset.gvcBypassPause;
+            return {
+                isPiP: isPiP,
+                isVideoEnded: isVideoEnded,
+                isExplicitBypass: isExplicitBypass
+            };
+        } catch (_) {
+            return {
+                isPiP: false,
+                isVideoEnded: false,
+                isExplicitBypass: false
+            };
+        }
+    };
     try {
         HTMLMediaElement.prototype.pause = function(...args) {
             if (isEnabled) {
                 const isActuallyHidden = nativeHiddenDesc && nativeHiddenDesc.get ? nativeHiddenDesc.get.call(document) : false;
                 const isActuallyUnfocused = origHasFocus ? !origHasFocus.call(document) : false;
-                const isRecentUserGesture = Date.now() - lastUserGesture < 500;
-                if ((isActuallyHidden || isActuallyUnfocused) && !isRecentUserGesture) {
+                const isRecentUserGesture = Date.now() - lastUserGesture < 2e3;
+                const isMediaSessionAction = isMediaSessionHandling || Date.now() - lastMediaSessionAction < 2e3;
+                const {isPiP: isPiP, isVideoEnded: isVideoEnded, isExplicitBypass: isExplicitBypass} = checkMediaState(this);
+                if (isRecentUserGesture || isMediaSessionAction || isPiP || isVideoEnded || isExplicitBypass) {
+                    try {
+                        if (this.__gvc_bypass_pause) delete this.__gvc_bypass_pause;
+                        if (this.dataset && this.dataset.gvcBypassPause) delete this.dataset.gvcBypassPause;
+                    } catch (_) {}
+                    return origPause.apply(this, args);
+                }
+                if (isActuallyHidden || isActuallyUnfocused) {
                     return;
                 }
             }

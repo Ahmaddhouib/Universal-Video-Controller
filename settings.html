@@ -312,7 +312,7 @@
                 >Speed change per scroll tick or hotkey</span
               >
             </div>
-            <select id="speedJump" class="input-select">
+            <select id="speedJump" class="input-select" aria-label="Speed Jump Step">
               <option value="0.05">0.05x</option>
               <option value="0.1">0.10x</option>
               <option value="0.25" selected>0.25x</option>
@@ -328,7 +328,7 @@
                 >Volume change per scroll tick or hotkey</span
               >
             </div>
-            <select id="volumeJump" class="input-select">
+            <select id="volumeJump" class="input-select" aria-label="Volume Jump Step">
               <option value="0.05">5%</option>
               <option value="0.1" selected>10%</option>
               <option value="0.15">15%</option>
@@ -356,6 +356,7 @@
                 min="1"
                 max="60"
                 value="5"
+                aria-label="Short Skip Duration"
               />
               <span>sec</span>
             </div>
@@ -381,6 +382,7 @@
                 min="5"
                 max="300"
                 value="10"
+                aria-label="Long Skip Duration"
               />
               <span>sec</span>
             </div>
@@ -391,20 +393,18 @@
               <span class="setting-label">Favorite Speed</span>
               <span class="setting-desc"
                 >Speed target triggered by
-                <kbd class="tip-kbd" id="favoriteSpeedKeyDesc">Q</kbd
-                ><span id="favoriteSpeedHoldDesc">
-                  (or hold to boost)</span
-                ></span
+                <kbd class="tip-kbd" id="favoriteSpeedKeyDesc">Q</kbd></span
               >
             </div>
             <input
               type="number"
               id="favoriteSpeed"
               class="input-number"
-              min="1.0"
-              max="10.0"
-              step="0.25"
+              min="0.1"
+              max="16.0"
+              step="0.05"
               value="1.5"
+              aria-label="Favorite Speed"
             />
           </div>
 
@@ -413,18 +413,18 @@
               <span class="setting-label">Super Speed</span>
               <span class="setting-desc"
                 >Turbo speed target triggered by
-                <kbd class="tip-kbd" id="superSpeedKeyDesc">E</kbd
-                ><span id="superSpeedHoldDesc"> (or hold to boost)</span></span
+                <kbd class="tip-kbd" id="superSpeedKeyDesc">E</kbd></span
               >
             </div>
             <input
               type="number"
               id="superSpeed"
               class="input-number"
-              min="1.5"
+              min="0.1"
               max="16.0"
-              step="0.25"
+              step="0.05"
               value="2.5"
+              aria-label="Super Speed"
             />
           </div>
 
@@ -446,6 +446,7 @@
               max="16.0"
               step="0.25"
               value="2.0"
+              aria-label="Hold Space Speed"
             />
           </div>
         </div>
@@ -463,7 +464,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="holdSpaceSpeedEnabled" checked />
+              <input type="checkbox" id="holdSpaceSpeedEnabled" checked aria-label="Speed Boost" role="switch" />
               <span class="slider"></span>
             </label>
           </div>
@@ -476,7 +477,7 @@
                 favorite speed, super speed, or default</span
               >
             </div>
-            <select id="holdClickAction" class="input-select">
+            <select id="holdClickAction" class="input-select" aria-label="Hold Click Action">
               <option value="default">Default</option>
               <option value="boost" selected>Speed Boost</option>
               <option value="favorite">Favorite Speed</option>
@@ -492,7 +493,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="volumeBoostEnabled" />
+              <input type="checkbox" id="volumeBoostEnabled" aria-label="Volume Boost (Up to 600%)" role="switch" />
               <span class="slider"></span>
             </label>
           </div>
@@ -504,7 +505,7 @@
                 >Action when scrolling the mouse wheel anywhere over the video</span
               >
             </div>
-            <select id="scrollWheelAction" class="input-select">
+            <select id="scrollWheelAction" class="input-select" aria-label="Scroll Wheel Video Control">
               <option value="doNothing" selected>Default</option>
               <option value="volume">Adjust Volume</option>
               <option value="speed">Adjust Speed</option>
@@ -518,7 +519,7 @@
                 >Number keys (0-9) to jump through video segment</span
               >
             </div>
-            <select id="segmentControl1To9" class="input-select">
+            <select id="segmentControl1To9" class="input-select" aria-label="0-9 Segment Control">
               <option value="doNothing">Default</option>
               <option value="force" selected>Force</option>
             </select>
@@ -533,7 +534,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="backgroundPlay" checked />
+              <input type="checkbox" id="backgroundPlay" checked aria-label="Background Playback" role="switch" />
               <span class="slider"></span>
             </label>
           </div>
@@ -551,7 +552,7 @@
                 >Hotkey action when pressed</span
               >
             </div>
-            <select id="deactivateHotkeyMode" class="input-select">
+            <select id="deactivateHotkeyMode" class="input-select" aria-label="Deactivation Hotkey Action">
               <option value="toggle">Activate / Deactivate</option>
               <option value="deactivateOnly" selected>Deactivate Only</option>
             </select>
@@ -585,6 +586,7 @@
                 step="0.5"
                 value="0"
                 placeholder="Off"
+                aria-label="Auto-Reactivate Delay"
               />
               <span>sec</span>
             </div>
@@ -616,6 +618,7 @@
                 step="0.5"
                 value="0"
                 placeholder="Off"
+                aria-label="Hold to Reactivate Delay"
               />
               <span>sec</span>
             </div>
@@ -712,7 +715,7 @@
                 >Auto-detect system theme, or force Dark or Light theme</span
               >
             </div>
-            <select id="uiTheme" class="input-select">
+            <select id="uiTheme" class="input-select" aria-label="Interface Appearance">
               <option value="auto" selected>Auto (System Theme)</option>
               <option value="dark">Dark Theme</option>
               <option value="light">Light Theme</option>
@@ -727,7 +730,7 @@
                 top-right corner of the video</span
               >
             </div>
-            <select id="controllerPosition" class="input-select">
+            <select id="controllerPosition" class="input-select" aria-label="Controller Position">
               <option value="topLeft" selected>Top-Left</option>
               <option value="topRight">Top-Right</option>
             </select>
@@ -741,7 +744,7 @@
                 the controller button</span
               >
             </div>
-            <select id="controlsTrigger" class="input-select">
+            <select id="controlsTrigger" class="input-select" aria-label="Controls Trigger">
               <option value="hover" selected>Appear on Hover</option>
               <option value="click">Appear on Click</option>
             </select>
@@ -764,6 +767,7 @@
                 max="2"
                 step="0.05"
                 value="0.2"
+                aria-label="Controls Fade-In Delay"
               />
               <span>sec</span>
             </div>
@@ -799,6 +803,7 @@
                 max="1.0"
                 step="0.05"
                 value="0.90"
+                aria-label="Controller and Overlay Opacity"
               />
               <span id="opacityVal">90%</span>
             </div>
@@ -820,6 +825,7 @@
                 max="1.5"
                 step="0.05"
                 value="1.0"
+                aria-label="Controller and Overlay Size"
               />
               <span id="overlaySizeVal">100%</span>
             </div>
@@ -838,7 +844,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="glowEnabled" checked />
+              <input type="checkbox" id="glowEnabled" checked aria-label="Controller and Hotkey HUD Glow" role="switch" />
               <span class="slider"></span>
             </label>
           </div>
@@ -852,7 +858,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="showHotkeyHUD" checked />
+              <input type="checkbox" id="showHotkeyHUD" checked aria-label="Show Hotkey HUD Notifications" role="switch" />
               <span class="slider"></span>
             </label>
           </div>
@@ -866,7 +872,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="persistentSpeedBoostHUD" checked />
+              <input type="checkbox" id="persistentSpeedBoostHUD" checked aria-label="Keep HUD Visible While Holding Speed Buttons" role="switch" />
               <span class="slider"></span>
             </label>
           </div>
@@ -956,7 +962,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="autoHideButtons" checked />
+              <input type="checkbox" id="autoHideButtons" checked aria-label="Auto-Hide Controls" role="switch" />
               <span class="slider"></span>
             </label>
           </div>
@@ -977,6 +983,7 @@
                 max="30"
                 step="0.5"
                 value="2.5"
+                aria-label="Auto-Hide Delay"
               />
               <span>sec</span>
             </div>
@@ -991,7 +998,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="autoMinimize" checked />
+              <input type="checkbox" id="autoMinimize" checked aria-label="Auto-Minimize Video Controls" role="switch" />
               <span class="slider"></span>
             </label>
           </div>
@@ -1012,6 +1019,7 @@
                 max="30"
                 step="0.5"
                 value="2.5"
+                aria-label="Auto-Minimize Delay"
               />
               <span>sec</span>
             </div>
@@ -1176,7 +1184,7 @@
                       id="defaultVolume"
                       class="input-number"
                       min="0"
-                      max="600"
+                      max="100"
                       step="5"
                       value="100"
                     />
@@ -1186,7 +1194,7 @@
                     class="default-mute-toggle"
                     title="Start videos muted by default"
                   >
-                    <input type="checkbox" id="defaultMuted" />
+                    <input type="checkbox" id="defaultMuted" aria-label="Start videos muted by default" role="switch" />
                     <span class="default-mute-box">
                       <svg
                         class="default-mute-icon"
@@ -1214,7 +1222,7 @@
                     >Loop state when a video is detected</span
                   >
                 </div>
-                <select id="defaultLoopState" class="input-select">
+                <select id="defaultLoopState" class="input-select" aria-label="Default Loop State">
                   <option value="doNothing" selected>Default</option>
                   <option value="loop">Loop</option>
                   <option value="unloop">Don't Loop</option>
@@ -1228,7 +1236,7 @@
                     >Playback state when a video is detected</span
                   >
                 </div>
-                <select id="defaultVideoState" class="input-select">
+                <select id="defaultVideoState" class="input-select" aria-label="Default Video State">
                   <option value="doNothing" selected>Default</option>
                   <option value="pause">Pause</option>
                   <option value="play">Play</option>
@@ -1243,7 +1251,7 @@
                   >
                 </div>
                 <label class="switch">
-                  <input type="checkbox" id="defaultProgressBar" />
+                  <input type="checkbox" id="defaultProgressBar" aria-label="Always Show Progress Bar" role="switch" />
                   <span class="slider"></span>
                 </label>
               </div>
@@ -1316,6 +1324,7 @@
                     type="text"
                     id="newSiteSpeedDomain"
                     placeholder="youtube.com"
+                    aria-label="Website domain for custom speed"
                   />
                   <input
                     type="number"
@@ -1325,6 +1334,7 @@
                     step="0.05"
                     value="1"
                     placeholder="1.50"
+                    aria-label="Custom speed value"
                   />
                   <button id="addSiteSpeedBtn" class="btn btn-secondary btn-sm">
                     Add Rule
@@ -1351,16 +1361,18 @@
                     type="text"
                     id="newSiteVolumeDomain"
                     placeholder="e.g. youtube.com"
+                    aria-label="Website domain for custom volume"
                   />
                   <div class="site-volume-input-wrap">
                     <input
                       type="number"
                       id="newSiteVolumeValue"
                       min="0"
-                      max="600"
+                      max="100"
                       step="5"
                       value="100"
                       placeholder="100"
+                      aria-label="Custom volume value"
                     />
                     <span class="site-volume-unit">%</span>
                   </div>
@@ -1368,7 +1380,7 @@
                     class="site-mute-toggle"
                     title="Mute by default on this website"
                   >
-                    <input type="checkbox" id="newSiteVolumeMuted" />
+                    <input type="checkbox" id="newSiteVolumeMuted" aria-label="Mute by default on this website" role="switch" />
                     <span class="site-mute-box">
                       <svg
                         class="site-mute-icon"
@@ -1413,8 +1425,9 @@
                     type="text"
                     id="newSiteLoopDomain"
                     placeholder="instagram.com"
+                    aria-label="Website domain for custom loop"
                   />
-                  <select id="newSiteLoopMode" class="input-select">
+                  <select id="newSiteLoopMode" class="input-select" aria-label="Custom loop rule mode">
                     <option value="loop" selected>Loop</option>
                     <option value="unloop">Don't Loop</option>
                   </select>
@@ -1444,8 +1457,9 @@
                     type="text"
                     id="newSitePlayDomain"
                     placeholder="youtube.com"
+                    aria-label="Website domain for custom play state"
                   />
-                  <select id="newSitePlayMode" class="input-select">
+                  <select id="newSitePlayMode" class="input-select" aria-label="Custom play state mode">
                     <option value="pause" selected>Pause</option>
                     <option value="play">Play</option>
                   </select>
@@ -1476,6 +1490,7 @@
                     type="text"
                     id="newControlsDomainInput"
                     placeholder="instagram.com"
+                    aria-label="Website domain for progress bar"
                   />
                   <button
                     id="addControlsDomainBtn"
@@ -1504,6 +1519,7 @@
                     type="text"
                     id="newDomainInput"
                     placeholder="work.corp"
+                    aria-label="Website domain to exclude"
                   />
                   <button id="addDomainBtn" class="btn btn-secondary btn-sm">
                     Add Rule
@@ -1534,7 +1550,7 @@
               <label for="keyboardLayoutSelect" class="layout-label"
                 >Layout:</label
               >
-              <select id="keyboardLayoutSelect" class="layout-select">
+              <select id="keyboardLayoutSelect" class="layout-select" aria-label="Keyboard Layout">
                 <option value="qwerty">QWERTY (Standard)</option>
                 <option value="azerty">AZERTY (French)</option>
                 <option value="qwertz">QWERTZ (German)</option>
@@ -1609,7 +1625,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="autoScrollShorts" />
+              <input type="checkbox" id="autoScrollShorts" aria-label="Enable Auto-Scroll" role="switch" />
               <span class="slider"></span>
             </label>
           </div>
@@ -1626,6 +1642,7 @@
                 type="text"
                 id="newAutoScrollPattern"
                 placeholder="tiktok.com"
+                aria-label="Auto-scroll website pattern or URL"
               />
               <button id="addAutoScrollBtn" class="btn btn-secondary btn-sm">
                 Add URL
@@ -2137,7 +2154,14 @@
     </div>
 
     
-    <div class="recording-modal" id="recordingModal">
+    <div
+      class="recording-modal"
+      id="recordingModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modalTitle"
+      aria-describedby="modalDesc"
+    >
       <div class="modal-card">
         <h3 id="modalTitle">Press any key</h3>
         <p id="modalDesc">

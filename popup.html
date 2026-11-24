@@ -15,7 +15,7 @@
         <div class="title-group">
           <h1>Universal Video Controller</h1>
           <div class="version-row">
-            <span class="version-tag" id="versionTag">v1.0.2.2</span>
+            <span class="version-tag" id="versionTag">v1.1.1.1</span>
             <button type="button" class="check-update-btn" id="checkUpdateBtn" title="Check for updates" aria-label="Check for updates">
               <svg class="check-update-icon" viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
             </button>
@@ -51,16 +51,15 @@
     <section class="card site-card">
       <div class="site-info">
         <div class="domain-row">
-          
-          &nbsp;
           <span class="status-dot" id="statusDot"></span>
           <div class="domain-text-col">
             <span class="domain-name" id="currentDomain">Checking page...</span>
+            <span class="domain-reload-sub" id="domainReloadSub" style="display: none;" title="Click to reload page">Reload recommended</span>
             <span class="domain-video-sub" id="domainVideoSub" style="display: none;">No video detected</span>
           </div>
         </div>
       </div>
-      <button class="site-toggle-btn no-transition" id="siteToggleBtn" title="Toggle extension on this page">
+      <button class="site-toggle-btn no-transition" id="siteToggleBtn" title="Toggle extension on this page" aria-label="Toggle extension on this page" role="switch" aria-checked="true">
         <span class="toggle-track">
           <span class="toggle-thumb"></span>
         </span>
@@ -75,7 +74,7 @@
           <svg class="custom-title-icon" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" fill="currentColor"/></svg>
           <span class="custom-title">Site Customizations</span>
         </div>
-        <button id="clearAllSiteRulesBtn" class="clear-site-rules-btn" title="Clear all custom rules for this website" style="display: none;">
+        <button id="clearAllSiteRulesBtn" class="clear-site-rules-btn" title="Clear all custom rules for this website" aria-label="Clear all custom rules for this website" style="display: none;">
           Clear Rules
         </button>
       </div>
@@ -112,6 +111,7 @@
             step="0.05"
             value="1.00"
             placeholder="1.00"
+            aria-label="Default playback speed"
           />
         </div>
       </div>
@@ -129,10 +129,11 @@
               id="siteVolumeInput"
               class="rule-number-input volume-input"
               min="0"
-              max="600"
+              max="100"
               step="5"
               value="100"
               placeholder="100"
+              aria-label="Default playback volume"
             />
             <span class="rule-unit">%</span>
           </div>
@@ -145,7 +146,7 @@
           <span class="custom-row-label">Mute Rule</span>
           <span class="custom-row-sub">Sound on load</span>
         </div>
-        <select id="siteMuteSelect" class="custom-select">
+        <select id="siteMuteSelect" class="custom-select" aria-label="Mute rule on page load">
           <option value="none">Default</option>
           <option value="unmute">Always Unmute</option>
           <option value="mute">Always Mute</option>
@@ -158,10 +159,10 @@
           <span class="custom-row-label">Loop Rule</span>
           <span class="custom-row-sub">Repeat video</span>
         </div>
-        <select id="siteLoopSelect" class="custom-select">
+        <select id="siteLoopSelect" class="custom-select" aria-label="Loop rule">
           <option value="none">Default</option>
           <option value="loop">Loop</option>
-          <option value="unloop">Don't Loop&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</option>
+          <option value="unloop">Don't Loop</option>
         </select>
       </div>
 
@@ -171,7 +172,7 @@
           <span class="custom-row-label">Play/Pause</span>
           <span class="custom-row-sub">State on load</span>
         </div>
-        <select id="sitePlaySelect" class="custom-select">
+        <select id="sitePlaySelect" class="custom-select" aria-label="Playback state on page load">
           <option value="none">Default</option>
           <option value="pause">Always Pause</option>
           <option value="play">Always Play</option>
@@ -181,22 +182,30 @@
 
     
     <nav class="action-nav">
-      <button class="nav-item" id="openSettingsBtn" title="Open Settings">
+      <button class="nav-item" id="openSettingsBtn" title="Open Settings" aria-label="Open Settings">
         <svg class="nav-icon" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
         <span>Settings</span>
       </button>
-      <button class="nav-item nav-item-tip" id="openTipBtn" title="Donate to support development">
+      <button class="nav-item nav-item-tip" id="openTipBtn" title="Donate to support development" aria-label="Donate to support development">
         <img src="icons/176696.png" class="nav-tip-icon" alt="Donate" />
         <span>Donate</span>
       </button>
     </nav>
 
     
-    <div id="boostConfirmModal" class="popup-modal-overlay" style="display: none;">
+    <div
+      id="boostConfirmModal"
+      class="popup-modal-overlay"
+      style="display: none;"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="boostConfirmTitle"
+      aria-describedby="boostConfirmModalText"
+    >
       <div class="popup-modal-card">
         <div class="popup-modal-header">
           <svg class="popup-modal-icon" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" fill="currentColor"/></svg>
-          <span class="popup-modal-title">Enable Volume Boost?</span>
+          <span class="popup-modal-title" id="boostConfirmTitle">Enable Volume Boost?</span>
         </div>
         <div class="popup-modal-body" id="boostConfirmModalText">
           Setting a volume above 100% requires Volume Boost. Would you like to enable Volume Boost now?

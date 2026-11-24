@@ -306,7 +306,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVideoControls: "KeyO"
         }
     };
-    const RESERVED_CODES = [ "Escape", "Tab", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "ShiftLeft", "ShiftRight", "CapsLock", "MediaTrackPrevious", "MediaTrackNext", "MediaPlayPause", "MediaStop" ];
+    const RESERVED_CODES = [ "Escape", "Tab", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "ShiftLeft", "ShiftRight", "CapsLock", "MediaTrackPrevious", "MediaTrackNext", "MediaPlayPause", "MediaStop", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" ];
     const CONTROLS_META = {
         loop: {
             id: "loop",
@@ -447,7 +447,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             persistentSpeedBoostHUDSwitch.disabled = !isEnabled;
         }
     }
-    function updateHoldSpaceSpeedState() {
+    function updateHoldSpaceSpeedState(skipSave = false) {
         const isEnabled = holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true;
         if (holdSpaceSpeedRow) {
             holdSpaceSpeedRow.style.display = "";
@@ -455,6 +455,20 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (holdSpaceSpeedInput) {
             holdSpaceSpeedInput.disabled = !isEnabled;
+        }
+        if (holdClickActionSelect) {
+            const boostOption = holdClickActionSelect.querySelector('option[value="boost"]');
+            if (boostOption) {
+                boostOption.disabled = !isEnabled;
+                boostOption.hidden = !isEnabled;
+                boostOption.style.display = isEnabled ? "" : "none";
+            }
+            if (!isEnabled && holdClickActionSelect.value === "boost") {
+                holdClickActionSelect.value = "default";
+                if (!skipSave) {
+                    triggerAutoSave("Hold Click Action set to: Default (Speed Boost disabled)");
+                }
+            }
         }
     }
     const volumeBoostSwitch = document.getElementById("volumeBoostEnabled");
@@ -648,19 +662,33 @@ document.addEventListener("DOMContentLoaded", async () => {
     const previewPlayBtn = document.getElementById("previewPlayBtn");
     const previewTime = document.getElementById("previewTime");
     let currentConfig = {};
+    let isInternalSaving = false;
     let currentTheme = "cyberNeon";
     let excludedDomains = [];
     let siteControlsRules = [];
-    let siteSpeeds = {};
-    let siteVolumes = {};
-    let siteMuteRules = {};
-    let siteLoopRules = {};
-    let sitePlayRules = {};
+    function toSafeDomainDict(dict) {
+        const clean = Object.create(null);
+        if (dict && typeof dict === "object") {
+            for (const [key, val] of Object.entries(dict)) {
+                if (key !== "__proto__" && key !== "constructor" && key !== "prototype") {
+                    clean[key] = val;
+                }
+            }
+        }
+        return clean;
+    }
+    let siteSpeeds = Object.create(null);
+    let siteVolumes = Object.create(null);
+    let siteMuteRules = Object.create(null);
+    let siteLoopRules = Object.create(null);
+    let sitePlayRules = Object.create(null);
     const DEFAULT_AUTO_SCROLL_URLS = [ "youtube.com/shorts/", "instagram.com/reels/", "facebook.com/reel/" ];
     let autoScrollShortsCustom = [ ...DEFAULT_AUTO_SCROLL_URLS ];
     let currentShortcuts = {};
     let currentLayout = "qwerty";
     let recordingActionId = null;
+    let recordingPreviousFocus = null;
+    let tipModalPreviousFocus = null;
     let hardwareLayoutMap = null;
     setupPreviewVideo();
     await loadSettings();
@@ -696,11 +724,21 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
             }
             chrome.storage.sync.get("config", async res => {
-                if (res && res.config) {
-                    currentConfig = res.config;
-                } else {
-                    currentConfig = {};
+                let loaded = res && res.config ? {
+                    ...res.config
+                } : {};
+                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+                    try {
+                        const localRes = await chrome.storage.local.get("config");
+                        if (localRes && localRes.config) {
+                            loaded = {
+                                ...loaded,
+                                ...localRes.config
+                            };
+                        }
+                    } catch (e) {}
                 }
+                currentConfig = loaded;
                 if (!currentConfig.layoutDetected) {
                     const detected = await detectLayout();
                     currentConfig.keyboardLayout = detected;
@@ -715,7 +753,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             });
         });
     }
-    function applyConfigToUI(cfg) {
+    function applyConfigToUI(cfg, isExternalSync = false) {
+        const activeEl = isExternalSync ? document.activeElement : null;
+        const shouldUpdate = el => el && (!isExternalSync || el !== activeEl);
         if (cfg.dismissedSettingsReloadTip && settingsReloadTip) {
             settingsReloadTip.style.display = "none";
             try {
@@ -734,78 +774,74 @@ document.addEventListener("DOMContentLoaded", async () => {
         currentTheme = cfg.theme || "cyberNeon";
         highlightTheme(currentTheme);
         if (currentTheme === "custom") {
-            if (buttonBgColorInput) buttonBgColorInput.value = cfg.buttonBgColor || "#181926";
-            if (activeColorInput) activeColorInput.value = cfg.activeColor || "#38bdf8";
-            if (buttonsColorInput) buttonsColorInput.value = cfg.buttonsColor || "#cbd5e1";
-            if (activeStateColorInput) activeStateColorInput.value = cfg.activeStateColor || "#a855f7";
+            if (shouldUpdate(buttonBgColorInput)) buttonBgColorInput.value = cfg.buttonBgColor || "#181926";
+            if (shouldUpdate(activeColorInput)) activeColorInput.value = cfg.activeColor || "#38bdf8";
+            if (shouldUpdate(buttonsColorInput)) buttonsColorInput.value = cfg.buttonsColor || "#cbd5e1";
+            if (shouldUpdate(activeStateColorInput)) activeStateColorInput.value = cfg.activeStateColor || "#a855f7";
         }
-        if (speedJumpSelect) speedJumpSelect.value = cfg.speedJump || "0.25";
-        if (volumeJumpSelect) volumeJumpSelect.value = cfg.volumeJump || "0.1";
-        if (favoriteSpeedInput) favoriteSpeedInput.value = cfg.favoriteSpeed !== undefined ? cfg.favoriteSpeed : 1.5;
-        const favHoldDesc = document.getElementById("favoriteSpeedHoldDesc");
-        if (favHoldDesc) favHoldDesc.style.display = "inline";
-        if (superSpeedInput) superSpeedInput.value = cfg.superSpeed !== undefined ? cfg.superSpeed : 2.5;
-        const superHoldDesc = document.getElementById("superSpeedHoldDesc");
-        if (superHoldDesc) superHoldDesc.style.display = "inline";
-        if (holdSpaceSpeedSwitch) {
+        if (shouldUpdate(speedJumpSelect)) speedJumpSelect.value = cfg.speedJump || "0.25";
+        if (shouldUpdate(volumeJumpSelect)) volumeJumpSelect.value = cfg.volumeJump || "0.1";
+        if (shouldUpdate(favoriteSpeedInput)) favoriteSpeedInput.value = cfg.favoriteSpeed !== undefined ? cfg.favoriteSpeed : 1.5;
+        if (shouldUpdate(superSpeedInput)) superSpeedInput.value = cfg.superSpeed !== undefined ? cfg.superSpeed : 2.5;
+        if (shouldUpdate(holdSpaceSpeedSwitch)) {
             holdSpaceSpeedSwitch.checked = cfg.holdSpaceSpeedEnabled !== false;
         }
-        if (holdSpaceSpeedInput) {
+        if (shouldUpdate(holdSpaceSpeedInput)) {
             holdSpaceSpeedInput.value = cfg.holdSpaceSpeed !== undefined ? cfg.holdSpaceSpeed : 2;
         }
-        updateHoldSpaceSpeedState();
-        if (persistentSpeedBoostHUDSwitch) {
+        updateHoldSpaceSpeedState(true);
+        if (shouldUpdate(persistentSpeedBoostHUDSwitch)) {
             persistentSpeedBoostHUDSwitch.checked = cfg.persistentSpeedBoostHUD !== false;
         }
-        if (shortSkipInput) shortSkipInput.value = cfg.shortSkipDuration !== undefined ? cfg.shortSkipDuration : 5;
-        if (longSkipInput) longSkipInput.value = cfg.longSkipDuration !== undefined ? cfg.longSkipDuration : 10;
-        if (autoMinimizeSwitch) autoMinimizeSwitch.checked = cfg.autoMinimize !== false;
-        if (autoMinimizeTimeoutInput) autoMinimizeTimeoutInput.value = (cfg.autoMinimizeTimeout !== undefined ? cfg.autoMinimizeTimeout : 2500) / 1e3;
+        if (shouldUpdate(shortSkipInput)) shortSkipInput.value = cfg.shortSkipDuration !== undefined ? cfg.shortSkipDuration : 5;
+        if (shouldUpdate(longSkipInput)) longSkipInput.value = cfg.longSkipDuration !== undefined ? cfg.longSkipDuration : 10;
+        if (shouldUpdate(autoMinimizeSwitch)) autoMinimizeSwitch.checked = cfg.autoMinimize !== false;
+        if (shouldUpdate(autoMinimizeTimeoutInput)) autoMinimizeTimeoutInput.value = (cfg.autoMinimizeTimeout !== undefined ? cfg.autoMinimizeTimeout : 2500) / 1e3;
         updateAutoMinimizeState();
-        if (autoHideButtonsSwitch) autoHideButtonsSwitch.checked = cfg.autoHideButtons !== false;
-        if (autoHideButtonsTimeoutInput) autoHideButtonsTimeoutInput.value = (cfg.autoHideButtonsTimeout !== undefined ? cfg.autoHideButtonsTimeout : 2500) / 1e3;
+        if (shouldUpdate(autoHideButtonsSwitch)) autoHideButtonsSwitch.checked = cfg.autoHideButtons !== false;
+        if (shouldUpdate(autoHideButtonsTimeoutInput)) autoHideButtonsTimeoutInput.value = (cfg.autoHideButtonsTimeout !== undefined ? cfg.autoHideButtonsTimeout : 2500) / 1e3;
         updateAutoHideButtonsState();
-        if (hideCursorOnInactivitySwitch) hideCursorOnInactivitySwitch.checked = cfg.hideCursorOnInactivity !== false;
-        if (hideCursorTimeoutInput) hideCursorTimeoutInput.value = cfg.hideCursorTimeout !== undefined ? cfg.hideCursorTimeout : 2.5;
+        if (shouldUpdate(hideCursorOnInactivitySwitch)) hideCursorOnInactivitySwitch.checked = cfg.hideCursorOnInactivity !== false;
+        if (shouldUpdate(hideCursorTimeoutInput)) hideCursorTimeoutInput.value = cfg.hideCursorTimeout !== undefined ? cfg.hideCursorTimeout : 2.5;
         updateHideCursorOnInactivityState();
-        if (showHotkeyHUDSwitch) showHotkeyHUDSwitch.checked = cfg.showHotkeyHUD !== false;
+        if (shouldUpdate(showHotkeyHUDSwitch)) showHotkeyHUDSwitch.checked = cfg.showHotkeyHUD !== false;
         updatePersistentSpeedBoostHUDState();
-        if (glowEnabledSwitch) glowEnabledSwitch.checked = cfg.glowEnabled !== false;
-        if (backgroundPlaySwitch) backgroundPlaySwitch.checked = cfg.backgroundPlay !== false;
-        if (defaultHiddenSwitch) defaultHiddenSwitch.checked = !!cfg.defaultHidden;
+        if (shouldUpdate(glowEnabledSwitch)) glowEnabledSwitch.checked = cfg.glowEnabled !== false;
+        if (shouldUpdate(backgroundPlaySwitch)) backgroundPlaySwitch.checked = cfg.backgroundPlay !== false;
+        if (shouldUpdate(defaultHiddenSwitch)) defaultHiddenSwitch.checked = !!cfg.defaultHidden;
         updateHideControlsDurationState();
-        if (defaultSpeedInput) {
+        if (shouldUpdate(defaultSpeedInput)) {
             const spd = cfg.defaultSpeed !== undefined ? cfg.defaultSpeed : 1;
             defaultSpeedInput.value = parseFloat(spd).toFixed(2);
         }
-        if (defaultVolumeInput) {
+        if (shouldUpdate(defaultVolumeInput)) {
             const isBoost = cfg.volumeBoostEnabled === true;
             defaultVolumeInput.max = isBoost ? "600" : "100";
             const vol = cfg.defaultVolume !== undefined ? cfg.defaultVolume : 1;
             const pct = Math.round(vol <= 6 ? vol * 100 : vol);
             defaultVolumeInput.value = isBoost ? Math.min(600, Math.max(0, pct)) : Math.min(100, Math.max(0, pct));
         }
-        if (volumeBoostSwitch) volumeBoostSwitch.checked = cfg.volumeBoostEnabled === true;
+        if (shouldUpdate(volumeBoostSwitch)) volumeBoostSwitch.checked = cfg.volumeBoostEnabled === true;
         if (newSiteVolumeValue) {
-            newSiteVolumeValue.max = "600";
+            newSiteVolumeValue.max = cfg.volumeBoostEnabled === true ? "600" : "100";
         }
-        if (controllerPositionSelect) {
+        if (shouldUpdate(controllerPositionSelect)) {
             controllerPositionSelect.value = cfg.controllerPosition === "topRight" ? "topRight" : "topLeft";
         }
-        if (controlsTriggerSelect) {
+        if (shouldUpdate(controlsTriggerSelect)) {
             controlsTriggerSelect.value = cfg.controlsTrigger === "click" ? "click" : "hover";
         }
-        if (controlsFadeInDelayInput) {
+        if (shouldUpdate(controlsFadeInDelayInput)) {
             controlsFadeInDelayInput.value = cfg.controlsFadeInDelay !== undefined ? cfg.controlsFadeInDelay : .2;
         }
         updateControlsFadeInDelayState();
-        if (hideControlsDurationInput) {
+        if (shouldUpdate(hideControlsDurationInput)) {
             hideControlsDurationInput.value = cfg.hideControlsDuration !== undefined ? cfg.hideControlsDuration : 0;
         }
         renderVideoControlsList();
-        if (opacityInput) opacityInput.value = cfg.opacity !== undefined ? cfg.opacity : .9;
+        if (shouldUpdate(opacityInput)) opacityInput.value = cfg.opacity !== undefined ? cfg.opacity : .9;
         if (opacityVal) opacityVal.textContent = `${Math.round((cfg.opacity !== undefined ? cfg.opacity : .9) * 100)}%`;
-        if (overlaySizeInput) overlaySizeInput.value = cfg.overlaySize !== undefined ? cfg.overlaySize : 1;
+        if (shouldUpdate(overlaySizeInput)) overlaySizeInput.value = cfg.overlaySize !== undefined ? cfg.overlaySize : 1;
         if (overlaySizeVal) overlaySizeVal.textContent = `${Math.round((cfg.overlaySize !== undefined ? cfg.overlaySize : 1) * 100)}%`;
         excludedDomains = Array.from(cfg.excludedDomains || []);
         renderExcludedDomains();
@@ -814,42 +850,42 @@ document.addEventListener("DOMContentLoaded", async () => {
             siteControlsRules = [];
         }
         renderControlsRules();
-        siteSpeeds = Object.assign({}, cfg.siteSpeeds || {});
+        siteSpeeds = toSafeDomainDict(cfg.siteSpeeds);
         Object.keys(siteSpeeds).forEach(d => {
             if (Number(siteSpeeds[d]) > 16) siteSpeeds[d] = 16;
         });
         renderSiteSpeeds();
-        siteVolumes = Object.assign({}, cfg.siteVolumes || {});
+        siteVolumes = toSafeDomainDict(cfg.siteVolumes);
         renderSiteVolumes();
-        if (defaultVideoStateSelect) {
+        if (shouldUpdate(defaultVideoStateSelect)) {
             defaultVideoStateSelect.value = cfg.defaultVideoState || "doNothing";
         }
         const isMuted = cfg.defaultMuted === true || cfg.defaultAudioState === "mute" || cfg.defaultVolume !== undefined && Number(cfg.defaultVolume) === 0;
-        if (defaultMutedCheckbox) {
+        if (shouldUpdate(defaultMutedCheckbox)) {
             defaultMutedCheckbox.checked = isMuted;
             updateDefaultMuteLabel(isMuted);
         }
-        if (isMuted && defaultVolumeInput) {
+        if (isMuted && shouldUpdate(defaultVolumeInput)) {
             defaultVolumeInput.value = "0";
         }
-        siteMuteRules = Object.assign({}, cfg.siteMuteRules || {});
+        siteMuteRules = toSafeDomainDict(cfg.siteMuteRules);
         Object.entries(siteMuteRules).forEach(([domain, mode]) => {
             if (mode === "mute" || mode === "muted") {
                 siteVolumes[domain] = 0;
             }
         });
         renderSiteVolumes();
-        if (defaultLoopStateSelect) {
+        if (shouldUpdate(defaultLoopStateSelect)) {
             defaultLoopStateSelect.value = cfg.defaultLoopState || "doNothing";
         }
-        if (defaultProgressBarSwitch) {
+        if (shouldUpdate(defaultProgressBarSwitch)) {
             defaultProgressBarSwitch.checked = !!(cfg.defaultProgressBar || cfg.defaultProgressBarState === "show");
         }
-        siteLoopRules = Object.assign({}, cfg.siteLoopRules || {});
+        siteLoopRules = toSafeDomainDict(cfg.siteLoopRules);
         renderSiteLoopRules();
-        sitePlayRules = Object.assign({}, cfg.sitePlayRules || {});
+        sitePlayRules = toSafeDomainDict(cfg.sitePlayRules);
         renderSitePlayRules();
-        if (autoScrollShortsSwitch) {
+        if (shouldUpdate(autoScrollShortsSwitch)) {
             autoScrollShortsSwitch.checked = !!cfg.autoScrollShorts;
         }
         if (Array.isArray(cfg.autoScrollShortsCustom) && cfg.autoScrollShortsCustom.length > 0) {
@@ -870,22 +906,23 @@ document.addEventListener("DOMContentLoaded", async () => {
             autoScrollShortsCustom = [ ...DEFAULT_AUTO_SCROLL_URLS ];
         }
         renderAutoScrollCustomList();
-        if (segmentControl1To9Select) {
+        if (shouldUpdate(segmentControl1To9Select)) {
             segmentControl1To9Select.value = cfg.segmentControl1To9 === "doNothing" ? "doNothing" : "force";
         }
-        if (scrollWheelActionSelect) {
+        if (shouldUpdate(scrollWheelActionSelect)) {
             scrollWheelActionSelect.value = cfg.scrollWheelAction || "doNothing";
         }
-        if (holdClickActionSelect) {
+        if (shouldUpdate(holdClickActionSelect)) {
             holdClickActionSelect.value = cfg.holdClickAction || "boost";
+            updateHoldSpaceSpeedState(true);
         }
-        if (deactivateHotkeyModeSelect) {
+        if (shouldUpdate(deactivateHotkeyModeSelect)) {
             deactivateHotkeyModeSelect.value = cfg.deactivateHotkeyMode || "deactivateOnly";
         }
-        if (autoReactivateDelayInput) {
+        if (shouldUpdate(autoReactivateDelayInput)) {
             autoReactivateDelayInput.value = cfg.autoReactivateDelay !== undefined ? cfg.autoReactivateDelay : 0;
         }
-        if (holdToReactivateDelayInput) {
+        if (shouldUpdate(holdToReactivateDelayInput)) {
             holdToReactivateDelayInput.value = cfg.holdToReactivateDelay !== undefined ? cfg.holdToReactivateDelay : 0;
         }
         syncReactivateInputsState();
@@ -901,7 +938,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 currentLayout = "qwerty";
             }
         }
-        if (keyboardLayoutSelect) {
+        if (shouldUpdate(keyboardLayoutSelect)) {
             keyboardLayoutSelect.value = currentLayout;
         }
         const defaultPreset = JSON.parse(JSON.stringify(LAYOUT_PRESETS[currentLayout] || LAYOUT_PRESETS.qwerty));
@@ -921,7 +958,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (currentShortcuts.toggleVideoControls === undefined) {
             currentShortcuts.toggleVideoControls = "KeyO";
         }
-        if (!cfg.shortcutsDefaultsUpdatedV2) {
+        if (!cfg.shortcutsDefaultsUpdatedV2 && !isExternalSync) {
             let needsSave = false;
             const playKeys = getKeysForAction("togglePlay", currentShortcuts);
             if (playKeys.length === 1 && playKeys[0] === "Space") {
@@ -947,7 +984,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
             }
         }
-        if (!cfg.shortcutsDefaultsUpdatedV3) {
+        if (!cfg.shortcutsDefaultsUpdatedV3 && !isExternalSync) {
             let needsSave = false;
             const removeKey = (actId, keyToRemove, fallbackKey) => {
                 let v = currentShortcuts[actId];
@@ -972,7 +1009,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
             }
         }
-        if (!cfg.shortcutsDefaultsUpdatedV4) {
+        if (!cfg.shortcutsDefaultsUpdatedV4 && !isExternalSync) {
             let needsSave = false;
             if (currentShortcuts && currentShortcuts.togglePlay) {
                 if (Array.isArray(currentShortcuts.togglePlay) && currentShortcuts.togglePlay.includes("Enter")) {
@@ -994,7 +1031,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
             }
         }
-        renderShortcuts();
+        if (!recordingActionId) {
+            renderShortcuts();
+        }
         notifyLiveTheme();
     }
     function highlightTheme(themeKey) {
@@ -1164,6 +1203,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                         defaultVolumeInput.value = "100";
                     }
                 }
+                if (newSiteVolumeValue) {
+                    newSiteVolumeValue.max = "100";
+                    if (parseFloat(newSiteVolumeValue.value) > 100) {
+                        newSiteVolumeValue.value = "100";
+                    }
+                }
                 if (siteVolumes) {
                     Object.keys(siteVolumes).forEach(domain => {
                         if (siteVolumes[domain] > 1) {
@@ -1176,6 +1221,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             } else {
                 if (defaultVolumeInput) {
                     defaultVolumeInput.max = "600";
+                }
+                if (newSiteVolumeValue) {
+                    newSiteVolumeValue.max = "600";
                 }
                 triggerAutoSave("Volume Boost enabled (up to 600%)");
             }
@@ -1191,7 +1239,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         siteControlsRules.forEach((domain, idx) => {
             const li = document.createElement("li");
             li.className = "domain-item";
-            li.innerHTML = `\n        <span>${domain}</span>\n        <button class="domain-delete-btn" data-idx="${idx}" title="Remove">&times;</button>\n      `;
+            const span = document.createElement("span");
+            span.textContent = domain;
+            const btn = document.createElement("button");
+            btn.className = "domain-delete-btn";
+            btn.dataset.idx = idx;
+            btn.title = "Remove";
+            btn.textContent = "×";
+            li.appendChild(span);
+            li.appendChild(btn);
             controlsDomainListEl.appendChild(li);
         });
     }
@@ -1205,11 +1261,21 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
+    function sanitizeDomainInput(raw) {
+        if (!raw) return "";
+        let domain = raw.trim().toLowerCase();
+        domain = domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+        domain = domain.replace(/^www\./, "");
+        domain = domain.replace(/:\d+$/, "");
+        if (domain === "__proto__" || domain === "constructor" || domain === "prototype") {
+            return "";
+        }
+        return domain;
+    }
     if (addControlsDomainBtn && newControlsDomainInput) {
         addControlsDomainBtn.addEventListener("click", () => {
-            let val = newControlsDomainInput.value.trim().toLowerCase();
+            const val = sanitizeDomainInput(newControlsDomainInput.value);
             if (!val) return;
-            val = val.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
             if (!siteControlsRules.includes(val)) {
                 siteControlsRules.push(val);
                 renderControlsRules();
@@ -1231,7 +1297,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         excludedDomains.forEach((domain, idx) => {
             const li = document.createElement("li");
             li.className = "domain-item";
-            li.innerHTML = `\n        <span>${domain}</span>\n        <button class="domain-delete-btn" data-idx="${idx}" title="Remove">&times;</button>\n      `;
+            const span = document.createElement("span");
+            span.textContent = domain;
+            const btn = document.createElement("button");
+            btn.className = "domain-delete-btn";
+            btn.dataset.idx = idx;
+            btn.title = "Remove";
+            btn.textContent = "×";
+            li.appendChild(span);
+            li.appendChild(btn);
             domainListEl.appendChild(li);
         });
     }
@@ -1247,9 +1321,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (addDomainBtn && newDomainInput) {
         addDomainBtn.addEventListener("click", () => {
-            let val = newDomainInput.value.trim().toLowerCase();
+            const val = sanitizeDomainInput(newDomainInput.value);
             if (!val) return;
-            val = val.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
             if (!excludedDomains.includes(val)) {
                 excludedDomains.push(val);
                 renderExcludedDomains();
@@ -1294,7 +1367,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             item.draggable = true;
             item.dataset.id = ctrl.id;
             item.dataset.index = String(idx);
-            item.innerHTML = `\n        <div class="video-control-left">\n          <div class="video-control-drag-handle" title="Drag to reorder">\n            <svg viewBox="0 0 24 24"><path d="M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8-12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" fill="currentColor"/></svg>\n          </div>\n          <div class="video-control-order-btns">\n            <button type="button" class="video-control-order-btn order-up" data-idx="${idx}" title="Move up" ${idx === 0 ? 'disabled style="opacity:0.3;cursor:default;"' : ""}>▲</button>\n            <button type="button" class="video-control-order-btn order-down" data-idx="${idx}" title="Move down" ${idx === list.length - 1 ? 'disabled style="opacity:0.3;cursor:default;"' : ""}>▼</button>\n          </div>\n          <div class="video-control-icon">\n            ${meta.icon}\n          </div>\n          <div class="video-control-details">\n            <div class="video-control-name-row">\n              <span class="video-control-name">${meta.name}</span>\n              <span class="video-control-badge ${ctrl.enabled ? "" : "removed"}">${ctrl.enabled ? "Enabled" : "Removed"}</span>\n            </div>\n            <span class="video-control-desc">${meta.desc}</span>\n          </div>\n        </div>\n        <div class="video-control-right">\n          <label class="switch">\n            <input type="checkbox" class="video-control-toggle" data-id="${ctrl.id}" ${ctrl.enabled ? "checked" : ""} />\n            <span class="slider"></span>\n          </label>\n        </div>\n      `;
+            item.innerHTML = `\n        <div class="video-control-left">\n          <div class="video-control-drag-handle" title="Drag to reorder">\n            <svg viewBox="0 0 24 24"><path d="M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8-12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" fill="currentColor"/></svg>\n          </div>\n          <div class="video-control-order-btns">\n            <button type="button" class="video-control-order-btn order-up" data-idx="${idx}" title="Move up" aria-label="Move ${meta.name} up" ${idx === 0 ? 'disabled style="opacity:0.3;cursor:default;"' : ""}>▲</button>\n            <button type="button" class="video-control-order-btn order-down" data-idx="${idx}" title="Move down" aria-label="Move ${meta.name} down" ${idx === list.length - 1 ? 'disabled style="opacity:0.3;cursor:default;"' : ""}>▼</button>\n          </div>\n          <div class="video-control-icon">\n            ${meta.icon}\n          </div>\n          <div class="video-control-details">\n            <div class="video-control-name-row">\n              <span class="video-control-name">${meta.name}</span>\n              <span class="video-control-badge ${ctrl.enabled ? "" : "removed"}">${ctrl.enabled ? "Enabled" : "Removed"}</span>\n            </div>\n            <span class="video-control-desc">${meta.desc}</span>\n          </div>\n        </div>\n        <div class="video-control-right">\n          <label class="switch">\n            <input type="checkbox" class="video-control-toggle" data-id="${ctrl.id}" ${ctrl.enabled ? "checked" : ""} aria-label="Toggle ${meta.name} control" role="switch" />\n            <span class="slider"></span>\n          </label>\n        </div>\n      `;
             videoControlsListEl.appendChild(item);
         });
         attachVideoControlsEvents();
@@ -1374,7 +1447,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         entries.forEach(([domain, speed]) => {
             const li = document.createElement("li");
             li.className = "site-speed-item";
-            li.innerHTML = `\n        <span>${domain}</span>\n        <div class="site-speed-right">\n          <span class="site-speed-badge">${Number(speed).toFixed(2)}x</span>\n          <button class="site-speed-delete-btn" data-domain="${domain}" title="Remove">&times;</button>\n        </div>\n      `;
+            const span = document.createElement("span");
+            span.textContent = domain;
+            const rightDiv = document.createElement("div");
+            rightDiv.className = "site-speed-right";
+            const badge = document.createElement("span");
+            badge.className = "site-speed-badge";
+            badge.textContent = `${Number(speed).toFixed(2)}x`;
+            const btn = document.createElement("button");
+            btn.className = "site-speed-delete-btn";
+            btn.dataset.domain = domain;
+            btn.title = "Remove";
+            btn.textContent = "×";
+            rightDiv.appendChild(badge);
+            rightDiv.appendChild(btn);
+            li.appendChild(span);
+            li.appendChild(rightDiv);
             siteSpeedListEl.appendChild(li);
         });
     }
@@ -1391,9 +1479,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (addSiteSpeedBtn) {
         addSiteSpeedBtn.addEventListener("click", () => {
             if (!newSiteSpeedDomain || !newSiteSpeedValue) return;
-            let domain = newSiteSpeedDomain.value.trim().toLowerCase();
+            const domain = sanitizeDomainInput(newSiteSpeedDomain.value);
             if (!domain) return;
-            domain = domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
             const rawSpeed = parseFloat(newSiteSpeedValue.value);
             const speed = Math.max(.1, Math.min(16, isNaN(rawSpeed) ? 1 : Math.round(rawSpeed * 100) / 100));
             siteSpeeds[domain] = speed;
@@ -1449,7 +1536,22 @@ document.addEventListener("DOMContentLoaded", async () => {
                 badgeClass = "boost";
                 badgeLabel = `${pct}% (Boost)`;
             }
-            li.innerHTML = `\n        <span>${domain}</span>\n        <div class="site-volume-right">\n          <span class="site-volume-badge ${badgeClass}">${badgeLabel}</span>\n          <button class="site-volume-delete-btn" data-domain="${domain}" title="Remove">&times;</button>\n        </div>\n      `;
+            const span = document.createElement("span");
+            span.textContent = domain;
+            const rightDiv = document.createElement("div");
+            rightDiv.className = "site-volume-right";
+            const badge = document.createElement("span");
+            badge.className = `site-volume-badge ${badgeClass}`;
+            badge.textContent = badgeLabel;
+            const btn = document.createElement("button");
+            btn.className = "site-volume-delete-btn";
+            btn.dataset.domain = domain;
+            btn.title = "Remove";
+            btn.textContent = "×";
+            rightDiv.appendChild(badge);
+            rightDiv.appendChild(btn);
+            li.appendChild(span);
+            li.appendChild(rightDiv);
             siteVolumeListEl.appendChild(li);
         });
     }
@@ -1479,9 +1581,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (addSiteVolumeBtn) {
         addSiteVolumeBtn.addEventListener("click", () => {
-            let domain = newSiteVolumeDomain.value.trim().toLowerCase();
+            if (!newSiteVolumeDomain) return;
+            const domain = sanitizeDomainInput(newSiteVolumeDomain.value);
             if (!domain) return;
-            domain = domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
             const isMuted = newSiteVolumeMuted && newSiteVolumeMuted.checked || newSiteVolumeValue && parseFloat(newSiteVolumeValue.value) === 0;
             if (isMuted) {
                 siteVolumes[domain] = 0;
@@ -1528,11 +1630,15 @@ document.addEventListener("DOMContentLoaded", async () => {
                 newSiteVolumeMuted.checked = false;
                 updateSiteVolumeMuteLabel(false);
             }
-            if (!isNaN(raw) && raw > 600) {
-                newSiteVolumeValue.value = 600;
+            const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
+            const maxVal = isBoost ? 600 : 100;
+            if (!isNaN(raw) && raw > maxVal) {
+                newSiteVolumeValue.value = maxVal;
             }
         });
         newSiteVolumeValue.addEventListener("blur", () => {
+            const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
+            const maxVal = isBoost ? 600 : 100;
             const raw = parseFloat(newSiteVolumeValue.value);
             if (isNaN(raw) || raw < 0) {
                 newSiteVolumeValue.value = "100";
@@ -1540,8 +1646,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                     newSiteVolumeMuted.checked = false;
                     updateSiteVolumeMuteLabel(false);
                 }
-            } else if (raw > 600) {
-                newSiteVolumeValue.value = 600;
+            } else if (raw > maxVal) {
+                newSiteVolumeValue.value = maxVal;
             }
         });
         newSiteVolumeValue.addEventListener("keydown", e => {
@@ -1562,7 +1668,22 @@ document.addEventListener("DOMContentLoaded", async () => {
             const isLoop = mode === "loop";
             const badgeLabel = isLoop ? "Loop" : "Don't Loop";
             const badgeClass = isLoop ? "loop" : "unloop";
-            li.innerHTML = `\n        <span>${domain}</span>\n        <div class="site-loop-right">\n          <span class="site-loop-badge ${badgeClass}">${badgeLabel}</span>\n          <button class="site-loop-delete-btn" data-domain="${domain}" title="Remove">&times;</button>\n        </div>\n      `;
+            const span = document.createElement("span");
+            span.textContent = domain;
+            const rightDiv = document.createElement("div");
+            rightDiv.className = "site-loop-right";
+            const badge = document.createElement("span");
+            badge.className = `site-loop-badge ${badgeClass}`;
+            badge.textContent = badgeLabel;
+            const btn = document.createElement("button");
+            btn.className = "site-loop-delete-btn";
+            btn.dataset.domain = domain;
+            btn.title = "Remove";
+            btn.textContent = "×";
+            rightDiv.appendChild(badge);
+            rightDiv.appendChild(btn);
+            li.appendChild(span);
+            li.appendChild(rightDiv);
             siteLoopListEl.appendChild(li);
         });
     }
@@ -1578,9 +1699,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (addSiteLoopBtn) {
         addSiteLoopBtn.addEventListener("click", () => {
-            let domain = newSiteLoopDomain.value.trim().toLowerCase();
+            if (!newSiteLoopDomain) return;
+            const domain = sanitizeDomainInput(newSiteLoopDomain.value);
             if (!domain) return;
-            domain = domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
             const mode = newSiteLoopMode && newSiteLoopMode.value || "loop";
             siteLoopRules[domain] = mode;
             renderSiteLoopRules();
@@ -1607,7 +1728,24 @@ document.addEventListener("DOMContentLoaded", async () => {
             const badgeClass = isPlay ? "play" : "pause";
             const li = document.createElement("li");
             li.className = "site-play-item";
-            li.innerHTML = `\n        <span class="site-domain" title="${domain}">${domain}</span>\n        <div class="site-play-right">\n          <span class="site-play-badge ${badgeClass}">${label}</span>\n          <button class="site-play-delete-btn" data-domain="${domain}" title="Remove">&times;</button>\n        </div>\n      `;
+            const span = document.createElement("span");
+            span.className = "site-domain";
+            span.title = domain;
+            span.textContent = domain;
+            const rightDiv = document.createElement("div");
+            rightDiv.className = "site-play-right";
+            const badge = document.createElement("span");
+            badge.className = `site-play-badge ${badgeClass}`;
+            badge.textContent = label;
+            const btn = document.createElement("button");
+            btn.className = "site-play-delete-btn";
+            btn.dataset.domain = domain;
+            btn.title = "Remove";
+            btn.textContent = "×";
+            rightDiv.appendChild(badge);
+            rightDiv.appendChild(btn);
+            li.appendChild(span);
+            li.appendChild(rightDiv);
             sitePlayListEl.appendChild(li);
         });
     }
@@ -1623,9 +1761,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (addSitePlayBtn) {
         addSitePlayBtn.addEventListener("click", () => {
-            let domain = newSitePlayDomain.value.trim().toLowerCase();
+            if (!newSitePlayDomain) return;
+            const domain = sanitizeDomainInput(newSitePlayDomain.value);
             if (!domain) return;
-            domain = domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
             const mode = newSitePlayMode && newSitePlayMode.value || "pause";
             sitePlayRules[domain] = mode;
             renderSitePlayRules();
@@ -1648,7 +1786,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         autoScrollShortsCustom.forEach((pat, index) => {
             const li = document.createElement("li");
             li.className = "auto-scroll-custom-item";
-            li.innerHTML = `\n        <span><code>${pat}</code></span>\n        <button class="auto-scroll-delete-btn" data-index="${index}" title="Remove">&times;</button>\n      `;
+            const span = document.createElement("span");
+            const code = document.createElement("code");
+            code.textContent = pat;
+            span.appendChild(code);
+            const btn = document.createElement("button");
+            btn.className = "auto-scroll-delete-btn";
+            btn.dataset.index = index;
+            btn.title = "Remove";
+            btn.textContent = "×";
+            li.appendChild(span);
+            li.appendChild(btn);
             autoScrollCustomListEl.appendChild(li);
         });
     }
@@ -1685,46 +1833,103 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
+    function compactConfig(cfg) {
+        if (!cfg || typeof cfg !== "object") return cfg;
+        const clean = {
+            ...cfg
+        };
+        const ruleDicts = [ "siteSpeeds", "siteVolumes", "siteMuteRules", "siteLoopRules", "sitePlayRules" ];
+        for (const dictName of ruleDicts) {
+            if (clean[dictName] && typeof clean[dictName] === "object") {
+                const pruned = Object.create(null);
+                for (const [k, v] of Object.entries(clean[dictName])) {
+                    if (!k || k === "__proto__" || k === "constructor" || k === "prototype") continue;
+                    if (v === null || v === undefined || v === "" || v === "doNothing" || v === "none") continue;
+                    if (typeof v === "number" && isNaN(v)) continue;
+                    pruned[k] = v;
+                }
+                clean[dictName] = pruned;
+            }
+        }
+        if (Array.isArray(clean.excludedDomains)) {
+            clean.excludedDomains = Array.from(new Set(clean.excludedDomains.filter(Boolean)));
+        }
+        if (Array.isArray(clean.siteControlsRules)) {
+            clean.siteControlsRules = Array.from(new Set(clean.siteControlsRules.filter(Boolean)));
+        }
+        if (Array.isArray(clean.autoScrollShortsCustom)) {
+            clean.autoScrollShortsCustom = Array.from(new Set(clean.autoScrollShortsCustom.filter(Boolean)));
+        }
+        return clean;
+    }
+    function getConfigByteLength(obj) {
+        try {
+            return (new TextEncoder).encode(JSON.stringify(obj)).length;
+        } catch (e) {
+            return 0;
+        }
+    }
     async function saveSettings(customToastMsg = null) {
+        let latestConfig = currentConfig || {};
+        try {
+            if (typeof chrome !== "undefined" && chrome.storage) {
+                if (chrome.storage.sync) {
+                    const stored = await chrome.storage.sync.get("config");
+                    if (stored && stored.config) {
+                        latestConfig = {
+                            ...latestConfig,
+                            ...stored.config
+                        };
+                    }
+                }
+                if (chrome.storage.local) {
+                    const storedLocal = await chrome.storage.local.get("config");
+                    if (storedLocal && storedLocal.config) {
+                        latestConfig = {
+                            ...latestConfig,
+                            ...storedLocal.config
+                        };
+                    }
+                }
+            }
+        } catch (e) {}
         const updated = {
-            ...currentConfig,
+            ...latestConfig,
             theme: currentTheme,
-            buttonBgColor: buttonBgColorInput ? buttonBgColorInput.value : currentConfig.buttonBgColor || "#181926",
-            activeColor: activeColorInput ? activeColorInput.value : currentConfig.activeColor || "#38bdf8",
-            buttonsColor: buttonsColorInput ? buttonsColorInput.value : currentConfig.buttonsColor || "#cbd5e1",
-            activeStateColor: activeStateColorInput ? activeStateColorInput.value : currentConfig.activeStateColor || "#a855f7",
-            speedJump: speedJumpSelect ? parseFloat(speedJumpSelect.value) : currentConfig.speedJump || .25,
-            volumeJump: volumeJumpSelect ? parseFloat(volumeJumpSelect.value) : currentConfig.volumeJump || .1,
-            favoriteSpeed: favoriteSpeedInput ? parseFloat(favoriteSpeedInput.value) : currentConfig.favoriteSpeed !== undefined ? currentConfig.favoriteSpeed : 1.5,
-            holdFavoriteSpeedEnabled: true,
-            superSpeed: superSpeedInput ? parseFloat(superSpeedInput.value) : currentConfig.superSpeed !== undefined ? currentConfig.superSpeed : 2.5,
-            holdSuperSpeedEnabled: true,
+            buttonBgColor: buttonBgColorInput ? buttonBgColorInput.value : latestConfig.buttonBgColor || "#181926",
+            activeColor: activeColorInput ? activeColorInput.value : latestConfig.activeColor || "#38bdf8",
+            buttonsColor: buttonsColorInput ? buttonsColorInput.value : latestConfig.buttonsColor || "#cbd5e1",
+            activeStateColor: activeStateColorInput ? activeStateColorInput.value : latestConfig.activeStateColor || "#a855f7",
+            speedJump: speedJumpSelect ? parseFloat(speedJumpSelect.value) : latestConfig.speedJump || .25,
+            volumeJump: volumeJumpSelect ? parseFloat(volumeJumpSelect.value) : latestConfig.volumeJump || .1,
+            favoriteSpeed: favoriteSpeedInput ? isNaN(parseFloat(favoriteSpeedInput.value)) ? 1.5 : Math.max(.1, Math.min(16, parseFloat(favoriteSpeedInput.value))) : latestConfig.favoriteSpeed !== undefined ? latestConfig.favoriteSpeed : 1.5,
+            superSpeed: superSpeedInput ? isNaN(parseFloat(superSpeedInput.value)) ? 2.5 : Math.max(.1, Math.min(16, parseFloat(superSpeedInput.value))) : latestConfig.superSpeed !== undefined ? latestConfig.superSpeed : 2.5,
             holdSpaceSpeedEnabled: holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true,
             holdSpaceSpeed: holdSpaceSpeedInput ? parseFloat(holdSpaceSpeedInput.value) || 2 : 2,
             persistentSpeedBoostHUD: persistentSpeedBoostHUDSwitch ? persistentSpeedBoostHUDSwitch.checked : true,
-            shortSkipDuration: shortSkipInput ? parseInt(shortSkipInput.value, 10) : currentConfig.shortSkipDuration || 5,
-            longSkipDuration: longSkipInput ? parseInt(longSkipInput.value, 10) : currentConfig.longSkipDuration || 10,
-            autoMinimize: autoMinimizeSwitch ? autoMinimizeSwitch.checked : currentConfig.autoMinimize !== false,
-            autoMinimizeTimeout: autoMinimizeTimeoutInput ? Math.round(parseFloat(autoMinimizeTimeoutInput.value) * 1e3) : currentConfig.autoMinimizeTimeout !== undefined ? currentConfig.autoMinimizeTimeout : 2500,
-            autoHideButtons: autoHideButtonsSwitch ? autoHideButtonsSwitch.checked : currentConfig.autoHideButtons !== false,
-            autoHideButtonsTimeout: autoHideButtonsTimeoutInput ? Math.round(parseFloat(autoHideButtonsTimeoutInput.value) * 1e3) : currentConfig.autoHideButtonsTimeout !== undefined ? currentConfig.autoHideButtonsTimeout : 2500,
+            shortSkipDuration: shortSkipInput ? parseInt(shortSkipInput.value, 10) : latestConfig.shortSkipDuration || 5,
+            longSkipDuration: longSkipInput ? parseInt(longSkipInput.value, 10) : latestConfig.longSkipDuration || 10,
+            autoMinimize: autoMinimizeSwitch ? autoMinimizeSwitch.checked : latestConfig.autoMinimize !== false,
+            autoMinimizeTimeout: autoMinimizeTimeoutInput ? Math.round(parseFloat(autoMinimizeTimeoutInput.value) * 1e3) : latestConfig.autoMinimizeTimeout !== undefined ? latestConfig.autoMinimizeTimeout : 2500,
+            autoHideButtons: autoHideButtonsSwitch ? autoHideButtonsSwitch.checked : latestConfig.autoHideButtons !== false,
+            autoHideButtonsTimeout: autoHideButtonsTimeoutInput ? Math.round(parseFloat(autoHideButtonsTimeoutInput.value) * 1e3) : latestConfig.autoHideButtonsTimeout !== undefined ? latestConfig.autoHideButtonsTimeout : 2500,
             hideCursorOnInactivity: hideCursorOnInactivitySwitch ? hideCursorOnInactivitySwitch.checked : true,
-            hideCursorTimeout: hideCursorTimeoutInput ? Math.max(.5, Math.min(30, parseFloat(hideCursorTimeoutInput.value) || 2.5)) : currentConfig.hideCursorTimeout !== undefined ? currentConfig.hideCursorTimeout : 2.5,
-            showHotkeyHUD: showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : currentConfig.showHotkeyHUD !== false,
-            defaultHidden: defaultHiddenSwitch ? defaultHiddenSwitch.checked : !!currentConfig.defaultHidden,
-            defaultSpeed: defaultSpeedInput ? Math.max(.1, Math.min(16, parseFloat(defaultSpeedInput.value) || 1)) : currentConfig.defaultSpeed !== undefined ? currentConfig.defaultSpeed : 1,
-            defaultVolume: defaultVolumeInput ? Math.max(0, Math.min(volumeBoostSwitch && volumeBoostSwitch.checked ? 600 : 100, parseFloat(defaultVolumeInput.value) || 100)) / 100 : currentConfig.defaultVolume !== undefined ? currentConfig.defaultVolume : 1,
-            videoControls: Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ],
-            controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : currentConfig.controllerPosition || "topLeft",
-            controlsTrigger: controlsTriggerSelect ? controlsTriggerSelect.value : currentConfig.controlsTrigger || "hover",
-            controlsFadeInDelay: controlsFadeInDelayInput ? Math.max(0, Math.min(2, parseFloat(controlsFadeInDelayInput.value) || .2)) : currentConfig.controlsFadeInDelay !== undefined ? currentConfig.controlsFadeInDelay : .2,
-            hideControlsDuration: hideControlsDurationInput ? Math.max(0, Math.min(60, parseFloat(hideControlsDurationInput.value) || 0)) : currentConfig.hideControlsDuration !== undefined ? currentConfig.hideControlsDuration : 0,
+            hideCursorTimeout: hideCursorTimeoutInput ? Math.max(.5, Math.min(30, parseFloat(hideCursorTimeoutInput.value) || 2.5)) : latestConfig.hideCursorTimeout !== undefined ? latestConfig.hideCursorTimeout : 2.5,
+            showHotkeyHUD: showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : latestConfig.showHotkeyHUD !== false,
+            defaultHidden: defaultHiddenSwitch ? defaultHiddenSwitch.checked : !!latestConfig.defaultHidden,
+            defaultSpeed: defaultSpeedInput ? Math.max(.1, Math.min(16, parseFloat(defaultSpeedInput.value) || 1)) : latestConfig.defaultSpeed !== undefined ? latestConfig.defaultSpeed : 1,
+            defaultVolume: defaultVolumeInput ? Math.max(0, Math.min(volumeBoostSwitch && volumeBoostSwitch.checked ? 600 : 100, parseFloat(defaultVolumeInput.value) || 100)) / 100 : latestConfig.defaultVolume !== undefined ? latestConfig.defaultVolume : 1,
+            videoControls: Array.isArray(latestConfig.videoControls) ? latestConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ],
+            controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : latestConfig.controllerPosition || "topLeft",
+            controlsTrigger: controlsTriggerSelect ? controlsTriggerSelect.value : latestConfig.controlsTrigger || "hover",
+            controlsFadeInDelay: controlsFadeInDelayInput ? Math.max(0, Math.min(2, parseFloat(controlsFadeInDelayInput.value) || .2)) : latestConfig.controlsFadeInDelay !== undefined ? latestConfig.controlsFadeInDelay : .2,
+            hideControlsDuration: hideControlsDurationInput ? Math.max(0, Math.min(60, parseFloat(hideControlsDurationInput.value) || 0)) : latestConfig.hideControlsDuration !== undefined ? latestConfig.hideControlsDuration : 0,
             defaultProgressBar: defaultProgressBarSwitch ? defaultProgressBarSwitch.checked : false,
             volumeBoostEnabled: volumeBoostSwitch ? volumeBoostSwitch.checked : false,
             backgroundPlay: backgroundPlaySwitch ? backgroundPlaySwitch.checked : true,
-            opacity: opacityInput ? parseFloat(opacityInput.value) : currentConfig.opacity !== undefined ? currentConfig.opacity : .9,
-            overlaySize: overlaySizeInput ? parseFloat(overlaySizeInput.value) : currentConfig.overlaySize !== undefined ? currentConfig.overlaySize : 1,
-            glowEnabled: glowEnabledSwitch ? glowEnabledSwitch.checked : currentConfig.glowEnabled !== false,
+            opacity: opacityInput ? parseFloat(opacityInput.value) : latestConfig.opacity !== undefined ? latestConfig.opacity : .9,
+            overlaySize: overlaySizeInput ? parseFloat(overlaySizeInput.value) : latestConfig.overlaySize !== undefined ? latestConfig.overlaySize : 1,
+            glowEnabled: glowEnabledSwitch ? glowEnabledSwitch.checked : latestConfig.glowEnabled !== false,
             excludedDomains: excludedDomains,
             siteControlsRules: siteControlsRules,
             siteSpeeds: siteSpeeds,
@@ -1734,7 +1939,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             defaultAudioState: defaultMutedCheckbox && defaultMutedCheckbox.checked ? "mute" : "doNothing",
             siteMuteRules: siteMuteRules,
             defaultLoopState: defaultLoopStateSelect ? defaultLoopStateSelect.value : "doNothing",
-            defaultProgressBar: defaultProgressBarSwitch ? defaultProgressBarSwitch.checked : false,
             siteLoopRules: siteLoopRules,
             sitePlayRules: sitePlayRules,
             autoScrollShorts: autoScrollShortsSwitch ? autoScrollShortsSwitch.checked : false,
@@ -1742,29 +1946,79 @@ document.addEventListener("DOMContentLoaded", async () => {
             segmentControl1To9: segmentControl1To9Select ? segmentControl1To9Select.value : "force",
             scrollWheelAction: scrollWheelActionSelect ? scrollWheelActionSelect.value : "doNothing",
             holdClickAction: holdClickActionSelect ? holdClickActionSelect.value : "boost",
-            deactivateHotkeyMode: deactivateHotkeyModeSelect ? deactivateHotkeyModeSelect.value : currentConfig.deactivateHotkeyMode || "deactivateOnly",
-            autoReactivateDelay: autoReactivateDelayInput ? Math.max(0, Math.min(60, parseFloat(autoReactivateDelayInput.value) || 0)) : currentConfig.autoReactivateDelay !== undefined ? currentConfig.autoReactivateDelay : 0,
-            holdToReactivateDelay: holdToReactivateDelayInput ? Math.max(0, Math.min(60, parseFloat(holdToReactivateDelayInput.value) || 0)) : currentConfig.holdToReactivateDelay !== undefined ? currentConfig.holdToReactivateDelay : 0,
-            dismissedSettingsReloadTip: currentConfig.dismissedSettingsReloadTip !== undefined ? currentConfig.dismissedSettingsReloadTip : localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true",
-            dismissedPopupReloadTip: currentConfig.dismissedPopupReloadTip !== undefined ? currentConfig.dismissedPopupReloadTip : localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true",
-            dismissedReviewBanner: currentConfig.dismissedReviewBanner !== undefined ? currentConfig.dismissedReviewBanner : localStorage.getItem("gvc_dismissed_review_banner") === "true",
-            dismissedSettingsReview: currentConfig.dismissedSettingsReview !== undefined ? currentConfig.dismissedSettingsReview : localStorage.getItem("gvc_dismissed_settings_review") === "true",
-            dismissedPopupReview: currentConfig.dismissedPopupReview !== undefined ? currentConfig.dismissedPopupReview : localStorage.getItem("gvc_dismissed_popup_review") === "true",
-            uiTheme: uiThemeSelect ? uiThemeSelect.value : currentConfig.uiTheme || "auto",
+            deactivateHotkeyMode: deactivateHotkeyModeSelect ? deactivateHotkeyModeSelect.value : latestConfig.deactivateHotkeyMode || "deactivateOnly",
+            autoReactivateDelay: autoReactivateDelayInput ? Math.max(0, Math.min(60, parseFloat(autoReactivateDelayInput.value) || 0)) : latestConfig.autoReactivateDelay !== undefined ? latestConfig.autoReactivateDelay : 0,
+            holdToReactivateDelay: holdToReactivateDelayInput ? Math.max(0, Math.min(60, parseFloat(holdToReactivateDelayInput.value) || 0)) : latestConfig.holdToReactivateDelay !== undefined ? latestConfig.holdToReactivateDelay : 0,
+            dismissedSettingsReloadTip: latestConfig.dismissedSettingsReloadTip !== undefined ? latestConfig.dismissedSettingsReloadTip : localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true",
+            dismissedPopupReloadTip: latestConfig.dismissedPopupReloadTip !== undefined ? latestConfig.dismissedPopupReloadTip : localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true",
+            dismissedReviewBanner: latestConfig.dismissedReviewBanner !== undefined ? latestConfig.dismissedReviewBanner : localStorage.getItem("gvc_dismissed_review_banner") === "true",
+            dismissedSettingsReview: latestConfig.dismissedSettingsReview !== undefined ? latestConfig.dismissedSettingsReview : localStorage.getItem("gvc_dismissed_settings_review") === "true",
+            dismissedPopupReview: latestConfig.dismissedPopupReview !== undefined ? latestConfig.dismissedPopupReview : localStorage.getItem("gvc_dismissed_popup_review") === "true",
+            uiTheme: uiThemeSelect ? uiThemeSelect.value : latestConfig.uiTheme || "auto",
             keyboardLayout: currentLayout,
             keyboardShortcuts: currentShortcuts,
             layoutDetected: true
         };
+        const cleanUpdated = compactConfig(updated);
+        let saveSuccess = false;
+        let savedToLocalFallback = false;
+        let saveError = null;
         try {
-            if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-                await chrome.storage.sync.set({
-                    config: updated
+            isInternalSaving = true;
+            if (typeof chrome !== "undefined" && chrome.storage) {
+                const byteLen = getConfigByteLength({
+                    config: cleanUpdated
                 });
+                const SYNC_ITEM_SAFE_LIMIT = 8100;
+                if (byteLen <= SYNC_ITEM_SAFE_LIMIT && chrome.storage.sync) {
+                    try {
+                        await chrome.storage.sync.set({
+                            config: cleanUpdated
+                        });
+                        saveSuccess = true;
+                        if (chrome.storage.local) {
+                            chrome.storage.local.remove("config").catch(() => {});
+                        }
+                    } catch (syncErr) {
+                        const isQuota = syncErr && (syncErr.name === "QuotaExceededError" || syncErr.message && /quota/i.test(syncErr.message));
+                        if (isQuota && chrome.storage.local) {
+                            await chrome.storage.local.set({
+                                config: cleanUpdated
+                            });
+                            saveSuccess = true;
+                            savedToLocalFallback = true;
+                        } else {
+                            throw syncErr;
+                        }
+                    }
+                } else if (chrome.storage.local) {
+                    await chrome.storage.local.set({
+                        config: cleanUpdated
+                    });
+                    saveSuccess = true;
+                    savedToLocalFallback = true;
+                } else {
+                    throw new Error("Storage quota exceeded: item exceeds 8,192 bytes and local storage is unavailable.");
+                }
             }
-        } catch (e) {}
-        currentConfig = updated;
-        if (customToastMsg) {
-            showToast(customToastMsg);
+        } catch (e) {
+            saveError = e;
+            console.error("Failed to save settings:", e);
+        } finally {
+            setTimeout(() => {
+                isInternalSaving = false;
+            }, 100);
+        }
+        if (saveSuccess) {
+            currentConfig = cleanUpdated;
+            if (savedToLocalFallback) {
+                showToast("Sync storage quota exceeded (8KB limit). Settings saved locally.", true);
+            } else if (customToastMsg) {
+                showToast(customToastMsg);
+            }
+        } else {
+            const errorMsg = saveError && (saveError.name === "QuotaExceededError" || saveError.message && /quota/i.test(saveError.message)) ? "Failed to save: Chrome sync storage quota exceeded!" : "Failed to save settings to storage!";
+            showToast(errorMsg, true);
         }
     }
     if (defaultSpeedInput) {
@@ -1798,8 +2052,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                 updateDefaultMuteLabel(false);
             }
             const raw = parseFloat(defaultVolumeInput.value);
-            if (!isNaN(raw) && raw > 600) {
-                defaultVolumeInput.value = 600;
+            const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
+            const maxVal = isBoost ? 600 : 100;
+            if (!isNaN(raw) && raw > maxVal) {
+                defaultVolumeInput.value = maxVal;
             }
         });
         let defaultVolumePrompting = false;
@@ -1933,6 +2189,19 @@ document.addEventListener("DOMContentLoaded", async () => {
             inp.addEventListener("change", () => triggerAutoSave());
         }
     });
+    [ favoriteSpeedInput, superSpeedInput ].forEach(inp => {
+        if (inp) {
+            inp.addEventListener("blur", () => {
+                let val = parseFloat(inp.value);
+                if (isNaN(val) || val < .1) val = inp.id === "favoriteSpeed" ? 1.5 : 2.5; else if (val > 16) val = 16;
+                inp.value = val;
+                triggerAutoSave();
+            });
+            inp.addEventListener("keydown", e => {
+                if (e.key === "Enter") inp.blur();
+            });
+        }
+    });
     if (holdSpaceSpeedInput) {
         holdSpaceSpeedInput.addEventListener("input", () => scheduleAutoSave(400));
         holdSpaceSpeedInput.addEventListener("change", () => triggerAutoSave());
@@ -1996,13 +2265,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
     if (resetDefaultsBtn) resetDefaultsBtn.addEventListener("click", handleResetDefaults);
     if (resetDefaultsBottomBtn) resetDefaultsBottomBtn.addEventListener("click", handleResetDefaults);
-    function showToast(msg) {
+    function showToast(msg, isError = false) {
         if (!toast) return;
         toast.textContent = msg;
+        if (isError) {
+            toast.style.background = "rgba(239, 68, 68, 0.95)";
+        } else {
+            toast.style.background = "";
+        }
         toast.classList.add("show");
         setTimeout(() => {
-            if (toast) toast.classList.remove("show");
-        }, 2500);
+            if (toast) {
+                toast.classList.remove("show");
+                toast.style.background = "";
+            }
+        }, isError ? 4e3 : 2500);
     }
     async function detectLayout() {
         try {
@@ -2105,10 +2382,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     function updateDynamicTips() {
         const displayPlayPauseKey = formatActionKeysForDesc("togglePlay", currentLayout);
-        const tipPlayPauseEl = document.getElementById("tipPlayPauseKey");
-        if (tipPlayPauseEl) tipPlayPauseEl.textContent = displayPlayPauseKey;
-        const tipPlayPauseHoldEl = document.getElementById("tipPlayPauseKeyHold");
-        if (tipPlayPauseHoldEl) tipPlayPauseHoldEl.textContent = displayPlayPauseKey;
         const descSpaceSpeedEl = document.getElementById("spaceSpeedKeyDesc");
         if (descSpaceSpeedEl) descSpaceSpeedEl.textContent = displayPlayPauseKey;
         const descSpaceSpeedValEl = document.getElementById("spaceSpeedKeyDescVal");
@@ -2116,32 +2389,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         const titleSpaceSpeedEl = document.getElementById("holdSpaceSpeedKeyTitle");
         if (titleSpaceSpeedEl) titleSpaceSpeedEl.textContent = displayPlayPauseKey;
         const displaySuperKey = formatActionKeysForDesc("toggleSuperSpeed", currentLayout);
-        const tipSuperEl = document.getElementById("tipSuperSpeedKey");
-        if (tipSuperEl) tipSuperEl.textContent = displaySuperKey;
         const descSuperEl = document.getElementById("superSpeedKeyDesc");
         if (descSuperEl) descSuperEl.textContent = displaySuperKey;
-        const descSuperHoldEl = document.getElementById("superSpeedHoldKeyDesc");
-        if (descSuperHoldEl) descSuperHoldEl.textContent = displaySuperKey;
         const displayFavKey = formatActionKeysForDesc("toggleFavoriteSpeed", currentLayout);
-        const tipFavEl = document.getElementById("tipFavoriteSpeedKey");
-        if (tipFavEl) tipFavEl.textContent = displayFavKey;
         const descFavEl = document.getElementById("favoriteSpeedKeyDesc");
         if (descFavEl) descFavEl.textContent = displayFavKey;
-        const descFavHoldEl = document.getElementById("favoriteSpeedHoldKeyDesc");
-        if (descFavHoldEl) descFavHoldEl.textContent = displayFavKey;
         const displayHideKey = formatActionKeysForDesc("toggleVisibility", currentLayout);
-        const tipHideEl = document.getElementById("tipHideKey");
-        if (tipHideEl) tipHideEl.textContent = displayHideKey;
         const descHideEl = document.getElementById("startHiddenKeyDesc");
         if (descHideEl) descHideEl.textContent = displayHideKey;
         const descAutoRestoreHideEl = document.getElementById("autoRestoreHideKeyDesc");
         if (descAutoRestoreHideEl) descAutoRestoreHideEl.textContent = displayHideKey;
-        const displayPbarKey = formatActionKeysForDesc("toggleVideoControls", currentLayout);
-        const tipPbarEl = document.getElementById("tipProgressBarKey");
-        if (tipPbarEl) tipPbarEl.textContent = displayPbarKey;
         const displayDeactivateKey = formatActionKeysForDesc("toggleDeactivate", currentLayout);
-        const tipDeactivateEl = document.getElementById("tipDeactivateKey");
-        if (tipDeactivateEl) tipDeactivateEl.textContent = displayDeactivateKey;
         const descDeactivateEl = document.getElementById("deactivateKeyDesc");
         if (descDeactivateEl) descDeactivateEl.textContent = displayDeactivateKey;
         const descAutoReactivateEl = document.getElementById("autoReactivateKeyDesc");
@@ -2152,12 +2410,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (descHoldReactivateEl) descHoldReactivateEl.textContent = displayDeactivateKey;
         const descHoldReactivateEl2 = document.getElementById("holdReactivateKeyDesc2");
         if (descHoldReactivateEl2) descHoldReactivateEl2.textContent = displayDeactivateKey;
-        const displayFrameBwdKey = formatActionKeysForDesc("frameBackward", currentLayout);
-        const tipFrameBwdEl = document.getElementById("tipFrameBackwardKey");
-        if (tipFrameBwdEl) tipFrameBwdEl.textContent = displayFrameBwdKey;
-        const displayFrameFwdKey = formatActionKeysForDesc("frameForward", currentLayout);
-        const tipFrameFwdEl = document.getElementById("tipFrameForwardKey");
-        if (tipFrameFwdEl) tipFrameFwdEl.textContent = displayFrameFwdKey;
         const shortFwdEl = document.getElementById("shortSkipFwdKeyDesc");
         if (shortFwdEl) shortFwdEl.textContent = formatActionKeysForDesc("shortSkipForward", currentLayout);
         const shortBwdEl = document.getElementById("shortSkipBwdKeyDesc");
@@ -2183,20 +2435,111 @@ document.addEventListener("DOMContentLoaded", async () => {
             const actDesc = act.id === "togglePlay" ? `Toggle video playback or hold ${playKeyLabel} for speed boost` : act.desc;
             const row = document.createElement("div");
             row.className = `shortcut-row${isControlDisabled ? " control-disabled" : ""}`;
-            const badgesHtml = isNone ? `<div class="key-badge-item is-empty"><span class="key-badge empty">None</span></div>` : keys.map(k => `\n            <div class="key-badge-item" data-code="${k}" data-id="${act.id}">\n              <span class="key-badge">${formatKeyCode(k, currentLayout)}</span>\n              <button type="button" class="remove-key-btn" data-id="${act.id}" data-code="${k}" title="Remove ${formatKeyCode(k, currentLayout)}" aria-label="Remove key"><svg viewBox="0 0 12 12" width="8" height="8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"></line><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"></line></svg></button>\n            </div>\n          `).join("");
-            row.innerHTML = `\n        <div class="action-info">\n          <div class="action-title-wrap">\n            <span class="action-title">${act.title}</span>\n            ${isControlDisabled ? `<span class="control-disabled-badge" title="This control is currently disabled in Video Controls">Disabled in Video Controls</span>` : ""}\n          </div>\n          <span class="action-desc">${actDesc}</span>\n        </div>\n        <div class="key-badge-wrap">\n          <div class="key-badges-list">\n            ${badgesHtml}\n          </div>\n          <button type="button" class="add-key-btn change-key-btn" data-id="${act.id}">Add Key</button>\n        </div>\n      `;
+            const actionInfo = document.createElement("div");
+            actionInfo.className = "action-info";
+            const actionTitleWrap = document.createElement("div");
+            actionTitleWrap.className = "action-title-wrap";
+            const actionTitle = document.createElement("span");
+            actionTitle.className = "action-title";
+            actionTitle.textContent = act.title;
+            actionTitleWrap.appendChild(actionTitle);
+            if (isControlDisabled) {
+                const disabledBadge = document.createElement("span");
+                disabledBadge.className = "control-disabled-badge";
+                disabledBadge.title = "This control is currently disabled in Video Controls";
+                disabledBadge.textContent = "Disabled in Video Controls";
+                actionTitleWrap.appendChild(disabledBadge);
+            }
+            const actionDesc = document.createElement("span");
+            actionDesc.className = "action-desc";
+            actionDesc.textContent = actDesc;
+            actionInfo.appendChild(actionTitleWrap);
+            actionInfo.appendChild(actionDesc);
+            const keyBadgeWrap = document.createElement("div");
+            keyBadgeWrap.className = "key-badge-wrap";
+            const keyBadgesList = document.createElement("div");
+            keyBadgesList.className = "key-badges-list";
+            if (isNone) {
+                const emptyItem = document.createElement("div");
+                emptyItem.className = "key-badge-item is-empty";
+                const emptyBadge = document.createElement("span");
+                emptyBadge.className = "key-badge empty";
+                emptyBadge.textContent = "None";
+                emptyItem.appendChild(emptyBadge);
+                keyBadgesList.appendChild(emptyItem);
+            } else {
+                keys.forEach(k => {
+                    const item = document.createElement("div");
+                    item.className = "key-badge-item";
+                    item.dataset.code = k;
+                    item.dataset.id = act.id;
+                    const badge = document.createElement("span");
+                    badge.className = "key-badge";
+                    badge.textContent = formatKeyCode(k, currentLayout);
+                    const removeBtn = document.createElement("button");
+                    removeBtn.type = "button";
+                    removeBtn.className = "remove-key-btn";
+                    removeBtn.dataset.id = act.id;
+                    removeBtn.dataset.code = k;
+                    removeBtn.title = `Remove ${formatKeyCode(k, currentLayout)}`;
+                    removeBtn.setAttribute("aria-label", "Remove key");
+                    removeBtn.innerHTML = '<svg viewBox="0 0 12 12" width="8" height="8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"></line><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"></line></svg>';
+                    item.appendChild(badge);
+                    item.appendChild(removeBtn);
+                    keyBadgesList.appendChild(item);
+                });
+            }
+            const addBtn = document.createElement("button");
+            addBtn.type = "button";
+            addBtn.className = "add-key-btn change-key-btn";
+            addBtn.dataset.id = act.id;
+            addBtn.textContent = "Add Key";
+            keyBadgeWrap.appendChild(keyBadgesList);
+            keyBadgeWrap.appendChild(addBtn);
+            row.appendChild(actionInfo);
+            row.appendChild(keyBadgeWrap);
             shortcutsGrid.appendChild(row);
         });
         updateDynamicTips();
     }
+    function hasCustomShortcuts() {
+        const preset = LAYOUT_PRESETS[currentLayout] || LAYOUT_PRESETS.qwerty;
+        if (!currentShortcuts || typeof currentShortcuts !== "object") return false;
+        for (const action of ACTIONS) {
+            const cur = currentShortcuts[action.id];
+            const pre = preset[action.id];
+            const curArr = Array.isArray(cur) ? cur.slice().sort() : cur ? [ cur ] : [];
+            const preArr = Array.isArray(pre) ? pre.slice().sort() : pre ? [ pre ] : [];
+            if (curArr.length !== preArr.length) return true;
+            for (let i = 0; i < curArr.length; i++) {
+                if (curArr[i] !== preArr[i]) return true;
+            }
+        }
+        return false;
+    }
     if (keyboardLayoutSelect) {
         keyboardLayoutSelect.addEventListener("change", e => {
             const val = e.target.value;
+            if (val === currentLayout) return;
+            if (hasCustomShortcuts()) {
+                const proceed = confirm(`Switching to the ${val.toUpperCase()} layout preset will overwrite your custom keyboard shortcuts.\n\nDo you want to proceed and reset shortcuts to ${val.toUpperCase()} defaults?`);
+                if (!proceed) {
+                    keyboardLayoutSelect.value = currentLayout;
+                    return;
+                }
+            }
+            try {
+                sessionStorage.setItem("gvc_shortcuts_backup", JSON.stringify({
+                    layout: currentLayout,
+                    shortcuts: currentShortcuts
+                }));
+            } catch (err) {}
             currentLayout = val;
             if (LAYOUT_PRESETS[val]) {
-                currentShortcuts = Object.assign({}, LAYOUT_PRESETS[val]);
+                currentShortcuts = JSON.parse(JSON.stringify(LAYOUT_PRESETS[val]));
             }
             renderShortcuts();
+            updateDynamicTips();
             triggerAutoSave(`Switched to ${val.toUpperCase()} layout!`);
         });
     }
@@ -2204,16 +2547,34 @@ document.addEventListener("DOMContentLoaded", async () => {
         autoDetectBtn.addEventListener("click", async () => {
             autoDetectBtn.textContent = "Detecting...";
             const detected = await detectLayout();
+            autoDetectBtn.textContent = "Auto-Detect Layout";
+            if (!detected) return;
+            if (detected === currentLayout && keyboardLayoutSelect && keyboardLayoutSelect.value === detected) {
+                showToast(`Already using detected ${detected.toUpperCase()} layout`);
+                return;
+            }
+            if (hasCustomShortcuts()) {
+                const proceed = confirm(`Detected ${detected.toUpperCase()} keyboard layout.\n\nApplying this preset will overwrite your custom keyboard shortcuts.\n\nDo you want to proceed and reset shortcuts to ${detected.toUpperCase()} defaults?`);
+                if (!proceed) {
+                    return;
+                }
+            }
+            try {
+                sessionStorage.setItem("gvc_shortcuts_backup", JSON.stringify({
+                    layout: currentLayout,
+                    shortcuts: currentShortcuts
+                }));
+            } catch (err) {}
             currentLayout = detected;
             if (keyboardLayoutSelect) {
                 keyboardLayoutSelect.value = detected;
             }
             if (LAYOUT_PRESETS[detected]) {
-                currentShortcuts = Object.assign({}, LAYOUT_PRESETS[detected]);
+                currentShortcuts = JSON.parse(JSON.stringify(LAYOUT_PRESETS[detected]));
             }
             renderShortcuts();
-            autoDetectBtn.textContent = "Auto-Detect Layout";
-            triggerAutoSave(`Detected ${detected.toUpperCase()} keyboard layout!`);
+            updateDynamicTips();
+            triggerAutoSave(`Detected and applied ${detected.toUpperCase()} layout!`);
         });
     }
     if (shortcutsGrid) {
@@ -2236,6 +2597,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             const btn = e.target.closest(".add-key-btn") || e.target.closest(".change-key-btn");
             if (!btn) return;
+            recordingPreviousFocus = btn;
             recordingActionId = btn.dataset.id;
             const act = ACTIONS.find(a => a.id === recordingActionId);
             if (!act) return;
@@ -2284,7 +2646,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                 keyPreview.classList.add("conflict");
                 keyPreview.textContent = "Key not allowed";
             }
-            if (keyPreviewHint) keyPreviewHint.textContent = "Reserved browser/system key";
+            if (keyPreviewHint) {
+                if (/^F([1-9]|1[0-2])$/.test(e.code)) {
+                    keyPreviewHint.textContent = "Function keys (F1-F12) are reserved by the browser";
+                } else {
+                    keyPreviewHint.textContent = "Reserved browser/system key";
+                }
+            }
             return;
         }
         const newCode = e.code;
@@ -2379,6 +2747,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (keyPreview) keyPreview.classList.remove("conflict");
         window.removeEventListener("keydown", onKeyDownCapture, true);
         recordingActionId = null;
+        if (recordingPreviousFocus && typeof recordingPreviousFocus.focus === "function") {
+            recordingPreviousFocus.focus();
+            recordingPreviousFocus = null;
+        }
     }
     if (cancelModalBtn) cancelModalBtn.addEventListener("click", closeModal);
     if (clearModalKeyBtn) {
@@ -2563,12 +2935,41 @@ document.addEventListener("DOMContentLoaded", async () => {
     const tipModal = document.getElementById("tipModal");
     const closeTipModalBtn = document.getElementById("closeTipModalBtn");
     const allTipOpenButtons = document.querySelectorAll("#openTipModalBtn, #openTipModalBottomBtn, #footerOpenTipModalBtn, .header-coffee-link, .footer-tip-btn");
+    function handleTipModalKeyDown(e) {
+        if (e.key === "Escape") {
+            e.preventDefault();
+            closeTipModal();
+            return;
+        }
+        if (e.key === "Tab") {
+            const focusable = tipModal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+            if (!focusable || !focusable.length) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (e.shiftKey) {
+                if (document.activeElement === first || !tipModal.contains(document.activeElement)) {
+                    e.preventDefault();
+                    last.focus();
+                }
+            } else {
+                if (document.activeElement === last || !tipModal.contains(document.activeElement)) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            }
+        }
+    }
     function openTipModal() {
         if (!tipModal) return;
+        tipModalPreviousFocus = document.activeElement;
         tipModal.classList.add("active");
         document.body.style.overflow = "hidden";
         if (document.documentElement) {
             document.documentElement.classList.add("gvc-support-active");
+        }
+        window.addEventListener("keydown", handleTipModalKeyDown);
+        if (closeTipModalBtn) {
+            setTimeout(() => closeTipModalBtn.focus(), 50);
         }
         const previewVideo = document.getElementById("previewVideo");
         if (previewVideo && !previewVideo.paused) {
@@ -2604,6 +3005,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     function closeTipModal() {
         if (!tipModal) return;
+        window.removeEventListener("keydown", handleTipModalKeyDown);
         tipModal.classList.remove("active");
         document.body.style.overflow = "";
         if (document.documentElement) {
@@ -2631,6 +3033,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             try {
                 history.replaceState(null, document.title, window.location.pathname + window.location.search);
             } catch (e) {}
+        }
+        if (tipModalPreviousFocus && typeof tipModalPreviousFocus.focus === "function") {
+            tipModalPreviousFocus.focus();
+            tipModalPreviousFocus = null;
         }
     }
     allTipOpenButtons.forEach(btn => {
@@ -2682,14 +3088,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
-    let tabWasHidden = false;
-    document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "hidden") {
-            tabWasHidden = true;
-        } else if (document.visibilityState === "visible" && tabWasHidden) {
-            window.location.reload();
-        }
-    });
     function resolveTheme(mode) {
         if (mode === "light") return "light";
         if (mode === "dark") return "dark";
@@ -2768,11 +3166,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
         if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged) {
             chrome.storage.onChanged.addListener((changes, area) => {
-                if (area === "sync" && changes.config && changes.config.newValue) {
-                    if (changes.config.newValue.uiTheme !== undefined) {
-                        currentConfig.uiTheme = changes.config.newValue.uiTheme;
-                        applyUITheme(changes.config.newValue.uiTheme);
+                if ((area === "sync" || area === "local") && changes.config && changes.config.newValue) {
+                    if (isInternalSaving) {
+                        return;
                     }
+                    const newCfg = changes.config.newValue;
+                    currentConfig = newCfg;
+                    if (newCfg.uiTheme !== undefined) {
+                        applyUITheme(newCfg.uiTheme);
+                    }
+                    applyConfigToUI(newCfg, true);
                 }
             });
         }

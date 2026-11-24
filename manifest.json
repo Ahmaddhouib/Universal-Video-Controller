@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Universal Video Controller",
   "short_name": "UVC",
-  "version": "1.0.2.2",
+  "version": "1.1.1.1",
   "description": "Universal controller & hotkeys for videos: speed, volume, loop, skip, auto-scroll, Pop Out & customizable themes.",
   "permissions": [
     "storage",
@@ -55,18 +55,5 @@
     "48": "icons/icon48.png",
     "64": "icons/icon64.png",
     "128": "icons/icon128.png"
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "icons/*",
-        "demo.webm",
-        "demo-light.webm",
-        "background-play.js"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    }
-  ]
+  }
 }
