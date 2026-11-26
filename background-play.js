@@ -59,8 +59,12 @@
     let bgPlayPort = null;
     const initHandler = e => {
         if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_INIT" && e.ports && e.ports[0]) {
-            window.removeEventListener("message", initHandler, true);
             e.stopImmediatePropagation();
+            if (bgPlayPort && bgPlayPort !== e.ports[0]) {
+                try {
+                    bgPlayPort.close();
+                } catch (_) {}
+            }
             bgPlayPort = e.ports[0];
             bgPlayPort.onmessage = msgEvt => {
                 if (!msgEvt || !msgEvt.data) return;
@@ -73,16 +77,23 @@
             };
             try {
                 bgPlayPort.postMessage({
-                    type: "GVC_BG_PLAY_ACK"
+                    type: "GVC_BG_PLAY_ACK",
+                    enabled: isEnabled
                 });
             } catch (_) {}
         }
     };
     window.addEventListener("message", initHandler, true);
+    try {
+        window.postMessage({
+            type: "GVC_BG_PLAY_READY"
+        }, "*");
+    } catch (_) {}
     const nativeVisibilityStateDesc = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
     const nativeHiddenDesc = Object.getOwnPropertyDescriptor(Document.prototype, "hidden");
     const origHasFocus = Document.prototype.hasFocus;
     const origPause = HTMLMediaElement.prototype.pause;
+    const origPlay = HTMLMediaElement.prototype.play;
     try {
         Object.defineProperty(Document.prototype, "visibilityState", {
             get() {
@@ -141,6 +152,15 @@
     } catch (e) {}
     const suppressVisibilityEvent = e => {
         if (!isEnabled) return;
+        try {
+            window.dispatchEvent(new CustomEvent("__gvc_bg_blur__"));
+            if (bgPlayPort) {
+                bgPlayPort.postMessage({
+                    type: "gvc-cleanup-hold-states",
+                    event: "visibilitychange"
+                });
+            }
+        } catch (_) {}
         e.stopImmediatePropagation();
         if (typeof e.preventDefault === "function") e.preventDefault();
     };
@@ -151,6 +171,15 @@
     window.addEventListener("blur", e => {
         if (!isEnabled) return;
         if (e.target === window || e.target === document) {
+            try {
+                window.dispatchEvent(new CustomEvent("__gvc_bg_blur__"));
+                if (bgPlayPort) {
+                    bgPlayPort.postMessage({
+                        type: "gvc-cleanup-hold-states",
+                        event: "blur"
+                    });
+                }
+            } catch (_) {}
             e.stopImmediatePropagation();
         }
     }, true);
@@ -192,6 +221,15 @@
                 }
             }
             return origPause.apply(this, args);
+        };
+    } catch (e) {}
+    try {
+        HTMLMediaElement.prototype.play = function(...args) {
+            try {
+                if (this.__gvc_bypass_pause) delete this.__gvc_bypass_pause;
+                if (this.dataset && this.dataset.gvcBypassPause) delete this.dataset.gvcBypassPause;
+            } catch (_) {}
+            return origPlay.apply(this, args);
         };
     } catch (e) {}
 })();

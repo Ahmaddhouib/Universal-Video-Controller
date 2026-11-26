@@ -2,12 +2,16 @@
   "manifest_version": 3,
   "name": "Universal Video Controller",
   "short_name": "UVC",
-  "version": "1.1.1.1",
+  "version": "1.1.2.1",
   "description": "Universal controller & hotkeys for videos: speed, volume, loop, skip, auto-scroll, Pop Out & customizable themes.",
   "permissions": [
     "storage",
-    "activeTab"
+    "activeTab",
+    "tabs"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
   "options_ui": {
     "page": "settings.html",
     "open_in_tab": true

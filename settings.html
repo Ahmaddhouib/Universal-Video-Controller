@@ -4,12 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Universal Video Controller - Settings & Themes</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
     <link rel="stylesheet" href="shortcuts.css" />
     <link rel="stylesheet" href="settings.css" />
     <script src="theme-init.js"></script>
@@ -57,6 +51,8 @@
               id="headerIssuesBtn"
               title="Having issues? Click to report a bug"
               aria-expanded="false"
+              aria-haspopup="dialog"
+              aria-controls="headerIssuesDropdown"
             >
               <span>Having issues?</span>
               <svg
@@ -81,6 +77,7 @@
               class="header-issues-dropdown"
               id="headerIssuesDropdown"
               role="dialog"
+              aria-modal="true"
               aria-label="Report a bug"
             >
               <div class="issues-dropdown-header">
@@ -317,7 +314,7 @@
               <option value="0.1">0.10x</option>
               <option value="0.25" selected>0.25x</option>
               <option value="0.5">0.50x</option>
-              <option value="1.0">1.00x</option>
+              <option value="1">1.00x</option>
             </select>
           </div>
 
@@ -356,6 +353,7 @@
                 min="1"
                 max="60"
                 value="5"
+                placeholder="5"
                 aria-label="Short Skip Duration"
               />
               <span>sec</span>
@@ -382,6 +380,7 @@
                 min="5"
                 max="300"
                 value="10"
+                placeholder="10"
                 aria-label="Long Skip Duration"
               />
               <span>sec</span>
@@ -404,6 +403,7 @@
               max="16.0"
               step="0.05"
               value="1.5"
+              placeholder="1.5"
               aria-label="Favorite Speed"
             />
           </div>
@@ -424,6 +424,7 @@
               max="16.0"
               step="0.05"
               value="2.5"
+              placeholder="2.5"
               aria-label="Super Speed"
             />
           </div>
@@ -446,6 +447,7 @@
               max="16.0"
               step="0.25"
               value="2.0"
+              placeholder="2.0"
               aria-label="Hold Space Speed"
             />
           </div>
@@ -464,7 +466,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="holdSpaceSpeedEnabled" checked aria-label="Speed Boost" role="switch" />
+              <input type="checkbox" id="holdSpaceSpeedEnabled" checked aria-label="Speed Boost" role="switch" aria-checked="true" />
               <span class="slider"></span>
             </label>
           </div>
@@ -493,7 +495,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="volumeBoostEnabled" aria-label="Volume Boost (Up to 600%)" role="switch" />
+              <input type="checkbox" id="volumeBoostEnabled" aria-label="Volume Boost (Up to 600%)" role="switch" aria-checked="false" />
               <span class="slider"></span>
             </label>
           </div>
@@ -534,7 +536,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="backgroundPlay" checked aria-label="Background Playback" role="switch" />
+              <input type="checkbox" id="backgroundPlay" checked aria-label="Background Playback" role="switch" aria-checked="true" />
               <span class="slider"></span>
             </label>
           </div>
@@ -629,8 +631,8 @@
         <div class="config-card theme-presets-card">
           <h2 class="card-title">Theme Presets</h2>
           <div class="theme-grid">
-            <button class="theme-card active" data-theme="cyberNeon">
-              <div class="theme-preview cyber-neon">
+            <button type="button" class="theme-card active" data-theme="cyberNeon" aria-pressed="true">
+              <div class="theme-preview cyber-neon" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
@@ -638,8 +640,8 @@
               <span class="theme-name">Cyber Neon</span>
             </button>
 
-            <button class="theme-card" data-theme="deepAmethyst">
-              <div class="theme-preview deep-amethyst">
+            <button type="button" class="theme-card" data-theme="deepAmethyst" aria-pressed="false">
+              <div class="theme-preview deep-amethyst" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
@@ -647,8 +649,8 @@
               <span class="theme-name">Deep Amethyst</span>
             </button>
 
-            <button class="theme-card" data-theme="emeraldWave">
-              <div class="theme-preview emerald-wave">
+            <button type="button" class="theme-card" data-theme="emeraldWave" aria-pressed="false">
+              <div class="theme-preview emerald-wave" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
@@ -656,8 +658,8 @@
               <span class="theme-name">Emerald Wave</span>
             </button>
 
-            <button class="theme-card" data-theme="goldenSunset">
-              <div class="theme-preview golden-sunset">
+            <button type="button" class="theme-card" data-theme="goldenSunset" aria-pressed="false">
+              <div class="theme-preview golden-sunset" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
@@ -665,8 +667,8 @@
               <span class="theme-name">Golden Sunset</span>
             </button>
 
-            <button class="theme-card" data-theme="monochrome">
-              <div class="theme-preview monochrome">
+            <button type="button" class="theme-card" data-theme="monochrome" aria-pressed="false">
+              <div class="theme-preview monochrome" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
@@ -674,8 +676,8 @@
               <span class="theme-name">Dark Titanium</span>
             </button>
 
-            <button class="theme-card" data-theme="custom">
-              <div class="theme-preview custom-theme">
+            <button type="button" class="theme-card" data-theme="custom" aria-pressed="false">
+              <div class="theme-preview custom-theme" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
@@ -695,7 +697,7 @@
             </div>
             <div class="color-item">
               <label for="buttonsColor">Controls (Default)</label>
-              <input type="color" id="buttonsColor" value="#cbd5e1" />
+              <input type="color" id="buttonsColor" value="#bae6fd" />
             </div>
             <div class="color-item">
               <label for="activeStateColor">Active State Indicator</label>
@@ -767,6 +769,7 @@
                 max="2"
                 step="0.05"
                 value="0.2"
+                placeholder="0.2"
                 aria-label="Controls Fade-In Delay"
               />
               <span>sec</span>
@@ -844,7 +847,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="glowEnabled" checked aria-label="Controller and Hotkey HUD Glow" role="switch" />
+              <input type="checkbox" id="glowEnabled" checked aria-label="Controller and Hotkey HUD Glow" role="switch" aria-checked="true" />
               <span class="slider"></span>
             </label>
           </div>
@@ -858,7 +861,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="showHotkeyHUD" checked aria-label="Show Hotkey HUD Notifications" role="switch" />
+              <input type="checkbox" id="showHotkeyHUD" checked aria-label="Show Hotkey HUD Notifications" role="switch" aria-checked="true" />
               <span class="slider"></span>
             </label>
           </div>
@@ -872,7 +875,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="persistentSpeedBoostHUD" checked aria-label="Keep HUD Visible While Holding Speed Buttons" role="switch" />
+              <input type="checkbox" id="persistentSpeedBoostHUD" checked aria-label="Keep HUD Visible While Holding Speed Buttons" role="switch" aria-checked="true" />
               <span class="slider"></span>
             </label>
           </div>
@@ -893,7 +896,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="defaultHidden" />
+              <input type="checkbox" id="defaultHidden" aria-label="Start Hidden" role="switch" aria-checked="false" />
               <span class="slider"></span>
             </label>
           </div>
@@ -915,6 +918,7 @@
                 step="0.5"
                 value="0"
                 placeholder="0"
+                aria-label="Auto-Restore Controller Delay"
               />
               <span>sec</span>
             </div>
@@ -929,7 +933,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="hideCursorOnInactivity" checked />
+              <input type="checkbox" id="hideCursorOnInactivity" checked aria-label="Auto-Hide Cursor on Video" role="switch" aria-checked="true" />
               <span class="slider"></span>
             </label>
           </div>
@@ -948,6 +952,8 @@
                 max="30"
                 step="0.5"
                 value="2.5"
+                placeholder="2.5"
+                aria-label="Cursor Inactivity Delay"
               />
               <span>sec</span>
             </div>
@@ -962,7 +968,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="autoHideButtons" checked aria-label="Auto-Hide Controls" role="switch" />
+              <input type="checkbox" id="autoHideButtons" checked aria-label="Auto-Hide Controls" role="switch" aria-checked="true" />
               <span class="slider"></span>
             </label>
           </div>
@@ -983,6 +989,7 @@
                 max="30"
                 step="0.5"
                 value="2.5"
+                placeholder="2.5"
                 aria-label="Auto-Hide Delay"
               />
               <span>sec</span>
@@ -998,7 +1005,7 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="autoMinimize" checked aria-label="Auto-Minimize Video Controls" role="switch" />
+              <input type="checkbox" id="autoMinimize" checked aria-label="Auto-Minimize Video Controls" role="switch" aria-checked="true" />
               <span class="slider"></span>
             </label>
           </div>
@@ -1019,6 +1026,7 @@
                 max="30"
                 step="0.5"
                 value="2.5"
+                placeholder="2.5"
                 aria-label="Auto-Minimize Delay"
               />
               <span>sec</span>
@@ -1073,7 +1081,6 @@
 
         <div class="sticky-preview">
           <h2 class="preview-title">Live Interactive Preview</h2>
-          <br />
 
           
           <div class="preview-stage" id="previewStage">
@@ -1165,6 +1172,7 @@
                     step="0.05"
                     value="1.00"
                     placeholder="1.00"
+                    aria-label="Default Speed"
                   />
                   <span>x</span>
                 </div>
@@ -1184,17 +1192,20 @@
                       id="defaultVolume"
                       class="input-number"
                       min="0"
-                      max="100"
+                      max="600"
                       step="5"
                       value="100"
+                      placeholder="100"
+                      aria-label="Default Volume"
                     />
                     <span>%</span>
                   </div>
                   <label
                     class="default-mute-toggle"
+                    for="defaultMuted"
                     title="Start videos muted by default"
                   >
-                    <input type="checkbox" id="defaultMuted" aria-label="Start videos muted by default" role="switch" />
+                    <input type="checkbox" id="defaultMuted" aria-label="Start videos muted by default" role="switch" aria-checked="false" />
                     <span class="default-mute-box">
                       <svg
                         class="default-mute-icon"
@@ -1251,7 +1262,7 @@
                   >
                 </div>
                 <label class="switch">
-                  <input type="checkbox" id="defaultProgressBar" aria-label="Always Show Progress Bar" role="switch" />
+                  <input type="checkbox" id="defaultProgressBar" aria-label="Always Show Progress Bar" role="switch" aria-checked="false" />
                   <span class="slider"></span>
                 </label>
               </div>
@@ -1323,7 +1334,7 @@
                   <input
                     type="text"
                     id="newSiteSpeedDomain"
-                    placeholder="youtube.com"
+                    placeholder="e.g. youtube.com"
                     aria-label="Website domain for custom speed"
                   />
                   <input
@@ -1332,8 +1343,8 @@
                     min="0.1"
                     max="16.0"
                     step="0.05"
-                    value="1"
-                    placeholder="1.50"
+                    value="1.00"
+                    placeholder="1.00"
                     aria-label="Custom speed value"
                   />
                   <button id="addSiteSpeedBtn" class="btn btn-secondary btn-sm">
@@ -1368,7 +1379,7 @@
                       type="number"
                       id="newSiteVolumeValue"
                       min="0"
-                      max="100"
+                      max="600"
                       step="5"
                       value="100"
                       placeholder="100"
@@ -1378,9 +1389,10 @@
                   </div>
                   <label
                     class="site-mute-toggle"
+                    for="newSiteVolumeMuted"
                     title="Mute by default on this website"
                   >
-                    <input type="checkbox" id="newSiteVolumeMuted" aria-label="Mute by default on this website" role="switch" />
+                    <input type="checkbox" id="newSiteVolumeMuted" aria-label="Mute by default on this website" role="switch" aria-checked="false" />
                     <span class="site-mute-box">
                       <svg
                         class="site-mute-icon"
@@ -1609,7 +1621,7 @@
                 <li>
                   <strong>User Loop Pause:</strong> When loop is enabled by the
                   user in the video (via controller loop button or
-                  <kbd class="tip-kbd">L</kbd>),
+                  <kbd class="tip-kbd" id="autoScrollLoopKeyDesc">L</kbd>),
                   <strong>Auto-Scroll will be deactivated</strong> until loop is
                   turned off.
                 </li>
@@ -1617,7 +1629,7 @@
             </div>
           </div>
 
-          <div class="setting-row" style="margin-bottom: 16px">
+          <div class="setting-row">
             <div class="setting-info">
               <span class="setting-label">Enable Auto-Scroll</span>
               <span class="setting-desc"
@@ -1625,13 +1637,13 @@
               >
             </div>
             <label class="switch">
-              <input type="checkbox" id="autoScrollShorts" aria-label="Enable Auto-Scroll" role="switch" />
+              <input type="checkbox" id="autoScrollShorts" aria-label="Enable Auto-Scroll" role="switch" aria-checked="false" />
               <span class="slider"></span>
             </label>
           </div>
 
-          <div class="setting-row setting-row-column" style="margin-bottom: 8px">
-            <div class="setting-info" style="margin-bottom: 8px">
+          <div class="setting-row setting-row-column">
+            <div class="setting-info">
               <span class="setting-label">Auto-Scroll Websites &amp; URLs</span>
               <span class="setting-desc"
                 >Websites and URL paths where auto-scrolling is enabled:</span
@@ -1781,6 +1793,7 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="tipModalTitle"
+      aria-hidden="true"
     >
       <div class="tip-modal-container">
         <button
@@ -1849,12 +1862,6 @@
                   src="icons/patreon.webp"
                   alt=""
                   class="patreon-btn-icon"
-                  style="
-                    width: 17px;
-                    height: 17px;
-                    object-fit: contain;
-                    border-radius: 4px;
-                  "
                 />
                 <span>Join on Patreon</span>
                 <svg
@@ -2161,6 +2168,8 @@
       aria-modal="true"
       aria-labelledby="modalTitle"
       aria-describedby="modalDesc"
+      tabindex="-1"
+      aria-hidden="true"
     >
       <div class="modal-card">
         <h3 id="modalTitle">Press any key</h3>

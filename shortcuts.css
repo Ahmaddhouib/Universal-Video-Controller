@@ -468,12 +468,19 @@ body {
   z-index: 1000;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
 }
 
 .recording-modal.active {
   opacity: 1;
   pointer-events: auto;
+  visibility: visible;
+}
+
+.recording-modal:focus,
+.recording-modal:focus-visible {
+  outline: none !important;
 }
 
 .modal-card {

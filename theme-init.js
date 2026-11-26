@@ -1,6 +1,22 @@
 (function() {
     try {
         const THEME_ALPHAS = [ .06, .08, .1, .12, .14, .15, .16, .18, .2, .22, .24, .25, .28, .3, .32, .35, .4, .45, .5, .6 ];
+        const THEME_PRESETS_LIGHT_EARLY = {
+            cyberNeon: "#0284c7",
+            deepAmethyst: "#7c3aed",
+            emeraldWave: "#059669",
+            goldenSunset: "#b45309",
+            sunsetBlaze: "#b45309",
+            monochrome: "#52525b"
+        };
+        const THEME_STATE_PRESETS_LIGHT_EARLY = {
+            cyberNeon: "#7c3aed",
+            deepAmethyst: "#be185d",
+            emeraldWave: "#b45309",
+            goldenSunset: "#e11d48",
+            sunsetBlaze: "#e11d48",
+            monochrome: "#0f172a"
+        };
         function hexToRgbaEarly(hex, alpha) {
             if (!hex || typeof hex !== "string") return "rgba(56, 189, 248, " + alpha + ")";
             const clean = hex.replace("#", "");
@@ -42,29 +58,67 @@
         document.documentElement.setAttribute("data-theme", initial);
         const savedActiveColor = localStorage.getItem("gvc_active_color");
         const savedStateColor = localStorage.getItem("gvc_state_color") || "#a855f7";
-        if (savedActiveColor) {
+        const savedThemeName = localStorage.getItem("gvc_theme_name") || "cyberNeon";
+        if (initial === "light" && THEME_PRESETS_LIGHT_EARLY[savedThemeName]) {
+            setAccentCssVarsEarly(THEME_PRESETS_LIGHT_EARLY[savedThemeName], THEME_STATE_PRESETS_LIGHT_EARLY[savedThemeName] || "#7c3aed");
+        } else if (savedActiveColor) {
             setAccentCssVarsEarly(savedActiveColor, savedStateColor);
         }
-        if (localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true") {
-            document.documentElement.classList.add("hide-popup-reload-tip");
+        const pathname = typeof window !== "undefined" && window.location && window.location.pathname || "";
+        const isSettings = pathname.includes("settings.html");
+        const isPopup = !isSettings;
+        if (isSettings) {
+            if (localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true") {
+                document.documentElement.classList.add("hide-settings-reload-tip");
+            }
+            if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_settings_review") === "true") {
+                document.documentElement.classList.add("hide-settings-review-banner");
+            }
+        } else if (isPopup) {
+            if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_popup_review") === "true") {
+                document.documentElement.classList.add("hide-popup-review-banner");
+            }
         }
-        if (localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true") {
-            document.documentElement.classList.add("hide-settings-reload-tip");
-        }
-        if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_settings_review") === "true") {
-            document.documentElement.classList.add("hide-settings-review-banner");
-        }
-        if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_popup_review") === "true") {
-            document.documentElement.classList.add("hide-popup-review-banner");
-        }
-        if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-            chrome.storage.sync.get([ "config", "dismissedPopupReloadTip", "dismissedSettingsReloadTip", "dismissedReviewBanner", "dismissedPopupReview", "dismissedSettingsReview" ], data => {
-                const cfg = data && data.config || {};
+        if (typeof chrome !== "undefined" && chrome.storage) {
+            const keys = [ "config", "dismissedPopupReloadTip", "dismissedSettingsReloadTip", "dismissedReviewBanner", "dismissedPopupReview", "dismissedSettingsReview" ];
+            const getStorageData = area => new Promise(resolve => {
+                if (!chrome.storage[area] || typeof chrome.storage[area].get !== "function") {
+                    resolve({});
+                    return;
+                }
+                try {
+                    chrome.storage[area].get(keys, res => {
+                        if (chrome.runtime && chrome.runtime.lastError) {
+                            resolve({});
+                        } else {
+                            resolve(res || {});
+                        }
+                    });
+                } catch (e) {
+                    resolve({});
+                }
+            });
+            Promise.all([ getStorageData("sync"), getStorageData("local") ]).then(([syncData, localData]) => {
+                if (document.documentElement.dataset.themeInitDone === "true") {
+                    return;
+                }
+                const syncCfg = syncData && syncData.config || {};
+                const localCfg = localData && localData.config || {};
+                const cfg = {
+                    ...syncCfg,
+                    ...localCfg
+                };
+                const data = {
+                    ...syncData,
+                    ...localData,
+                    config: cfg
+                };
                 const t = cfg.uiTheme || "auto";
-                const resolved = t === "auto" ? prefersLight ? "light" : "dark" : t;
+                const curPrefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+                const resolved = t === "auto" ? curPrefersLight ? "light" : "dark" : t;
                 document.documentElement.setAttribute("data-theme", resolved);
                 try {
-                    localStorage.setItem("gvc_ui_theme", resolved);
+                    localStorage.setItem("gvc_ui_theme", t);
                 } catch (e) {}
                 const THEME_PRESETS_EARLY = {
                     cyberNeon: "#38bdf8",
@@ -83,35 +137,42 @@
                     monochrome: "#ffffff"
                 };
                 const thKey = cfg.theme || "cyberNeon";
-                let col = THEME_PRESETS_EARLY[thKey] || cfg.activeColor || "#38bdf8";
-                let sCol = THEME_STATE_PRESETS_EARLY[thKey] || cfg.activeStateColor || "#a855f7";
-                if (resolved === "light" && thKey === "monochrome") col = "#52525b";
+                document.documentElement.setAttribute("data-theme-preset", thKey);
+                let col = resolved === "light" ? THEME_PRESETS_LIGHT_EARLY[thKey] || cfg.activeColor || "#0284c7" : THEME_PRESETS_EARLY[thKey] || cfg.activeColor || "#38bdf8";
+                let sCol = resolved === "light" ? THEME_STATE_PRESETS_LIGHT_EARLY[thKey] || cfg.activeStateColor || "#7c3aed" : THEME_STATE_PRESETS_EARLY[thKey] || cfg.activeStateColor || "#a855f7";
                 setAccentCssVarsEarly(col, sCol);
+                document.documentElement.dataset.themeInitDone = "true";
                 try {
                     localStorage.setItem("gvc_active_color", col);
                     localStorage.setItem("gvc_state_color", sCol);
+                    localStorage.setItem("gvc_theme_name", thKey);
                 } catch (e) {}
                 if (cfg.dismissedPopupReloadTip || data && data.dismissedPopupReloadTip) {
-                    document.documentElement.classList.add("hide-popup-reload-tip");
                     try {
                         localStorage.setItem("gvc_dismissed_popup_reload_tip", "true");
                     } catch (e) {}
                 }
                 if (cfg.dismissedSettingsReloadTip || data && data.dismissedSettingsReloadTip) {
-                    document.documentElement.classList.add("hide-settings-reload-tip");
+                    if (isSettings) {
+                        document.documentElement.classList.add("hide-settings-reload-tip");
+                    }
                     try {
                         localStorage.setItem("gvc_dismissed_settings_reload_tip", "true");
                     } catch (e) {}
                 }
                 if (cfg.dismissedReviewBanner || cfg.dismissedSettingsReview || data && (data.dismissedReviewBanner || data.dismissedSettingsReview)) {
-                    document.documentElement.classList.add("hide-settings-review-banner");
+                    if (isSettings) {
+                        document.documentElement.classList.add("hide-settings-review-banner");
+                    }
                     try {
                         localStorage.setItem("gvc_dismissed_review_banner", "true");
                         localStorage.setItem("gvc_dismissed_settings_review", "true");
                     } catch (e) {}
                 }
                 if (cfg.dismissedReviewBanner || cfg.dismissedPopupReview || data && (data.dismissedReviewBanner || data.dismissedPopupReview)) {
-                    document.documentElement.classList.add("hide-popup-review-banner");
+                    if (isPopup) {
+                        document.documentElement.classList.add("hide-popup-review-banner");
+                    }
                     try {
                         localStorage.setItem("gvc_dismissed_review_banner", "true");
                         localStorage.setItem("gvc_dismissed_popup_review", "true");

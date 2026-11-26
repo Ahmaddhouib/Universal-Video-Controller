@@ -11,7 +11,7 @@ const DEFAULT_CONFIG = {
     theme: "cyberNeon",
     buttonBgColor: "#181926",
     activeColor: "#38bdf8",
-    buttonsColor: "#cbd5e1",
+    buttonsColor: "#bae6fd",
     activeStateColor: "#a855f7",
     opacity: .9,
     overlaySize: 1,
@@ -21,6 +21,7 @@ const DEFAULT_CONFIG = {
     autoMinimizeTimeout: 2500,
     autoHideButtons: true,
     autoHideButtonsTimeout: 2500,
+    controlsBarPinned: false,
     defaultHidden: false,
     videoControls: [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ],
     controllerPosition: "topLeft",
@@ -182,8 +183,10 @@ chrome.runtime.onInstalled.addListener(async details => {
                 initCfg.keyboardLayout = "qwertz";
                 initCfg.keyboardShortcuts = Object.assign({}, LAYOUT_PRESETS.qwertz);
             }
+            initCfg.layoutDetected = true;
         }
         const merged = Object.assign({}, DEFAULT_CONFIG, initCfg);
+        merged.layoutDetected = true;
         if (!Array.isArray(merged.videoControls) || merged.videoControls.length === 0) {
             merged.videoControls = [ ...DEFAULT_CONFIG.videoControls ];
         } else {
@@ -210,6 +213,8 @@ chrome.runtime.onInstalled.addListener(async details => {
         }
         if (typeof merged.controlsFadeInDelay !== "number" || isNaN(merged.controlsFadeInDelay)) {
             merged.controlsFadeInDelay = DEFAULT_CONFIG.controlsFadeInDelay;
+        } else {
+            merged.controlsFadeInDelay = Math.max(0, Math.min(2, merged.controlsFadeInDelay));
         }
         if (typeof merged.hideControlsDuration !== "number" || isNaN(merged.hideControlsDuration)) {
             merged.hideControlsDuration = DEFAULT_CONFIG.hideControlsDuration;
@@ -221,6 +226,9 @@ chrome.runtime.onInstalled.addListener(async details => {
         }
         if (typeof merged.hideCursorTimeout !== "number" || isNaN(merged.hideCursorTimeout)) {
             merged.hideCursorTimeout = DEFAULT_CONFIG.hideCursorTimeout;
+        }
+        if (typeof merged.controlsBarPinned !== "boolean") {
+            merged.controlsBarPinned = DEFAULT_CONFIG.controlsBarPinned;
         }
         if (typeof merged.persistentSpeedBoostHUD !== "boolean") {
             merged.persistentSpeedBoostHUD = DEFAULT_CONFIG.persistentSpeedBoostHUD;
@@ -281,19 +289,58 @@ chrome.runtime.onInstalled.addListener(async details => {
         if (!merged.keyboardShortcuts.toggleVideoControls) {
             merged.keyboardShortcuts.toggleVideoControls = "KeyO";
         }
-        if (!merged.shortcutsDefaultsUpdatedV4) {
-            if (merged.keyboardShortcuts && merged.keyboardShortcuts.togglePlay) {
-                if (Array.isArray(merged.keyboardShortcuts.togglePlay) && merged.keyboardShortcuts.togglePlay.includes("Enter")) {
-                    merged.keyboardShortcuts.togglePlay = merged.keyboardShortcuts.togglePlay.filter(k => k !== "Enter");
-                    if (merged.keyboardShortcuts.togglePlay.length === 1) {
-                        merged.keyboardShortcuts.togglePlay = merged.keyboardShortcuts.togglePlay[0];
+        if (existing.config && !merged.shortcutsDefaultsUpdatedV2) {
+            if (merged.keyboardLayout !== "custom") {
+                const sc = merged.keyboardShortcuts;
+                if (sc) {
+                    if (sc.togglePlay === "Space" || Array.isArray(sc.togglePlay) && sc.togglePlay.length === 1 && sc.togglePlay[0] === "Space") {
+                        sc.togglePlay = [ "Space", "NumpadEnter" ];
                     }
-                } else if (merged.keyboardShortcuts.togglePlay === "Enter") {
-                    merged.keyboardShortcuts.togglePlay = [ "Space", "NumpadEnter" ];
+                    const ensureDefaultKey = (actId, defaultKey, keyToAdd) => {
+                        let v = sc[actId];
+                        if (v === defaultKey || Array.isArray(v) && v.length === 1 && v[0] === defaultKey) {
+                            sc[actId] = [ defaultKey, keyToAdd ];
+                        }
+                    };
+                    ensureDefaultKey("shortSkipForward", "KeyC", "ArrowRight");
+                    ensureDefaultKey("shortSkipBackward", "KeyX", "ArrowLeft");
+                }
+            }
+            merged.shortcutsDefaultsUpdatedV2 = true;
+        }
+        if (existing.config && !merged.shortcutsDefaultsUpdatedV3) {
+            if (merged.keyboardLayout !== "custom") {
+                const sc = merged.keyboardShortcuts;
+                if (sc) {
+                    const removeDefaultKey = (actId, keyToRemove, defaultKeys) => {
+                        let v = sc[actId];
+                        if (Array.isArray(v) && v.length === 2 && v.includes(keyToRemove) && defaultKeys.some(dk => v.includes(dk))) {
+                            sc[actId] = v.filter(k => k !== keyToRemove);
+                            if (sc[actId].length === 1) sc[actId] = sc[actId][0];
+                        }
+                    };
+                    removeDefaultKey("volumeUp", "ArrowUp", [ "KeyW", "KeyZ" ]);
+                    removeDefaultKey("volumeDown", "ArrowDown", [ "KeyS" ]);
+                }
+            }
+            merged.shortcutsDefaultsUpdatedV3 = true;
+        }
+        if (existing.config && !merged.shortcutsDefaultsUpdatedV4) {
+            if (merged.keyboardLayout !== "custom") {
+                const sc = merged.keyboardShortcuts;
+                if (sc && sc.togglePlay) {
+                    const tp = sc.togglePlay;
+                    if (Array.isArray(tp) && tp.length === 3 && tp.includes("Space") && tp.includes("Enter") && tp.includes("NumpadEnter")) {
+                        sc.togglePlay = [ "Space", "NumpadEnter" ];
+                    }
                 }
             }
             merged.shortcutsDefaultsUpdatedV4 = true;
         }
+        merged.layoutDetected = true;
+        merged.shortcutsDefaultsUpdatedV2 = true;
+        merged.shortcutsDefaultsUpdatedV3 = true;
+        merged.shortcutsDefaultsUpdatedV4 = true;
         await chrome.storage.sync.set({
             config: merged
         });
@@ -318,26 +365,137 @@ const ICONS_GRAY = {
     128: "icons/icon128_gray.png"
 };
 
+const storageSession = typeof chrome !== "undefined" && chrome.storage && chrome.storage.session ? chrome.storage.session : typeof chrome !== "undefined" && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
+
 const tabVideoCounts = new Map;
+
+const tabIconStates = new Map;
+
+let stateRestoredPromise = null;
+
+let isRestoring = true;
+
+const pendingDeletedTabs = new Set;
+
+function restoreTabVideoCounts() {
+    if (stateRestoredPromise) return stateRestoredPromise;
+    if (!storageSession) {
+        isRestoring = false;
+        stateRestoredPromise = Promise.resolve();
+        return stateRestoredPromise;
+    }
+    stateRestoredPromise = new Promise(resolve => {
+        try {
+            storageSession.get([ "tabVideoCounts" ], result => {
+                if (!chrome.runtime.lastError && result && result.tabVideoCounts) {
+                    const raw = result.tabVideoCounts;
+                    for (const [tabIdStr, frames] of Object.entries(raw)) {
+                        const numericTabId = Number(tabIdStr);
+                        if (!numericTabId || isNaN(numericTabId)) continue;
+                        if (pendingDeletedTabs.has(numericTabId)) continue;
+                        let frameMap = tabVideoCounts.get(numericTabId);
+                        if (!frameMap) {
+                            frameMap = new Map;
+                            tabVideoCounts.set(numericTabId, frameMap);
+                        }
+                        if (frames && typeof frames === "object") {
+                            for (const [frameIdStr, count] of Object.entries(frames)) {
+                                const numericFrameId = Number(frameIdStr);
+                                if (!frameMap.has(numericFrameId)) {
+                                    frameMap.set(numericFrameId, Number(count) || 0);
+                                }
+                            }
+                        }
+                    }
+                }
+                isRestoring = false;
+                pendingDeletedTabs.clear();
+                resolve();
+            });
+        } catch (e) {
+            isRestoring = false;
+            pendingDeletedTabs.clear();
+            resolve();
+        }
+    });
+    return stateRestoredPromise;
+}
+
+function persistTabVideoCounts() {
+    if (!storageSession) return;
+    const doPersist = () => {
+        try {
+            const serializable = {};
+            for (const [tabId, frameMap] of tabVideoCounts.entries()) {
+                const frames = {};
+                for (const [frameId, count] of frameMap.entries()) {
+                    frames[frameId] = count;
+                }
+                serializable[tabId] = frames;
+            }
+            storageSession.set({
+                tabVideoCounts: serializable
+            }, () => {
+                if (chrome.runtime && chrome.runtime.lastError) {}
+            });
+        } catch (e) {}
+    };
+    if (stateRestoredPromise) {
+        stateRestoredPromise.then(doPersist);
+    } else {
+        doPersist();
+    }
+}
+
+restoreTabVideoCounts().then(() => {
+    if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.query) {
+        chrome.tabs.query({}, tabs => {
+            if (!chrome.runtime.lastError && Array.isArray(tabs)) {
+                const activeIds = new Set(tabs.map(t => t.id));
+                let changed = false;
+                for (const tabId of tabVideoCounts.keys()) {
+                    if (!activeIds.has(tabId)) {
+                        tabVideoCounts.delete(tabId);
+                        tabIconStates.delete(tabId);
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    persistTabVideoCounts();
+                }
+            }
+        });
+    }
+});
 
 function setTabVideoIcon(tabId, hasVideo) {
     const numericTabId = Number(tabId);
     if (!numericTabId || isNaN(numericTabId)) return;
+    const isVideo = Boolean(hasVideo);
+    if (tabIconStates.get(numericTabId) === isVideo) {
+        return;
+    }
     const actionApi = typeof chrome !== "undefined" && chrome.action ? chrome.action : typeof browser !== "undefined" && browser.action ? browser.action : null;
     if (!actionApi || typeof actionApi.setIcon !== "function") return;
     try {
         actionApi.setIcon({
             tabId: numericTabId,
-            path: hasVideo ? ICONS_ACTIVE : ICONS_GRAY
+            path: isVideo ? ICONS_ACTIVE : ICONS_GRAY
         }, () => {
-            if (chrome.runtime && chrome.runtime.lastError) {}
+            if (chrome.runtime && chrome.runtime.lastError) {
+                tabIconStates.delete(numericTabId);
+            }
         });
+        tabIconStates.set(numericTabId, isVideo);
     } catch (e) {}
 }
 
 function updateTabVideoPresence(tabId, frameId, videoCount) {
     const numericTabId = Number(tabId);
     if (!numericTabId || isNaN(numericTabId)) return;
+    if (isRestoring) {
+        pendingDeletedTabs.delete(numericTabId);
+    }
     let frameMap = tabVideoCounts.get(numericTabId);
     if (!frameMap) {
         frameMap = new Map;
@@ -349,41 +507,60 @@ function updateTabVideoPresence(tabId, frameId, videoCount) {
         totalVideos += count;
     }
     setTabVideoIcon(numericTabId, totalVideos > 0);
+    persistTabVideoCounts();
 }
 
 if (typeof chrome !== "undefined" && chrome.tabs) {
     if (chrome.tabs.onUpdated) {
         chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
             if (changeInfo.status === "loading") {
-                tabVideoCounts.delete(tabId);
-                setTabVideoIcon(tabId, false);
+                const numericTabId = Number(tabId);
+                if (isRestoring) {
+                    pendingDeletedTabs.add(numericTabId);
+                }
+                tabVideoCounts.delete(numericTabId);
+                setTabVideoIcon(numericTabId, false);
+                persistTabVideoCounts();
             }
         });
     }
     if (chrome.tabs.onActivated) {
         chrome.tabs.onActivated.addListener(({tabId: tabId}) => {
-            const frameMap = tabVideoCounts.get(tabId);
-            if (frameMap) {
-                let totalVideos = 0;
-                for (const count of frameMap.values()) totalVideos += count;
-                setTabVideoIcon(tabId, totalVideos > 0);
+            const syncActiveTab = () => {
+                const frameMap = tabVideoCounts.get(tabId);
+                if (frameMap) {
+                    let totalVideos = 0;
+                    for (const count of frameMap.values()) totalVideos += count;
+                    setTabVideoIcon(tabId, totalVideos > 0);
+                } else {
+                    try {
+                        chrome.tabs.sendMessage(tabId, {
+                            type: "queryVideoPresence"
+                        }, res => {
+                            if (chrome.runtime && chrome.runtime.lastError) return;
+                            if (res && res.videoCount !== undefined) {
+                                updateTabVideoPresence(tabId, 0, res.videoCount);
+                            }
+                        });
+                    } catch (e) {}
+                }
+            };
+            if (stateRestoredPromise) {
+                stateRestoredPromise.then(syncActiveTab);
             } else {
-                try {
-                    chrome.tabs.sendMessage(tabId, {
-                        type: "queryVideoPresence"
-                    }, res => {
-                        if (chrome.runtime && chrome.runtime.lastError) return;
-                        if (res && res.videoCount !== undefined) {
-                            updateTabVideoPresence(tabId, 0, res.videoCount);
-                        }
-                    });
-                } catch (e) {}
+                syncActiveTab();
             }
         });
     }
     if (chrome.tabs.onRemoved) {
         chrome.tabs.onRemoved.addListener(tabId => {
-            tabVideoCounts.delete(tabId);
+            const numericTabId = Number(tabId);
+            if (isRestoring) {
+                pendingDeletedTabs.add(numericTabId);
+            }
+            tabVideoCounts.delete(numericTabId);
+            tabIconStates.delete(numericTabId);
+            persistTabVideoCounts();
         });
     }
 }
@@ -395,12 +572,22 @@ try {
             currentWindow: true
         }, tabs => {
             if (tabs && tabs[0] && tabs[0].id) {
-                chrome.tabs.sendMessage(tabs[0].id, {
-                    type: "queryVideoPresence"
-                }, res => {
-                    if (chrome.runtime && chrome.runtime.lastError) return;
-                    if (res && res.videoCount !== undefined) {
-                        updateTabVideoPresence(tabs[0].id, 0, res.videoCount);
+                const activeTabId = tabs[0].id;
+                restoreTabVideoCounts().then(() => {
+                    const frameMap = tabVideoCounts.get(activeTabId);
+                    if (frameMap) {
+                        let totalVideos = 0;
+                        for (const count of frameMap.values()) totalVideos += count;
+                        setTabVideoIcon(activeTabId, totalVideos > 0);
+                    } else {
+                        chrome.tabs.sendMessage(activeTabId, {
+                            type: "queryVideoPresence"
+                        }, res => {
+                            if (chrome.runtime && chrome.runtime.lastError) return;
+                            if (res && res.videoCount !== undefined) {
+                                updateTabVideoPresence(activeTabId, 0, res.videoCount);
+                            }
+                        });
                     }
                 });
             }
@@ -411,8 +598,16 @@ try {
 function openOrFocusPage(pageName, hash = "", messageToTab = null) {
     const baseUrl = chrome.runtime.getURL(`${pageName}.html`);
     const fullUrl = hash ? `${baseUrl}${hash}` : baseUrl;
-    chrome.tabs.query({}, tabs => {
-        const existing = tabs && tabs.find(t => t.url && t.url.startsWith(baseUrl));
+    chrome.tabs.query({
+        url: `${baseUrl}*`
+    }, tabs => {
+        if (chrome.runtime && chrome.runtime.lastError) {
+            chrome.tabs.create({
+                url: fullUrl
+            });
+            return;
+        }
+        const existing = tabs && (tabs.find(t => t.url && t.url.startsWith(baseUrl)) || tabs[0]);
         if (existing) {
             const updateInfo = {
                 active: true
@@ -440,8 +635,89 @@ function openOrFocusPage(pageName, hash = "", messageToTab = null) {
     });
 }
 
+function isInjectableTab(tab) {
+    if (!tab || typeof tab.id !== "number" || tab.id < 0) return false;
+    if (tab.discarded) return false;
+    const rawUrl = tab.url || tab.pendingUrl;
+    if (!rawUrl || typeof rawUrl !== "string") return false;
+    const url = rawUrl.trim().toLowerCase();
+    if (url.startsWith("chrome://") || url.startsWith("chrome-extension://") || url.startsWith("edge://") || url.startsWith("about:") || url.startsWith("devtools://") || url.startsWith("view-source:") || url.startsWith("data:") || url.includes("chromewebstore.google.com") || url.includes("chrome.google.com/webstore")) {
+        return false;
+    }
+    if (url.endsWith(".pdf") || url.includes(".pdf?")) {
+        return false;
+    }
+    return true;
+}
+
+function broadcastToContentTabs(messagePayload) {
+    if (typeof chrome === "undefined" || !chrome.tabs || !chrome.tabs.query) return;
+    const dispatch = tabs => {
+        if (!Array.isArray(tabs)) return;
+        tabs.forEach(t => {
+            if (!isInjectableTab(t)) return;
+            try {
+                chrome.tabs.sendMessage(t.id, messagePayload, () => {
+                    if (chrome.runtime && chrome.runtime.lastError) {}
+                });
+            } catch (e) {}
+        });
+    };
+    try {
+        chrome.tabs.query({
+            url: [ "http:/*" ]
+        }, tabs => {
+            if (chrome.runtime && chrome.runtime.lastError) {
+                chrome.tabs.query({}, allTabs => {
+                    if (chrome.runtime && chrome.runtime.lastError) return;
+                    dispatch(allTabs);
+                });
+                return;
+            }
+            dispatch(tabs);
+        });
+    } catch (e) {
+        try {
+            chrome.tabs.query({}, allTabs => {
+                if (chrome.runtime && chrome.runtime.lastError) return;
+                dispatch(allTabs);
+            });
+        } catch (err) {}
+    }
+}
+
+function isPrivilegedExtensionSender(sender) {
+    if (!sender || !chrome.runtime || sender.id !== chrome.runtime.id) {
+        return false;
+    }
+    const rawPrefix = typeof chrome.runtime.getURL === "function" ? chrome.runtime.getURL("") : `chrome-extension://${chrome.runtime.id}/`;
+    const extensionPrefix = rawPrefix.endsWith("/") ? rawPrefix : `${rawPrefix}/`;
+    const extensionOrigin = extensionPrefix.slice(0, -1);
+    if (sender.origin && sender.origin !== extensionOrigin) {
+        return false;
+    }
+    if (typeof sender.url === "string") {
+        return sender.url.startsWith(extensionPrefix) || sender.url === extensionOrigin;
+    }
+    if (sender.origin && sender.origin === extensionOrigin) {
+        return true;
+    }
+    return !sender.tab;
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (!message || !message.type) return;
+    if (!sender || !chrome.runtime || sender.id !== chrome.runtime.id) {
+        try {
+            if (typeof sendResponse === "function") {
+                sendResponse({
+                    status: "error",
+                    error: "Unauthorized sender"
+                });
+            }
+        } catch (e) {}
+        return false;
+    }
+    if (!message || !message.type) return false;
     switch (message.type) {
       case "videoPresence":
         if (sender && sender.tab && sender.tab.id) {
@@ -455,28 +731,95 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       case "getTabVideoPresence":
         {
-            const tabId = message.tabId;
-            let totalVideos = 0;
-            if (tabId && tabVideoCounts.has(Number(tabId))) {
-                const frameMap = tabVideoCounts.get(Number(tabId));
-                if (frameMap) {
-                    for (const count of frameMap.values()) totalVideos += count;
+            const numericTabId = Number(message.tabId);
+            (async () => {
+                if (stateRestoredPromise) {
+                    try {
+                        await stateRestoredPromise;
+                    } catch (e) {}
                 }
-            }
-            sendResponse({
-                totalVideos: totalVideos
-            });
-            break;
+                let totalVideos = 0;
+                if (numericTabId && tabVideoCounts.has(numericTabId)) {
+                    const frameMap = tabVideoCounts.get(numericTabId);
+                    if (frameMap) {
+                        for (const count of frameMap.values()) totalVideos += count;
+                    }
+                }
+                if (totalVideos > 0) {
+                    try {
+                        sendResponse({
+                            totalVideos: totalVideos
+                        });
+                    } catch (e) {}
+                    return;
+                }
+                if (numericTabId && typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.sendMessage) {
+                    try {
+                        chrome.tabs.sendMessage(numericTabId, {
+                            type: "queryVideoPresence"
+                        }, res => {
+                            if (!chrome.runtime.lastError && res && res.videoCount !== undefined) {
+                                const liveCount = Number(res.videoCount) || 0;
+                                if (liveCount > 0) {
+                                    updateTabVideoPresence(numericTabId, 0, liveCount);
+                                }
+                                try {
+                                    sendResponse({
+                                        totalVideos: liveCount
+                                    });
+                                } catch (e) {}
+                            } else {
+                                try {
+                                    sendResponse({
+                                        totalVideos: 0
+                                    });
+                                } catch (e) {}
+                            }
+                        });
+                        return;
+                    } catch (e) {}
+                }
+                try {
+                    sendResponse({
+                        totalVideos: 0
+                    });
+                } catch (e) {}
+            })();
+            return true;
         }
 
+      case "openOptionsPage":
       case "openSettingsPage":
-        openOrFocusPage("settings");
-        sendResponse({
-            status: "ok"
-        });
+        if (message.type === "openOptionsPage" && typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.openOptionsPage) {
+            chrome.runtime.openOptionsPage(() => {
+                if (chrome.runtime.lastError) {
+                    openOrFocusPage("settings");
+                }
+            });
+        } else {
+            openOrFocusPage("settings");
+        }
+        try {
+            if (typeof sendResponse === "function") {
+                sendResponse({
+                    status: "ok"
+                });
+            }
+        } catch (e) {}
         break;
 
       case "openTipPage":
+        if (!isPrivilegedExtensionSender(sender)) {
+            try {
+                if (typeof sendResponse === "function") {
+                    sendResponse({
+                        status: "error",
+                        error: "Unauthorized sender"
+                    });
+                }
+            } catch (e) {}
+            return false;
+        }
         openOrFocusPage("settings", "#tip", {
             type: "openTipModal"
         });
@@ -485,33 +828,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         });
         break;
 
-      case "openShortcutsPage":
-        openOrFocusPage("settings");
-        sendResponse({
-            status: "ok"
-        });
-        break;
-
       case "getDefaultConfig":
+        if (!isPrivilegedExtensionSender(sender)) {
+            try {
+                if (typeof sendResponse === "function") {
+                    sendResponse({
+                        status: "error",
+                        error: "Unauthorized sender"
+                    });
+                }
+            } catch (e) {}
+            return false;
+        }
         sendResponse({
             config: DEFAULT_CONFIG
         });
         break;
 
       case "supportModalState":
-        chrome.tabs.query({}, tabs => {
-            if (!tabs) return;
-            tabs.forEach(t => {
-                if (t && t.id) {
-                    chrome.tabs.sendMessage(t.id, {
-                        type: "supportModalState",
-                        open: message.open,
-                        duration: message.duration
-                    }, () => {
-                        if (chrome.runtime.lastError) {}
+        if (!isPrivilegedExtensionSender(sender)) {
+            try {
+                if (typeof sendResponse === "function") {
+                    sendResponse({
+                        status: "error",
+                        error: "Unauthorized sender"
                     });
                 }
-            });
+            } catch (e) {}
+            return false;
+        }
+        broadcastToContentTabs({
+            type: "supportModalState",
+            open: message.open,
+            duration: message.duration
         });
         sendResponse({
             status: "ok"
@@ -521,5 +870,5 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       default:
         break;
     }
-    return true;
+    return false;
 });
