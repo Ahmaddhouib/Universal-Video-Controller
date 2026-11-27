@@ -46,7 +46,7 @@
         superSpeed: 2.5,
         holdSpaceSpeedEnabled: true,
         holdSpaceSpeed: 2,
-        persistentSpeedBoostHUD: true,
+        persistentSpeedBoostHUD: false,
         shortSkipDuration: 5,
         longSkipDuration: 10,
         theme: "cyberNeon",
@@ -277,7 +277,8 @@
     function notifyParentOfVideoPresence() {
         if (window === window.top) return;
         try {
-            const hasVideos = !isGloballyPaused && !isDomainExcluded() && activeControllers.size > 0;
+            pruneDisconnectedVideoIframes();
+            const hasVideos = !isGloballyPaused && !isDomainExcluded() && (activeControllers.size > 0 || knownVideoIframes.size > 0);
             const parentOrigin = window.location.ancestorOrigins && window.location.ancestorOrigins[0] ? window.location.ancestorOrigins[0] : "*";
             window.parent.postMessage({
                 type: "gvc_child_frame_presence",
@@ -1284,6 +1285,13 @@
                 clearTimeout(scrollSettledTimer);
                 scrollSettledTimer = null;
             }
+            if (typeof mutationFlushTimer !== "undefined" && mutationFlushTimer) {
+                clearTimeout(mutationFlushTimer);
+                mutationFlushTimer = null;
+            }
+            if (typeof pendingMutationAddedNodes !== "undefined") {
+                pendingMutationAddedNodes.clear();
+            }
             if (typeof reportVideoPresenceTimer !== "undefined" && reportVideoPresenceTimer) {
                 clearTimeout(reportVideoPresenceTimer);
                 reportVideoPresenceTimer = null;
@@ -1354,6 +1362,7 @@
                     passive: false
                 });
                 window.removeEventListener("wheel", onGlobalWheel, true);
+                if (typeof isWheelListenerAttached !== "undefined") isWheelListenerAttached = false;
                 window.removeEventListener("click", onGlobalClickCapture, true);
                 window.removeEventListener("dblclick", onGlobalDblClickCapture, true);
                 if (onGlobalLayoutTransition) {
@@ -1422,9 +1431,93 @@
         }
         return stripped;
     }
+    let resolvedTopUrl = "";
+    let cachedTopUrlRaw = "";
+    let cachedTopUrlParsed = null;
+    function setResolvedTopUrl(url) {
+        if (url && typeof url === "string" && /^https?:|^file:/i.test(url)) {
+            resolvedTopUrl = url;
+            cachedTopUrlRaw = "";
+            cachedTopUrlParsed = null;
+        }
+    }
+    function fetchTopFrameUrl() {
+        return new Promise(resolve => {
+            if (window === window.top) {
+                resolve(window.location.href || "");
+                return;
+            }
+            try {
+                if (!isExtensionValid() || !chrome.runtime || !chrome.runtime.sendMessage) {
+                    resolve("");
+                    return;
+                }
+                chrome.runtime.sendMessage({
+                    type: "getTopFrameUrl"
+                }, res => {
+                    if (chrome.runtime && chrome.runtime.lastError) {
+                        resolve("");
+                        return;
+                    }
+                    if (res && typeof res.url === "string" && res.url) {
+                        setResolvedTopUrl(res.url);
+                        resolve(res.url);
+                    } else {
+                        resolve("");
+                    }
+                });
+            } catch (e) {
+                resolve("");
+            }
+        });
+    }
+    function getEffectivePageLocation() {
+        if (window === window.top) {
+            return window.location;
+        }
+        let rawUrl = resolvedTopUrl;
+        if (!rawUrl && window.location && window.location.ancestorOrigins && window.location.ancestorOrigins.length > 0) {
+            const topOrigin = window.location.ancestorOrigins[window.location.ancestorOrigins.length - 1];
+            if (topOrigin && topOrigin !== "null") {
+                rawUrl = topOrigin;
+            }
+        }
+        if (rawUrl) {
+            if (rawUrl === cachedTopUrlRaw && cachedTopUrlParsed) {
+                return cachedTopUrlParsed;
+            }
+            try {
+                const u = new URL(rawUrl);
+                cachedTopUrlRaw = rawUrl;
+                cachedTopUrlParsed = {
+                    host: u.host || "",
+                    hostname: u.hostname || "",
+                    pathname: u.pathname || "",
+                    protocol: u.protocol || "",
+                    href: u.href || rawUrl
+                };
+                return cachedTopUrlParsed;
+            } catch (e) {}
+        }
+        return window.location;
+    }
+    function syncTabDomainStatus(enabled, excludedDomains) {
+        try {
+            if (!isExtensionValid() || !chrome.runtime || !chrome.runtime.sendMessage) return;
+            chrome.runtime.sendMessage({
+                type: "syncTabDomainStatus",
+                enabled: !!enabled,
+                excludedDomains: Array.isArray(excludedDomains) ? excludedDomains : undefined,
+                sourceToken: frameSessionToken || undefined
+            }, () => {
+                if (chrome.runtime && chrome.runtime.lastError) {}
+            });
+        } catch (e) {}
+    }
     function getDomainCandidates() {
-        const host = (window.location.host || "").toLowerCase();
-        const hostname = (window.location.hostname || (window.location.protocol === "file:" ? "local_file" : "")).toLowerCase();
+        const loc = getEffectivePageLocation();
+        const host = (loc.host || "").toLowerCase();
+        const hostname = (loc.hostname || (loc.protocol === "file:" ? "local_file" : "")).toLowerCase();
         const hostStripped = host.replace(/^www\./, "");
         const hostnameStripped = hostname.replace(/^www\./, "");
         const rootKey = getRootDomain(hostname);
@@ -1453,7 +1546,7 @@
         if (arr.length === 0) return false;
         const candidates = getDomainCandidates();
         const candidateSet = new Set(candidates.map(c => c.toLowerCase()));
-        const path = (window.location.pathname || "").toLowerCase();
+        const path = (getEffectivePageLocation().pathname || "").toLowerCase();
         return arr.some(d => {
             let norm = String(d).toLowerCase().trim().replace(/^https?:\/\//, "");
             if (!norm || BLOCKED_PROTOTYPE_KEYS.has(norm)) return false;
@@ -1478,7 +1571,7 @@
         });
     }
     function isDomainControlsForced() {
-        if (window.location.protocol !== "chrome-extension:") {
+        if (getEffectivePageLocation().protocol !== "chrome-extension:") {
             const rules = currentConfig.siteControlsRules;
             if (rules && matchesDomainRuleList(rules)) {
                 return true;
@@ -1490,7 +1583,7 @@
         return false;
     }
     function isDomainExcluded() {
-        if (window.location.protocol === "chrome-extension:") return false;
+        if (getEffectivePageLocation().protocol === "chrome-extension:") return false;
         if (!currentConfig.excludedDomains || !Array.isArray(currentConfig.excludedDomains)) return false;
         return matchesDomainRuleList(currentConfig.excludedDomains);
     }
@@ -1911,6 +2004,7 @@
                             deactivatedWithoutReload = false;
                         }
                     }
+                    if (typeof syncWheelListener === "function") syncWheelListener();
                     currentConfig.keyboardShortcuts = Object.assign({}, DEFAULT_CONFIG.keyboardShortcuts, changes.config.newValue.keyboardShortcuts || {});
                     if (currentConfig.keyboardShortcuts.forceFullscreen === undefined) {
                         currentConfig.keyboardShortcuts.forceFullscreen = "KeyF";
@@ -2108,7 +2202,7 @@
             autoReactivateTimer = null;
             autoReactivateEndTime = 0;
         }
-        if (window.location.protocol === "chrome-extension:") return false;
+        if (getEffectivePageLocation().protocol === "chrome-extension:") return false;
         const candidates = getDomainCandidates();
         if (candidates.length === 0) return false;
         const candidateSet = new Set(candidates.map(c => c.toLowerCase()));
@@ -2141,6 +2235,7 @@
             releaseAllHoldStates();
             restoreYouTubeSpeedmaster();
         }
+        if (typeof syncWheelListener === "function") syncWheelListener();
         currentConfig.excludedDomains = list;
         selfWriteInProgress = true;
         try {
@@ -2164,6 +2259,7 @@
         }
         activeControllers.forEach(ctrl => ctrl.updateVisibility());
         reportVideoPresence();
+        syncTabDomainStatus(nowActive, list);
         const ctrlToNotify = initiatingCtrl || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
         if (ctrlToNotify && typeof ctrlToNotify.showHUD === "function") {
             ctrlToNotify.showHUD(nowActive ? "Extension Activated" : "Extension Deactivated");
@@ -2189,6 +2285,9 @@
                     });
                     return;
                 } else if (msg.type === "setDomainStatus") {
+                    if (msg.sourceToken && frameSessionToken && msg.sourceToken === frameSessionToken) {
+                        return;
+                    }
                     if (autoReactivateTimer) {
                         clearTimeout(autoReactivateTimer);
                         autoReactivateTimer = null;
@@ -2238,6 +2337,7 @@
                     }
                     activeControllers.forEach(ctrl => ctrl.updateVisibility());
                     reportVideoPresence();
+                    if (typeof syncWheelListener === "function") syncWheelListener();
                     const isExc = isDomainExcluded();
                     const isAct = !isGloballyPaused && !isExc;
                     if (typeof sendResponse === "function") {
@@ -2283,12 +2383,13 @@
                     });
                     return true;
                 } else if (msg.type === "setSiteSpeed") {
-                    const hostname = (window.location.hostname || "").toLowerCase().replace(/^www\./, "");
+                    const effHost = (getEffectivePageLocation().hostname || "").toLowerCase();
+                    const hostname = effHost.replace(/^www\./, "");
                     if (!currentConfig.siteSpeeds) currentConfig.siteSpeeds = {};
                     if (msg.speed === null || msg.speed === undefined || msg.speed === "") {
                         delete currentConfig.siteSpeeds[hostname];
                         delete currentConfig.siteSpeeds["www." + hostname];
-                        delete currentConfig.siteSpeeds[window.location.hostname.toLowerCase()];
+                        delete currentConfig.siteSpeeds[effHost];
                         const rootKey = getRootDomain(hostname);
                         if (rootKey) delete currentConfig.siteSpeeds[rootKey];
                         const rawDef = Number(currentConfig.defaultSpeed);
@@ -2307,12 +2408,13 @@
                         siteSpeed: getDomainSpeed()
                     });
                 } else if (msg.type === "setSiteVolume") {
-                    const hostname = (window.location.hostname || "").toLowerCase().replace(/^www\./, "");
+                    const effHost = (getEffectivePageLocation().hostname || "").toLowerCase();
+                    const hostname = effHost.replace(/^www\./, "");
                     if (!currentConfig.siteVolumes) currentConfig.siteVolumes = {};
                     if (msg.volume === null || msg.volume === undefined) {
                         delete currentConfig.siteVolumes[hostname];
                         delete currentConfig.siteVolumes["www." + hostname];
-                        delete currentConfig.siteVolumes[window.location.hostname.toLowerCase()];
+                        delete currentConfig.siteVolumes[effHost];
                         const rootKey = getRootDomain(hostname);
                         if (rootKey) delete currentConfig.siteVolumes[rootKey];
                         const rawDef = Number(currentConfig.defaultVolume);
@@ -2500,7 +2602,7 @@
             raw: raw
         };
     }
-    const OMNI_CSS = `\n\n:host {\n  all: initial !important;\n  position: absolute !important;\n  top: 0 !important;\n  left: 0 !important;\n  width: 0 !important;\n  height: 0 !important;\n  z-index: 2147483647 !important;\n  pointer-events: none !important;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;\n  font-size: 14px !important;\n  line-height: normal !important;\n  direction: ltr !important;\n  text-align: left !important;\n  letter-spacing: normal !important;\n  user-select: none !important;\n  -webkit-user-select: none !important;\n}\n\n* {\n  box-sizing: border-box;\n}\n\n.omni-container {\n  position: fixed !important;\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  pointer-events: auto !important;\n  z-index: 2147483647 !important;\n  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s;\n  opacity: var(--omni-opacity, 0.90);\n  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.45));\n  visibility: visible;\n  transform: scale(var(--omni-scale, 1.0));\n  transform-origin: top left;\n}\n\n.omni-container::before {\n  display: none;\n  content: "";\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: calc(36px / var(--omni-scale, 1.0));\n  height: calc(36px / var(--omni-scale, 1.0));\n  pointer-events: auto;\n  z-index: 0;\n}\n\n.omni-container.expanded {\n  width: calc(36px / var(--omni-scale, 1.0));\n  min-width: 36px;\n  height: auto;\n  border-radius: 0;\n}\n\n.omni-container.expanded::before {\n  display: block;\n}\n\n.omni-container.position-top-left {\n  transform-origin: top left;\n}\n\n.omni-container.position-top-right {\n  transform-origin: top right;\n}\n\n.omni-container.position-top-right::before {\n  left: auto;\n  right: 0;\n}\n\n.omni-container.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: scale(calc(var(--omni-scale, 1.0) * 0.85)) !important;\n}\n\n.omni-container.hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: scale(calc(var(--omni-scale, 1.0) * 0.85)) !important;\n}\n\n.omni-container.omni-cursor-hidden,\n.omni-container.omni-cursor-hidden * {\n  cursor: none !important;\n}\n\n:host-context(html.omni-cursor-hidden) *,\n:host-context(body.omni-cursor-hidden) * {\n  cursor: none !important;\n}\n\n@keyframes omniPulse {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 transparent; }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 17px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 transparent; }\n}\n\n@keyframes omniPulseHover {\n  0% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 0 transparent; }\n  50% { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.62), 0 0 22px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 0 transparent; }\n}\n\n@keyframes omniPulseExpanded {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8); }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 17px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8); }\n}\n\n@keyframes omniPulseHoverExpanded {\n  0% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8); }\n  50% { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.62), 0 0 22px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8); }\n}\n\n@keyframes omniSubPulse {\n  0% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px currentColor; }\n  50% { box-shadow: 0 3px 14px rgba(0, 0, 0, 0.6), 0 0 16px currentColor; }\n  100% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px currentColor; }\n}\n\n@keyframes omniSubPulseHover {\n  0% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor; }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), 0 0 18px currentColor; }\n  100% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor; }\n}\n\n\n.omni-minimized {\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  background: var(--omni-btn-bg, #181926);\n  border: 1.5px solid var(--omni-active-color, #38bdf8);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);\n  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s, box-shadow 0.2s;\n  overflow: hidden;\n  position: relative;\n  z-index: 5;\n  pointer-events: auto;\n}\n\n.omni-minimized:hover {\n  transform: scale(1.18);\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);\n  background: var(--omni-btn-hover-bg, #24273a);\n}\n\n.omni-minimized.omni-pulsing {\n  animation: omniPulse 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-minimized.omni-pulsing:hover {\n  animation: omniPulseHover 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n\n.omni-container.expanded .omni-minimized {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8);\n}\n\n.omni-container.expanded .omni-minimized:hover {\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8);\n}\n\n.omni-container.expanded .omni-minimized.omni-pulsing {\n  animation: omniPulseExpanded 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-container.expanded .omni-minimized.omni-pulsing:hover {\n  animation: omniPulseHoverExpanded 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n\n.omni-sub-btn.omni-pulsing {\n  animation: omniSubPulse 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-sub-btn.omni-pulsing:hover {\n  animation: omniSubPulseHover 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-minimized svg {\n  width: 16px;\n  height: 16px;\n  fill: var(--omni-active-color, #38bdf8);\n  transform-origin: center;\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-minimized:hover svg {\n  transform: rotate(120deg);\n}\n\n\n.omni-sub-controls {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  margin-top: 8px;\n  padding-bottom: 6px;\n  width: 32px;\n  opacity: 0;\n  visibility: hidden;\n  pointer-events: none;\n  transform-origin: top center;\n  transform: translateY(-20px) scale(0.75);\n  transition: opacity 0.20s cubic-bezier(0.4, 0, 1, 1), transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.22s;\n  position: relative;\n  z-index: 1;\n}\n\n.omni-sub-controls.visible {\n  opacity: 1;\n  visibility: visible;\n  pointer-events: auto;\n  transform-origin: top center;\n  transform: translateY(0) scale(1);\n  transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.24s;\n}\n\n.omni-container.position-top-right .omni-sub-controls {\n  align-items: center;\n}\n\n.omni-container.position-top-left .omni-sub-controls {\n  align-items: center;\n}\n\n@keyframes omniTriggerFlash {\n  0% { transform: scale(1); filter: brightness(1); }\n  50% { transform: scale(0.92); filter: brightness(1.5) drop-shadow(0 0 10px var(--omni-active-color, #38bdf8)); }\n  100% { transform: scale(1); filter: brightness(1); }\n}\n\n.omni-minimized.trigger-flash {\n  animation: omniTriggerFlash 0.28s ease-out;\n}\n\n\n.omni-sub-btn {\n  width: 26px;\n  height: 26px;\n  border-radius: 50%;\n  background: var(--omni-btn-bg, #181926);\n  border: 1.5px solid var(--omni-controls-color, #38bdf8);\n  color: var(--omni-controls-color, #38bdf8);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  padding: 0;\n  outline: none;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px color-mix(in srgb, var(--omni-controls-color, #38bdf8) 45%, transparent);\n  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;\n  flex-shrink: 0;\n  line-height: 1;\n  position: relative;\n  box-sizing: border-box;\n}\n\n.omni-sub-btn svg {\n  width: 14px;\n  height: 14px;\n  fill: currentColor;\n  display: block;\n}\n\n.omni-sub-btn[data-control="loop"] svg {\n  fill: none;\n  stroke: currentColor;\n  stroke-width: 2.6;\n}\n\n\n.omni-sub-btn:hover {\n  transform: scale(1.18) translateY(-1px);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n  background: var(--omni-btn-hover-bg, #24273a);\n}\n\n.omni-sub-btn[data-control="loop"]:hover {\n  transform: rotate(180deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="settings"]:hover {\n  transform: rotate(60deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="speed"]:hover,\n.omni-sub-btn[data-control="volume"]:hover,\n.omni-sub-btn[data-control="pip"]:hover,\n.omni-sub-btn[data-control="progressBar"]:hover {\n  transform: scale(1.18) translateY(-1px);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="hide"]:hover {\n  transform: rotate(180deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n@keyframes omniBtnPopGlow {\n  0% { transform: scale(1); }\n  50% { transform: scale(1.22) translateY(-1px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1); }\n}\n\n@keyframes omniBtnSpinLoop {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.24) rotate(180deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px currentColor; background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(360deg); }\n}\n\n@keyframes omniBtnSpin180 {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.2) rotate(180deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(0deg); }\n}\n\n@keyframes omniBtnSpinSettings {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.2) rotate(60deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(0deg); }\n}\n\n.omni-sub-btn.trigger-anim {\n  animation: omniBtnPopGlow 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="loop"].trigger-anim {\n  animation: omniBtnSpinLoop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="hide"].trigger-anim {\n  animation: omniBtnSpin180 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="settings"].trigger-anim {\n  animation: omniBtnSpinSettings 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n\n.omni-sub-btn[data-control="loop"].is-looping,\n.omni-sub-btn[data-control="speed"].is-active,\n.omni-sub-btn[data-control="volume"].is-muted,\n.omni-sub-btn[data-control="pip"].is-active,\n.omni-sub-btn[data-control="progressBar"].is-active,\n.omni-sub-btn.is-looping,\n.omni-sub-btn.is-active,\n.omni-sub-btn.is-muted {\n  border-color: var(--omni-state-color, #a855f7) !important;\n  color: var(--omni-state-color, #a855f7) !important;\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 22%, var(--omni-btn-bg, #181926)) !important;\n  box-shadow: 0 0 10px var(--omni-state-color, #a855f7);\n}\n\n.omni-sub-btn[data-control="loop"].is-looping:hover,\n.omni-sub-btn[data-control="speed"].is-active:hover,\n.omni-sub-btn[data-control="volume"].is-muted:hover,\n.omni-sub-btn[data-control="pip"].is-active:hover,\n.omni-sub-btn[data-control="progressBar"].is-active:hover,\n.omni-sub-btn.is-looping:hover,\n.omni-sub-btn.is-active:hover,\n.omni-sub-btn.is-muted:hover {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7);\n  border-color: var(--omni-state-color, #a855f7) !important;\n  color: var(--omni-state-color, #a855f7) !important;\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 32%, var(--omni-btn-bg, #181926)) !important;\n}\n\n\n.omni-sub-btn.is-looping.omni-pulsing,\n.omni-sub-btn.is-active.omni-pulsing,\n.omni-sub-btn.is-muted.omni-pulsing {\n  animation: omniSubPulseActive 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-sub-btn.is-looping.omni-pulsing:hover,\n.omni-sub-btn.is-active.omni-pulsing:hover,\n.omni-sub-btn.is-muted.omni-pulsing:hover {\n  animation: omniSubPulseActiveHover 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n@keyframes omniSubPulseActive {\n  0% { box-shadow: 0 0 10px var(--omni-state-color, #a855f7); }\n  50% { box-shadow: 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 18px var(--omni-state-color, #a855f7); }\n  100% { box-shadow: 0 0 10px var(--omni-state-color, #a855f7); }\n}\n\n@keyframes omniSubPulseActiveHover {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7); }\n  50% { box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65), 0 0 22px var(--omni-state-color, #a855f7); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7); }\n}\n\n\n.omni-sub-btn.is-expanded:not(.is-looping):not(.is-active):not(.is-muted) {\n  border-color: var(--omni-controls-color, #38bdf8);\n  background: color-mix(in srgb, var(--omni-controls-color, #38bdf8) 20%, var(--omni-btn-bg, #181926));\n  box-shadow: 0 0 8px var(--omni-controls-color, #38bdf8);\n}\n\n\n.omni-hud {\n  position: fixed;\n  top: 24px;\n  left: 50%;\n  max-width: calc(100% - 24px);\n  box-sizing: border-box;\n  white-space: nowrap;\n  transform: translateX(-50%) translateY(-6px) scale(var(--omni-hud-scale, 1));\n  transform-origin: center top;\n  background: transparent;\n  border: none;\n  color: #ffffff;\n  padding: 0;\n  border-radius: 0;\n  font-size: 14px;\n  font-weight: 700;\n  letter-spacing: 0.3px;\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  box-shadow: none;\n  backdrop-filter: none;\n  -webkit-backdrop-filter: none;\n  pointer-events: none;\n  opacity: 0;\n  text-shadow: 0 0 8px color-mix(in srgb, var(--omni-active-color, #38bdf8) 45%, transparent),\n               0 1px 2px rgba(0, 0, 0, 0.9),\n               0 2px 5px rgba(0, 0, 0, 0.85);\n  transition: opacity 0.25s ease-out, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);\n  z-index: 2147483647 !important;\n}\n\n.omni-hud.active {\n  opacity: var(--omni-opacity, 0.95);\n  transform: translateX(-50%) translateY(0) scale(var(--omni-hud-scale, 1));\n}\n\n.omni-hud .hud-icon {\n  position: relative;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--omni-active-color, #38bdf8) 45%, transparent)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));\n}\n\n.omni-hud .hud-icon-omni,\n.omni-hud .hud-icon-pause {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.omni-hud .hud-icon-pause {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  visibility: hidden;\n  opacity: 0;\n}\n\n.omni-hud.is-paused .hud-icon-omni {\n  visibility: hidden;\n  opacity: 0;\n}\n\n.omni-hud.is-paused .hud-icon-pause {\n  visibility: visible;\n  opacity: 1;\n}\n\n.omni-hud .hud-icon svg {\n  width: 17px;\n  height: 17px;\n  fill: var(--omni-active-color, #38bdf8);\n  transform-origin: center;\n  will-change: transform;\n}\n\n.omni-hud .hud-icon-omni svg {\n  transform: rotate(0deg);\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-hud .hud-icon-pause svg {\n  transform: none !important;\n  transition: none !important;\n}\n\n.omni-hud .hud-icon svg.is-spinning {\n  animation: omniHudTriangleSpin 0.48s linear infinite !important;\n  transition: none !important;\n}\n\n.omni-hud .hud-icon svg.is-spinning.reverse {\n  animation: omniHudTriangleSpinReverse 0.48s linear infinite !important;\n  transition: none !important;\n}\n\n@keyframes omniHudTriangleSpin {\n  0% {\n    transform: rotate(0deg);\n  }\n  100% {\n    transform: rotate(360deg);\n  }\n}\n\n@keyframes omniHudTriangleSpinReverse {\n  0% {\n    transform: rotate(0deg);\n  }\n  100% {\n    transform: rotate(-360deg);\n  }\n}\n\n\n\n.omni-sub-item {\n  position: relative;\n  width: 26px;\n  height: 26px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n\n.omni-loop-bar,\n.omni-speed-bar,\n.omni-volume-bar {\n  position: absolute;\n  top: 50%;\n  transform: translateY(-50%);\n  display: flex;\n  align-items: center;\n  height: 28px;\n  box-sizing: border-box;\n  gap: 6px;\n  background: var(--omni-panel-bg, rgba(24, 25, 38, 0.95));\n  border: 1px solid var(--omni-panel-border, rgba(255, 255, 255, 0.18));\n  color: var(--omni-text-color, #ffffff);\n  border-radius: 6px;\n  padding: 3px 8px;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);\n  backdrop-filter: blur(10px);\n  -webkit-backdrop-filter: blur(10px);\n  white-space: nowrap;\n  z-index: 2147483647 !important;\n  pointer-events: auto;\n  user-select: none;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;\n  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);\n  max-width: calc(100vw - 48px);\n}\n\n.omni-container.position-top-left:not(.flyout-left) .omni-loop-bar,\n.omni-container.position-top-left:not(.flyout-left) .omni-speed-bar,\n.omni-container.position-top-left:not(.flyout-left) .omni-volume-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-loop-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-speed-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-volume-bar,\n.omni-container.flyout-right .omni-loop-bar,\n.omni-container.flyout-right .omni-speed-bar,\n.omni-container.flyout-right .omni-volume-bar {\n  left: calc(100% + 10px);\n  right: auto;\n  transform-origin: left center;\n}\n\n.omni-container.position-top-right:not(.flyout-right) .omni-loop-bar,\n.omni-container.position-top-right:not(.flyout-right) .omni-speed-bar,\n.omni-container.position-top-right:not(.flyout-right) .omni-volume-bar,\n.omni-container.flyout-left .omni-loop-bar,\n.omni-container.flyout-left .omni-speed-bar,\n.omni-container.flyout-left .omni-volume-bar {\n  right: calc(100% + 10px);\n  left: auto;\n  transform-origin: right center;\n}\n\n.omni-loop-bar.collapsed,\n.omni-speed-bar.collapsed,\n.omni-volume-bar.collapsed {\n  display: none !important;\n}\n\n\n.omni-speed-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 105px;\n  height: 4px;\n  flex-shrink: 0;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  outline: none;\n  margin: 0;\n  padding: 0;\n  cursor: pointer;\n}\n\n.omni-speed-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n  transition: transform 0.1s, box-shadow 0.1s;\n}\n\n.omni-speed-slider::-webkit-slider-thumb:hover {\n  transform: scale(1.2);\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8);\n}\n\n.omni-speed-slider::-moz-range-thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n}\n\n.omni-speed-readout {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 11px;\n  font-weight: 700;\n  min-width: 44px;\n  flex-shrink: 0;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: -0.2px;\n}\n\n.omni-speed-presets {\n  display: flex;\n  align-items: center;\n  flex-shrink: 0;\n  gap: 3px;\n}\n\n.omni-preset-btn {\n  background: var(--omni-preset-bg, rgba(255, 255, 255, 0.1));\n  border: 1px solid var(--omni-preset-border, rgba(255, 255, 255, 0.2));\n  border-radius: 4px;\n  color: var(--omni-preset-color, #e4e4e7);\n  font-size: 10px;\n  font-weight: 600;\n  padding: 2px 5px;\n  height: 20px;\n  line-height: 14px;\n  box-sizing: border-box;\n  cursor: pointer;\n  transition: all 0.15s ease;\n  user-select: none;\n}\n\n.omni-preset-btn:hover {\n  background: rgba(56, 189, 248, 0.25);\n  border-color: var(--omni-active-color, #38bdf8);\n  color: #ffffff;\n  transform: translateY(-1px);\n}\n\n.omni-preset-btn:active {\n  transform: translateY(0);\n}\n\n.omni-preset-btn.is-active {\n  background: var(--omni-active-color, #38bdf8);\n  border-color: #ffffff;\n  color: #0f111a;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n\n.omni-volume-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 105px;\n  height: 4px;\n  flex-shrink: 0;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  outline: none;\n  margin: 0;\n  padding: 0;\n  cursor: pointer;\n}\n\n.omni-volume-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n  transition: transform 0.1s, box-shadow 0.1s;\n}\n\n.omni-volume-slider::-webkit-slider-thumb:hover {\n  transform: scale(1.2);\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8);\n}\n\n.omni-volume-slider::-moz-range-thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n}\n\n.omni-volume-readout {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 11px;\n  font-weight: 700;\n  min-width: 44px;\n  flex-shrink: 0;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: -0.2px;\n}\n\n.omni-loop-label {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 12px;\n  font-weight: 700;\n  letter-spacing: -0.2px;\n}\n\n.omni-loop-colon {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 13px;\n  font-weight: 700;\n  line-height: 1;\n}\n\n.omni-loop-input {\n  width: 26px;\n  height: 20px;\n  background: #ffffff;\n  color: #000000;\n  border: 1px solid #d1d5db;\n  border-radius: 2px;\n  font-size: 12px;\n  font-weight: 700;\n  text-align: center;\n  padding: 0;\n  outline: none;\n  font-family: inherit;\n  -moz-appearance: textfield;\n  appearance: textfield;\n}\n\n.omni-loop-input::-webkit-outer-spin-button,\n.omni-loop-input::-webkit-inner-spin-button {\n  -webkit-appearance: none;\n  appearance: none;\n  margin: 0;\n}\n\n.omni-loop-input:focus {\n  border-color: #3b82f6;\n  box-shadow: 0 0 0 1px #3b82f6;\n}\n\n\n.omni-loop-switch,\n.omni-volume-switch {\n  position: relative;\n  display: inline-block;\n  width: 30px;\n  height: 17px;\n  margin-right: 2px;\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n.omni-loop-switch input,\n.omni-volume-switch input {\n  opacity: 0;\n  width: 0;\n  height: 0;\n}\n\n.omni-loop-slider,\n.omni-volume-slider-knob {\n  position: absolute;\n  cursor: pointer;\n  top: 0;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  background-color: #4b5563;\n  transition: 0.22s ease;\n  border-radius: 17px;\n}\n\n.omni-loop-slider:before,\n.omni-volume-slider-knob:before {\n  position: absolute;\n  content: "";\n  height: 13px;\n  width: 13px;\n  left: 2px;\n  bottom: 2px;\n  background-color: white;\n  transition: 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);\n  border-radius: 50%;\n  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);\n}\n\n.omni-loop-switch input:checked + .omni-loop-slider {\n  background-color: var(--omni-state-color, #f43f5e);\n  box-shadow: 0 0 6px var(--omni-state-color, #f43f5e);\n}\n\n.omni-volume-switch input:checked + .omni-volume-slider-knob {\n  background-color: var(--omni-state-color, #f43f5e);\n  box-shadow: 0 0 6px var(--omni-state-color, #f43f5e);\n}\n\n.omni-loop-switch input:checked + .omni-loop-slider:before,\n.omni-volume-switch input:checked + .omni-volume-slider-knob:before {\n  transform: translateX(13px);\n}\n\n\n.omni-controls-bar {\n  position: fixed !important;\n  height: 30px;\n  background: var(--omni-btn-bg, rgba(18, 20, 32, 0.90));\n  opacity: var(--omni-opacity, 0.90);\n  transform: scale(var(--omni-scale, 1.0));\n  transform-origin: bottom left;\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  border: 1px solid rgba(255, 255, 255, 0.16);\n  border-radius: 9px;\n  display: flex;\n  align-items: center;\n  padding: 0 8px;\n  gap: 6px;\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(0, 0, 0, 0.4);\n  z-index: 2147483647 !important;\n  pointer-events: auto;\n  user-select: none;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;\n  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), left 0.18s ease, width 0.18s ease;\n  box-sizing: border-box;\n  min-width: min-content;\n}\n\n.omni-controls-bar.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: translateY(6px) scale(calc(var(--omni-scale, 1.0) * 0.96)) !important;\n}\n\n.omni-controls-bar.hidden {\n  display: none !important;\n}\n\n.omni-cbar-btn {\n  background: transparent;\n  border: none;\n  padding: 0;\n  width: 24px;\n  height: 24px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 5px;\n  cursor: pointer;\n  color: #e2e8f0;\n  transition: background 0.15s, color 0.15s, transform 0.1s;\n  flex-shrink: 0;\n  position: relative;\n}\n\n.omni-cbar-btn::before {\n  content: "";\n  position: absolute;\n  top: -4px;\n  bottom: -4px;\n  left: -4px;\n  right: -4px;\n  pointer-events: auto;\n}\n\n.omni-cbar-btn svg,\n.omni-cbar-btn svg * {\n  width: 14px;\n  height: 14px;\n  fill: currentColor;\n  transition: fill 0.15s ease;\n  pointer-events: none !important;\n}\n\n.omni-cbar-btn:hover {\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-cbar-btn:active {\n  transform: scale(0.96);\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn {\n  opacity: 0.60;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn.is-active {\n  opacity: 1;\n  color: var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn:hover {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-cc-btn.is-active {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-btn.omni-cbar-cc-settings-btn {\n  opacity: 0.60;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-cc-settings-btn:hover,\n.omni-cbar-btn.omni-cbar-cc-settings-btn.is-open {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-cc-settings-btn.is-open {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn {\n  opacity: 0.65;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn.is-active {\n  opacity: 1;\n  color: var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn:hover {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-lock-btn.is-active {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-time {\n  font-size: 10.5px;\n  font-weight: 700;\n  color: var(--omni-text-color, #f1f5f9);\n  letter-spacing: -0.2px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  user-select: none;\n  flex-shrink: 0;\n}\n\n.omni-cbar-timeline-wrap {\n  flex: 1;\n  min-width: 60px;\n  height: 18px;\n  display: flex;\n  align-items: center;\n  position: relative;\n  cursor: pointer;\n  touch-action: none;\n}\n\n.omni-cbar-timeline-track {\n  width: 100%;\n  height: 3px;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  position: relative;\n  transition: height 0.15s ease;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-timeline-track,\n.omni-cbar-timeline-wrap.scrubbing .omni-cbar-timeline-track {\n  height: 4.5px;\n}\n\n.omni-cbar-buffered {\n  position: absolute;\n  top: 0;\n  left: 0;\n  height: 100%;\n  background: rgba(255, 255, 255, 0.35);\n  border-radius: 2px;\n  width: 0%;\n  pointer-events: none;\n}\n\n.omni-cbar-progress {\n  position: absolute;\n  top: 0;\n  left: 0;\n  height: 100%;\n  background: var(--omni-active-color, #38bdf8);\n  border-radius: 2px;\n  width: 0%;\n  pointer-events: none;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-thumb {\n  position: absolute;\n  top: 50%;\n  left: 0%;\n  transform: translate(-50%, -50%) scale(0);\n  width: 9px;\n  height: 9px;\n  border-radius: 50%;\n  background: #ffffff;\n  border: 1.5px solid var(--omni-active-color, #38bdf8);\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  pointer-events: none;\n  transition: transform 0.15s ease;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-thumb,\n.omni-cbar-timeline-wrap.scrubbing .omni-cbar-thumb {\n  transform: translate(-50%, -50%) scale(1);\n}\n\n.omni-cbar-time-tooltip {\n  position: absolute;\n  bottom: calc(100% + 5px);\n  left: 0;\n  transform: translateX(-50%);\n  background: var(--omni-tooltip-bg, rgba(15, 17, 26, 0.95));\n  border: 1px solid var(--omni-tooltip-border, rgba(255, 255, 255, 0.2));\n  color: var(--omni-tooltip-color, #ffffff);\n  font-size: 10px;\n  font-weight: 700;\n  padding: 2px 6px;\n  border-radius: 4px;\n  pointer-events: none;\n  opacity: 0;\n  transition: opacity 0.1s ease;\n  white-space: nowrap;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-time-tooltip {\n  opacity: 1;\n}\n\n.omni-cbar-vol-slider-wrap {\n  width: 0px;\n  overflow: hidden;\n  transition: width 0.2s ease, margin 0.2s ease;\n  display: flex;\n  align-items: center;\n}\n\n.omni-cbar-vol-wrap:hover .omni-cbar-vol-slider-wrap,\n.omni-cbar-vol-wrap.active .omni-cbar-vol-slider-wrap {\n  width: 55px;\n  margin-left: 4px;\n  margin-right: 2px;\n}\n\n.omni-cbar-vol-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 55px;\n  height: 4px;\n  background: rgba(255, 255, 255, 0.25);\n  border-radius: 2px;\n  outline: none;\n  cursor: pointer;\n  margin: 0;\n  padding: 0;\n}\n\n.omni-cbar-vol-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 10px;\n  height: 10px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  cursor: pointer;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n\n.omni-controls-bar.is-compact {\n  padding: 0 6px !important;\n  gap: 4px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-lock-btn,\n.omni-controls-bar.is-compact .omni-cbar-fs-btn,\n.omni-controls-bar.is-compact .omni-cbar-cc-settings-btn {\n  display: none !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-btn {\n  width: 22px !important;\n  height: 22px !important;\n  border-radius: 4px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-btn svg,\n.omni-controls-bar.is-compact .omni-cbar-btn svg * {\n  width: 12px !important;\n  height: 12px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-timeline-wrap {\n  min-width: 36px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-time {\n  font-size: 10px !important;\n}\n\n\n.omni-controls-bar.is-ultra-compact {\n  padding: 0 4px !important;\n  gap: 3px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn::before {\n  left: -1px !important;\n  right: -1px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-dur-time,\n.omni-controls-bar.is-ultra-compact .omni-cbar-cc-btn {\n  display: none !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn {\n  width: 20px !important;\n  height: 20px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn svg,\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn svg * {\n  width: 11px !important;\n  height: 11px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-timeline-wrap {\n  min-width: 26px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-time {\n  font-size: 9.5px !important;\n}\n\n\n.omni-controls-bar.is-micro .omni-cbar-hide-btn {\n  display: none !important;\n}\n\n\n.omni-controls-bar.is-fullscreen {\n  height: 48px !important;\n  border-radius: 12px !important;\n  padding: 0 16px !important;\n  gap: 12px !important;\n  transform: none !important;\n  backdrop-filter: blur(18px) !important;\n  -webkit-backdrop-filter: blur(18px) !important;\n  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.75), 0 0 16px rgba(0, 0, 0, 0.45) !important;\n}\n\n.omni-controls-bar.is-fullscreen.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: translateY(10px) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-btn {\n  width: 34px !important;\n  height: 34px !important;\n  border-radius: 7px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-btn svg,\n.omni-controls-bar.is-fullscreen .omni-cbar-btn svg * {\n  width: 18px !important;\n  height: 18px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-time {\n  font-size: 13.5px !important;\n  font-weight: 700 !important;\n  letter-spacing: 0px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap {\n  height: 28px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-track {\n  height: 6px !important;\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap:hover .omni-cbar-timeline-track,\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap.scrubbing .omni-cbar-timeline-track {\n  height: 9px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-buffered,\n.omni-controls-bar.is-fullscreen .omni-cbar-progress {\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-progress {\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-thumb {\n  width: 14px !important;\n  height: 14px !important;\n  border-width: 2px !important;\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-time-tooltip {\n  font-size: 12px !important;\n  padding: 3px 8px !important;\n  bottom: calc(100% + 8px) !important;\n  border-radius: 5px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-wrap:hover .omni-cbar-vol-slider-wrap,\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-wrap.active .omni-cbar-vol-slider-wrap {\n  width: 75px !important;\n  margin-left: 6px !important;\n  margin-right: 4px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-slider {\n  width: 75px !important;\n  height: 6px !important;\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-slider::-webkit-slider-thumb {\n  width: 13px !important;\n  height: 13px !important;\n}\n\n\n\n.omni-container.no-glow .omni-minimized,\n.omni-container.no-glow.expanded .omni-minimized {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-minimized:hover,\n.omni-container.no-glow.expanded .omni-minimized:hover {\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-minimized.omni-pulsing,\n.omni-container.no-glow.expanded .omni-minimized.omni-pulsing {\n  animation: none !important;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-minimized.omni-pulsing:hover,\n.omni-container.no-glow.expanded .omni-minimized.omni-pulsing:hover {\n  animation: none !important;\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-minimized.trigger-flash {\n  animation: none !important;\n}\n\n.omni-container.no-glow .omni-sub-btn,\n.omni-container.no-glow .omni-sub-btn.is-expanded,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"].is-looping,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"].is-active,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"].is-muted,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"].is-active,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"].is-active,\n.omni-container.no-glow .omni-sub-btn.is-looping,\n.omni-container.no-glow .omni-sub-btn.is-active,\n.omni-container.no-glow .omni-sub-btn.is-muted {\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-sub-btn:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="hide"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="settings"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"].is-muted:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn.is-looping:hover,\n.omni-container.no-glow .omni-sub-btn.is-active:hover,\n.omni-container.no-glow .omni-sub-btn.is-muted:hover {\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-sub-btn.omni-pulsing,\n.omni-container.no-glow .omni-sub-btn.omni-pulsing:hover,\n.omni-container.no-glow .omni-sub-btn.trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"].trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="hide"].trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="settings"].trigger-anim {\n  animation: none !important;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-speed-slider::-webkit-slider-thumb,\n.omni-container.no-glow .omni-speed-slider::-webkit-slider-thumb:hover,\n.omni-container.no-glow .omni-speed-slider::-moz-range-thumb,\n.omni-container.no-glow .omni-volume-slider::-webkit-slider-thumb,\n.omni-container.no-glow .omni-volume-slider::-webkit-slider-thumb:hover,\n.omni-container.no-glow .omni-volume-slider::-moz-range-thumb,\n.omni-container.no-glow .omni-loop-switch input:checked + .omni-loop-slider,\n.omni-container.no-glow .omni-volume-switch input:checked + .omni-volume-slider-knob,\n.omni-container.no-glow .omni-preset-btn.is-active,\n.omni-controls-bar.no-glow .omni-cbar-progress,\n.omni-controls-bar.no-glow .omni-cbar-thumb,\n.omni-controls-bar.no-glow .omni-cbar-vol-slider::-webkit-slider-thumb {\n  box-shadow: none !important;\n}\n\n.omni-hud.no-glow {\n  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 2px 5px rgba(0, 0, 0, 0.85) !important;\n}\n\n.omni-hud.no-glow .hud-icon {\n  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) !important;\n}\n\n`;
+    const OMNI_CSS = `\n\n:host {\n  all: initial !important;\n  position: absolute !important;\n  top: 0 !important;\n  left: 0 !important;\n  width: 0 !important;\n  height: 0 !important;\n  z-index: 2147483647 !important;\n  pointer-events: none !important;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;\n  font-size: 14px !important;\n  line-height: normal !important;\n  direction: ltr !important;\n  text-align: left !important;\n  letter-spacing: normal !important;\n  user-select: none !important;\n  -webkit-user-select: none !important;\n}\n\n* {\n  box-sizing: border-box;\n}\n\n.omni-container {\n  position: fixed !important;\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  pointer-events: auto !important;\n  z-index: 2147483647 !important;\n  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s;\n  opacity: var(--omni-opacity, 0.90);\n  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.45));\n  visibility: visible;\n  transform: scale(var(--omni-scale, 1.0));\n  transform-origin: top left;\n}\n\n.omni-container::before {\n  display: none;\n  content: "";\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: calc(36px / var(--omni-scale, 1.0));\n  height: calc(36px / var(--omni-scale, 1.0));\n  pointer-events: auto;\n  z-index: 0;\n}\n\n.omni-container.expanded {\n  width: calc(36px / var(--omni-scale, 1.0));\n  min-width: 36px;\n  height: auto;\n  border-radius: 0;\n}\n\n.omni-container.expanded::before {\n  display: block;\n}\n\n.omni-container.position-top-left {\n  transform-origin: top left;\n}\n\n.omni-container.position-top-right {\n  transform-origin: top right;\n}\n\n.omni-container.position-top-right::before {\n  left: auto;\n  right: 0;\n}\n\n.omni-container.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: scale(calc(var(--omni-scale, 1.0) * 0.85)) !important;\n}\n\n.omni-container.hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: scale(calc(var(--omni-scale, 1.0) * 0.85)) !important;\n}\n\n.omni-container.omni-cursor-hidden,\n.omni-container.omni-cursor-hidden * {\n  cursor: none !important;\n}\n\n:host-context(html.omni-cursor-hidden) *,\n:host-context(body.omni-cursor-hidden) * {\n  cursor: none !important;\n}\n\n@keyframes omniPulse {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 transparent; }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 17px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 transparent; }\n}\n\n@keyframes omniPulseHover {\n  0% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 0 transparent; }\n  50% { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.62), 0 0 22px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 0 transparent; }\n}\n\n@keyframes omniPulseExpanded {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8); }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 17px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8); }\n}\n\n@keyframes omniPulseHoverExpanded {\n  0% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8); }\n  50% { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.62), 0 0 22px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8); }\n}\n\n@keyframes omniSubPulse {\n  0% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px currentColor; }\n  50% { box-shadow: 0 3px 14px rgba(0, 0, 0, 0.6), 0 0 16px currentColor; }\n  100% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px currentColor; }\n}\n\n@keyframes omniSubPulseHover {\n  0% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor; }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), 0 0 18px currentColor; }\n  100% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor; }\n}\n\n\n.omni-minimized {\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  background: var(--omni-btn-bg, #181926);\n  border: 1.5px solid var(--omni-active-color, #38bdf8);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);\n  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s, box-shadow 0.2s;\n  overflow: hidden;\n  position: relative;\n  z-index: 5;\n  pointer-events: auto;\n}\n\n.omni-minimized:hover {\n  transform: scale(1.18);\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);\n  background: var(--omni-btn-hover-bg, #24273a);\n}\n\n.omni-minimized.omni-pulsing {\n  animation: omniPulse 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-minimized.omni-pulsing:hover {\n  animation: omniPulseHover 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n\n.omni-container.expanded .omni-minimized {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8);\n}\n\n.omni-container.expanded .omni-minimized:hover {\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8);\n}\n\n.omni-container.expanded .omni-minimized.omni-pulsing {\n  animation: omniPulseExpanded 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-container.expanded .omni-minimized.omni-pulsing:hover {\n  animation: omniPulseHoverExpanded 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n\n.omni-sub-btn.omni-pulsing {\n  animation: omniSubPulse 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-sub-btn.omni-pulsing:hover {\n  animation: omniSubPulseHover 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-minimized svg {\n  width: 16px;\n  height: 16px;\n  fill: var(--omni-active-color, #38bdf8);\n  transform-origin: center;\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-minimized:hover svg {\n  transform: rotate(120deg);\n}\n\n\n.omni-sub-controls {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  margin-top: 8px;\n  padding-bottom: 6px;\n  width: 32px;\n  opacity: 0;\n  visibility: hidden;\n  pointer-events: none;\n  transform-origin: top center;\n  transform: translateY(-20px) scale(0.75);\n  transition: opacity 0.20s cubic-bezier(0.4, 0, 1, 1), transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.22s;\n  position: relative;\n  z-index: 1;\n}\n\n.omni-sub-controls.visible {\n  opacity: 1;\n  visibility: visible;\n  pointer-events: auto;\n  transform-origin: top center;\n  transform: translateY(0) scale(1);\n  transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.24s;\n}\n\n.omni-container.position-top-right .omni-sub-controls {\n  align-items: center;\n}\n\n.omni-container.position-top-left .omni-sub-controls {\n  align-items: center;\n}\n\n@keyframes omniTriggerFlash {\n  0% { transform: scale(1); filter: brightness(1); }\n  50% { transform: scale(0.92); filter: brightness(1.5) drop-shadow(0 0 10px var(--omni-active-color, #38bdf8)); }\n  100% { transform: scale(1); filter: brightness(1); }\n}\n\n.omni-minimized.trigger-flash {\n  animation: omniTriggerFlash 0.28s ease-out;\n}\n\n\n.omni-sub-btn {\n  width: 26px;\n  height: 26px;\n  border-radius: 50%;\n  background: var(--omni-btn-bg, #181926);\n  border: 1.5px solid var(--omni-controls-color, #38bdf8);\n  color: var(--omni-controls-color, #38bdf8);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  padding: 0;\n  outline: none;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px color-mix(in srgb, var(--omni-controls-color, #38bdf8) 45%, transparent);\n  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;\n  flex-shrink: 0;\n  line-height: 1;\n  position: relative;\n  box-sizing: border-box;\n}\n\n.omni-sub-btn svg {\n  width: 14px;\n  height: 14px;\n  fill: currentColor;\n  display: block;\n}\n\n.omni-sub-btn[data-control="loop"] svg {\n  fill: none;\n  stroke: currentColor;\n  stroke-width: 2.6;\n}\n\n\n.omni-sub-btn:hover {\n  transform: scale(1.18) translateY(-1px);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n  background: var(--omni-btn-hover-bg, #24273a);\n}\n\n.omni-sub-btn[data-control="loop"]:hover {\n  transform: rotate(180deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="settings"]:hover {\n  transform: rotate(60deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="speed"]:hover,\n.omni-sub-btn[data-control="volume"]:hover,\n.omni-sub-btn[data-control="pip"]:hover,\n.omni-sub-btn[data-control="progressBar"]:hover {\n  transform: scale(1.18) translateY(-1px);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="hide"]:hover {\n  transform: rotate(180deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n@keyframes omniBtnPopGlow {\n  0% { transform: scale(1); }\n  50% { transform: scale(1.22) translateY(-1px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1); }\n}\n\n@keyframes omniBtnSpinLoop {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.24) rotate(180deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px currentColor; background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(360deg); }\n}\n\n@keyframes omniBtnSpin180 {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.2) rotate(180deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(0deg); }\n}\n\n@keyframes omniBtnSpinSettings {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.2) rotate(60deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(0deg); }\n}\n\n.omni-sub-btn.trigger-anim {\n  animation: omniBtnPopGlow 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="loop"].trigger-anim {\n  animation: omniBtnSpinLoop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="hide"].trigger-anim {\n  animation: omniBtnSpin180 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="settings"].trigger-anim {\n  animation: omniBtnSpinSettings 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n\n.omni-sub-btn[data-control="loop"].is-looping,\n.omni-sub-btn[data-control="speed"].is-active,\n.omni-sub-btn[data-control="volume"].is-muted,\n.omni-sub-btn[data-control="pip"].is-active,\n.omni-sub-btn[data-control="progressBar"].is-active,\n.omni-sub-btn.is-looping,\n.omni-sub-btn.is-active,\n.omni-sub-btn.is-muted {\n  border-color: var(--omni-state-color, #a855f7) !important;\n  color: var(--omni-state-color, #a855f7) !important;\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 22%, var(--omni-btn-bg, #181926)) !important;\n  box-shadow: 0 0 10px var(--omni-state-color, #a855f7);\n}\n\n.omni-sub-btn[data-control="loop"].is-looping:hover,\n.omni-sub-btn[data-control="speed"].is-active:hover,\n.omni-sub-btn[data-control="volume"].is-muted:hover,\n.omni-sub-btn[data-control="pip"].is-active:hover,\n.omni-sub-btn[data-control="progressBar"].is-active:hover,\n.omni-sub-btn.is-looping:hover,\n.omni-sub-btn.is-active:hover,\n.omni-sub-btn.is-muted:hover {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7);\n  border-color: var(--omni-state-color, #a855f7) !important;\n  color: var(--omni-state-color, #a855f7) !important;\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 32%, var(--omni-btn-bg, #181926)) !important;\n}\n\n\n.omni-sub-btn.is-looping.omni-pulsing,\n.omni-sub-btn.is-active.omni-pulsing,\n.omni-sub-btn.is-muted.omni-pulsing {\n  animation: omniSubPulseActive 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-sub-btn.is-looping.omni-pulsing:hover,\n.omni-sub-btn.is-active.omni-pulsing:hover,\n.omni-sub-btn.is-muted.omni-pulsing:hover {\n  animation: omniSubPulseActiveHover 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n@keyframes omniSubPulseActive {\n  0% { box-shadow: 0 0 10px var(--omni-state-color, #a855f7); }\n  50% { box-shadow: 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 18px var(--omni-state-color, #a855f7); }\n  100% { box-shadow: 0 0 10px var(--omni-state-color, #a855f7); }\n}\n\n@keyframes omniSubPulseActiveHover {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7); }\n  50% { box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65), 0 0 22px var(--omni-state-color, #a855f7); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7); }\n}\n\n\n.omni-sub-btn.is-expanded:not(.is-looping):not(.is-active):not(.is-muted) {\n  border-color: var(--omni-controls-color, #38bdf8);\n  background: color-mix(in srgb, var(--omni-controls-color, #38bdf8) 20%, var(--omni-btn-bg, #181926));\n  box-shadow: 0 0 8px var(--omni-controls-color, #38bdf8);\n}\n\n\n.omni-hud {\n  position: fixed;\n  top: 24px;\n  left: 50%;\n  max-width: calc(100% - 24px);\n  box-sizing: border-box;\n  white-space: nowrap;\n  transform: translateX(-50%) translateY(-6px) scale(var(--omni-hud-scale, 1));\n  transform-origin: center top;\n  background: transparent;\n  border: none;\n  color: #ffffff;\n  padding: 0;\n  border-radius: 0;\n  font-size: 14px;\n  font-weight: 700;\n  letter-spacing: 0.3px;\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  box-shadow: none;\n  backdrop-filter: none;\n  -webkit-backdrop-filter: none;\n  pointer-events: none;\n  opacity: 0;\n  text-shadow: 0 0 8px color-mix(in srgb, var(--omni-active-color, #38bdf8) 45%, transparent),\n               0 1px 2px rgba(0, 0, 0, 0.9),\n               0 2px 5px rgba(0, 0, 0, 0.85);\n  transition: opacity 0.25s ease-out, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);\n  z-index: 2147483647 !important;\n}\n\n.omni-hud.active {\n  opacity: var(--omni-opacity, 0.95);\n  transform: translateX(-50%) translateY(0) scale(var(--omni-hud-scale, 1));\n}\n\n.omni-hud .hud-icon {\n  position: relative;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--omni-active-color, #38bdf8) 45%, transparent)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));\n}\n\n.omni-hud .hud-icon-omni,\n.omni-hud .hud-icon-pause {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.omni-hud .hud-icon-pause {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  visibility: hidden;\n  opacity: 0;\n}\n\n.omni-hud.is-paused .hud-icon-omni {\n  visibility: hidden;\n  opacity: 0;\n}\n\n.omni-hud.is-paused .hud-icon-pause {\n  visibility: visible;\n  opacity: 1;\n}\n\n.omni-hud .hud-icon svg {\n  width: 17px;\n  height: 17px;\n  fill: var(--omni-active-color, #38bdf8);\n  transform-origin: center;\n  will-change: transform;\n}\n\n.omni-hud .hud-icon-omni svg {\n  transform: rotate(0deg);\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-hud .hud-icon-pause svg {\n  transform: none !important;\n  transition: none !important;\n}\n\n.omni-hud .hud-icon svg.is-spinning {\n  animation: omniHudTriangleSpin 0.48s linear infinite !important;\n  transition: none !important;\n}\n\n.omni-hud .hud-icon svg.is-spinning.reverse {\n  animation: omniHudTriangleSpinReverse 0.48s linear infinite !important;\n  transition: none !important;\n}\n\n@keyframes omniHudTriangleSpin {\n  0% {\n    transform: rotate(0deg);\n  }\n  100% {\n    transform: rotate(360deg);\n  }\n}\n\n@keyframes omniHudTriangleSpinReverse {\n  0% {\n    transform: rotate(0deg);\n  }\n  100% {\n    transform: rotate(-360deg);\n  }\n}\n\n\n\n.omni-sub-item {\n  position: relative;\n  width: 26px;\n  height: 26px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n\n.omni-loop-bar,\n.omni-speed-bar,\n.omni-volume-bar {\n  position: absolute;\n  top: 50%;\n  transform: translateY(-50%);\n  display: flex;\n  align-items: center;\n  height: 28px;\n  box-sizing: border-box;\n  gap: 6px;\n  background: var(--omni-panel-bg, rgba(24, 25, 38, 0.95));\n  border: 1px solid var(--omni-panel-border, rgba(255, 255, 255, 0.18));\n  color: var(--omni-text-color, #ffffff);\n  border-radius: 6px;\n  padding: 3px 8px;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);\n  backdrop-filter: blur(10px);\n  -webkit-backdrop-filter: blur(10px);\n  white-space: nowrap;\n  z-index: 2147483647 !important;\n  pointer-events: auto;\n  user-select: none;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;\n  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);\n  max-width: calc(100vw - 48px);\n}\n\n.omni-container.position-top-left:not(.flyout-left) .omni-loop-bar,\n.omni-container.position-top-left:not(.flyout-left) .omni-speed-bar,\n.omni-container.position-top-left:not(.flyout-left) .omni-volume-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-loop-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-speed-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-volume-bar,\n.omni-container.flyout-right .omni-loop-bar,\n.omni-container.flyout-right .omni-speed-bar,\n.omni-container.flyout-right .omni-volume-bar {\n  left: calc(100% + 10px);\n  right: auto;\n  transform-origin: left center;\n}\n\n.omni-container.position-top-right:not(.flyout-right) .omni-loop-bar,\n.omni-container.position-top-right:not(.flyout-right) .omni-speed-bar,\n.omni-container.position-top-right:not(.flyout-right) .omni-volume-bar,\n.omni-container.flyout-left .omni-loop-bar,\n.omni-container.flyout-left .omni-speed-bar,\n.omni-container.flyout-left .omni-volume-bar {\n  right: calc(100% + 10px);\n  left: auto;\n  transform-origin: right center;\n}\n\n.omni-loop-bar.collapsed,\n.omni-speed-bar.collapsed,\n.omni-volume-bar.collapsed {\n  display: none !important;\n}\n\n\n.omni-speed-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 105px;\n  height: 4px;\n  flex-shrink: 0;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  outline: none;\n  margin: 0;\n  padding: 0;\n  cursor: pointer;\n}\n\n.omni-speed-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n  transition: transform 0.1s, box-shadow 0.1s;\n}\n\n.omni-speed-slider::-webkit-slider-thumb:hover {\n  transform: scale(1.2);\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8);\n}\n\n.omni-speed-slider::-moz-range-thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n}\n\n.omni-speed-readout {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 11px;\n  font-weight: 700;\n  min-width: 44px;\n  flex-shrink: 0;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: -0.2px;\n}\n\n.omni-speed-presets {\n  display: flex;\n  align-items: center;\n  flex-shrink: 0;\n  gap: 3px;\n}\n\n.omni-preset-btn {\n  background: var(--omni-preset-bg, rgba(255, 255, 255, 0.1));\n  border: 1px solid var(--omni-preset-border, rgba(255, 255, 255, 0.2));\n  border-radius: 4px;\n  color: var(--omni-preset-color, #e4e4e7);\n  font-size: 10px;\n  font-weight: 600;\n  padding: 2px 5px;\n  height: 20px;\n  line-height: 14px;\n  box-sizing: border-box;\n  cursor: pointer;\n  transition: all 0.15s ease;\n  user-select: none;\n}\n\n.omni-preset-btn:hover {\n  background: color-mix(in srgb, var(--omni-active-color, #38bdf8) 25%, transparent);\n  border-color: var(--omni-active-color, #38bdf8);\n  color: #ffffff;\n  transform: translateY(-1px);\n}\n\n.omni-preset-fav:hover,\n.omni-preset-super:hover,\n.omni-preset-boost:hover {\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 25%, transparent);\n  border-color: var(--omni-state-color, #a855f7);\n}\n\n.omni-preset-btn:active {\n  transform: translateY(0);\n}\n\n.omni-preset-btn.is-active {\n  background: var(--omni-active-color, #38bdf8);\n  border-color: #ffffff;\n  color: #0f111a;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n.omni-speed-bar.is-active-state .omni-preset-btn.is-active {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-speed-bar.is-active-state .omni-speed-slider::-webkit-slider-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-speed-bar.is-active-state .omni-speed-slider::-webkit-slider-thumb:hover {\n  box-shadow: 0 0 8px var(--omni-state-color, #a855f7);\n}\n\n.omni-speed-bar.is-active-state .omni-speed-slider::-moz-range-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n\n.omni-volume-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 105px;\n  height: 4px;\n  flex-shrink: 0;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  outline: none;\n  margin: 0;\n  padding: 0;\n  cursor: pointer;\n}\n\n.omni-volume-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n  transition: transform 0.1s, box-shadow 0.1s;\n}\n\n.omni-volume-slider::-webkit-slider-thumb:hover {\n  transform: scale(1.2);\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8);\n}\n\n.omni-volume-slider::-moz-range-thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n}\n\n.omni-volume-readout {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 11px;\n  font-weight: 700;\n  min-width: 44px;\n  flex-shrink: 0;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: -0.2px;\n}\n\n.omni-loop-label {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 12px;\n  font-weight: 700;\n  letter-spacing: -0.2px;\n}\n\n.omni-loop-colon {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 13px;\n  font-weight: 700;\n  line-height: 1;\n}\n\n.omni-loop-input {\n  width: 26px;\n  height: 20px;\n  background: #ffffff;\n  color: #000000;\n  border: 1px solid #d1d5db;\n  border-radius: 2px;\n  font-size: 12px;\n  font-weight: 700;\n  text-align: center;\n  padding: 0;\n  outline: none;\n  font-family: inherit;\n  -moz-appearance: textfield;\n  appearance: textfield;\n}\n\n.omni-loop-input::-webkit-outer-spin-button,\n.omni-loop-input::-webkit-inner-spin-button {\n  -webkit-appearance: none;\n  appearance: none;\n  margin: 0;\n}\n\n.omni-loop-input:focus {\n  border-color: #3b82f6;\n  box-shadow: 0 0 0 1px #3b82f6;\n}\n\n\n.omni-loop-switch,\n.omni-volume-switch {\n  position: relative;\n  display: inline-block;\n  width: 30px;\n  height: 17px;\n  margin-right: 2px;\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n.omni-loop-switch input,\n.omni-volume-switch input {\n  opacity: 0;\n  width: 0;\n  height: 0;\n}\n\n.omni-loop-slider,\n.omni-volume-slider-knob {\n  position: absolute;\n  cursor: pointer;\n  top: 0;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  background-color: #4b5563;\n  transition: 0.22s ease;\n  border-radius: 17px;\n}\n\n.omni-loop-slider:before,\n.omni-volume-slider-knob:before {\n  position: absolute;\n  content: "";\n  height: 13px;\n  width: 13px;\n  left: 2px;\n  bottom: 2px;\n  background-color: white;\n  transition: 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);\n  border-radius: 50%;\n  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);\n}\n\n.omni-loop-switch input:checked + .omni-loop-slider {\n  background-color: var(--omni-state-color, #f43f5e);\n  box-shadow: 0 0 6px var(--omni-state-color, #f43f5e);\n}\n\n.omni-volume-switch input:checked + .omni-volume-slider-knob {\n  background-color: var(--omni-state-color, #f43f5e);\n  box-shadow: 0 0 6px var(--omni-state-color, #f43f5e);\n}\n\n.omni-loop-switch input:checked + .omni-loop-slider:before,\n.omni-volume-switch input:checked + .omni-volume-slider-knob:before {\n  transform: translateX(13px);\n}\n\n\n.omni-controls-bar {\n  position: fixed !important;\n  height: 30px;\n  background: var(--omni-btn-bg, rgba(18, 20, 32, 0.90));\n  opacity: var(--omni-opacity, 0.90);\n  transform: scale(var(--omni-scale, 1.0));\n  transform-origin: bottom left;\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  border: 1px solid rgba(255, 255, 255, 0.16);\n  border-radius: 9px;\n  display: flex;\n  align-items: center;\n  padding: 0 8px;\n  gap: 6px;\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(0, 0, 0, 0.4);\n  z-index: 2147483647 !important;\n  pointer-events: auto;\n  user-select: none;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;\n  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), left 0.18s ease, width 0.18s ease;\n  box-sizing: border-box;\n  min-width: min-content;\n}\n\n.omni-controls-bar.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: translateY(6px) scale(calc(var(--omni-scale, 1.0) * 0.96)) !important;\n}\n\n.omni-controls-bar.hidden {\n  display: none !important;\n}\n\n.omni-cbar-btn {\n  background: transparent;\n  border: none;\n  padding: 0;\n  width: 24px;\n  height: 24px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 5px;\n  cursor: pointer;\n  color: #e2e8f0;\n  transition: background 0.15s, color 0.15s, transform 0.1s;\n  flex-shrink: 0;\n  position: relative;\n}\n\n.omni-cbar-btn::before {\n  content: "";\n  position: absolute;\n  top: -4px;\n  bottom: -4px;\n  left: -4px;\n  right: -4px;\n  pointer-events: auto;\n}\n\n.omni-cbar-btn svg,\n.omni-cbar-btn svg * {\n  width: 14px;\n  height: 14px;\n  fill: currentColor;\n  transition: fill 0.15s ease;\n  pointer-events: none !important;\n}\n\n.omni-cbar-btn:hover {\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-cbar-btn:active {\n  transform: scale(0.96);\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn {\n  opacity: 0.60;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn.is-active {\n  opacity: 1;\n  color: var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn:hover {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-cc-btn.is-active {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-btn.omni-cbar-cc-settings-btn {\n  opacity: 0.60;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-cc-settings-btn:hover,\n.omni-cbar-btn.omni-cbar-cc-settings-btn.is-open {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-cc-settings-btn.is-open {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn {\n  opacity: 0.65;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn.is-active {\n  opacity: 1;\n  color: var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn:hover {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-lock-btn.is-active {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-time {\n  font-size: 10.5px;\n  font-weight: 700;\n  color: var(--omni-text-color, #f1f5f9);\n  letter-spacing: -0.2px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  user-select: none;\n  flex-shrink: 0;\n}\n\n.omni-cbar-timeline-wrap {\n  flex: 1;\n  min-width: 60px;\n  height: 18px;\n  display: flex;\n  align-items: center;\n  position: relative;\n  cursor: pointer;\n  touch-action: none;\n}\n\n.omni-cbar-timeline-track {\n  width: 100%;\n  height: 3px;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  position: relative;\n  transition: height 0.15s ease;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-timeline-track,\n.omni-cbar-timeline-wrap.scrubbing .omni-cbar-timeline-track {\n  height: 4.5px;\n}\n\n.omni-cbar-buffered {\n  position: absolute;\n  top: 0;\n  left: 0;\n  height: 100%;\n  background: rgba(255, 255, 255, 0.35);\n  border-radius: 2px;\n  width: 0%;\n  pointer-events: none;\n}\n\n.omni-cbar-progress {\n  position: absolute;\n  top: 0;\n  left: 0;\n  height: 100%;\n  background: var(--omni-active-color, #38bdf8);\n  border-radius: 2px;\n  width: 0%;\n  pointer-events: none;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-thumb {\n  position: absolute;\n  top: 50%;\n  left: 0%;\n  transform: translate(-50%, -50%) scale(0);\n  width: 9px;\n  height: 9px;\n  border-radius: 50%;\n  background: #ffffff;\n  border: 1.5px solid var(--omni-active-color, #38bdf8);\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  pointer-events: none;\n  transition: transform 0.15s ease;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-thumb,\n.omni-cbar-timeline-wrap.scrubbing .omni-cbar-thumb {\n  transform: translate(-50%, -50%) scale(1);\n}\n\n.omni-cbar-time-tooltip {\n  position: absolute;\n  bottom: calc(100% + 5px);\n  left: 0;\n  transform: translateX(-50%);\n  background: var(--omni-tooltip-bg, rgba(15, 17, 26, 0.95));\n  border: 1px solid var(--omni-tooltip-border, rgba(255, 255, 255, 0.2));\n  color: var(--omni-tooltip-color, #ffffff);\n  font-size: 10px;\n  font-weight: 700;\n  padding: 2px 6px;\n  border-radius: 4px;\n  pointer-events: none;\n  opacity: 0;\n  transition: opacity 0.1s ease;\n  white-space: nowrap;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-time-tooltip {\n  opacity: 1;\n}\n\n.omni-cbar-vol-slider-wrap {\n  width: 0px;\n  overflow: hidden;\n  transition: width 0.2s ease, margin 0.2s ease;\n  display: flex;\n  align-items: center;\n}\n\n.omni-cbar-vol-wrap:hover .omni-cbar-vol-slider-wrap,\n.omni-cbar-vol-wrap.active .omni-cbar-vol-slider-wrap {\n  width: 55px;\n  margin-left: 4px;\n  margin-right: 2px;\n}\n\n.omni-cbar-vol-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 55px;\n  height: 4px;\n  background: rgba(255, 255, 255, 0.25);\n  border-radius: 2px;\n  outline: none;\n  cursor: pointer;\n  margin: 0;\n  padding: 0;\n}\n\n.omni-cbar-vol-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 10px;\n  height: 10px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  cursor: pointer;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n\n.omni-controls-bar.is-compact {\n  padding: 0 6px !important;\n  gap: 4px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-lock-btn,\n.omni-controls-bar.is-compact .omni-cbar-fs-btn,\n.omni-controls-bar.is-compact .omni-cbar-cc-settings-btn {\n  display: none !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-btn {\n  width: 22px !important;\n  height: 22px !important;\n  border-radius: 4px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-btn svg,\n.omni-controls-bar.is-compact .omni-cbar-btn svg * {\n  width: 12px !important;\n  height: 12px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-timeline-wrap {\n  min-width: 36px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-time {\n  font-size: 10px !important;\n}\n\n\n.omni-controls-bar.is-ultra-compact {\n  padding: 0 4px !important;\n  gap: 3px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn::before {\n  left: -1px !important;\n  right: -1px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-dur-time,\n.omni-controls-bar.is-ultra-compact .omni-cbar-cc-btn {\n  display: none !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn {\n  width: 20px !important;\n  height: 20px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn svg,\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn svg * {\n  width: 11px !important;\n  height: 11px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-timeline-wrap {\n  min-width: 26px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-time {\n  font-size: 9.5px !important;\n}\n\n\n.omni-controls-bar.is-micro .omni-cbar-hide-btn {\n  display: none !important;\n}\n\n\n.omni-controls-bar.is-fullscreen {\n  height: 48px !important;\n  border-radius: 12px !important;\n  padding: 0 16px !important;\n  gap: 12px !important;\n  transform: none !important;\n  backdrop-filter: blur(18px) !important;\n  -webkit-backdrop-filter: blur(18px) !important;\n  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.75), 0 0 16px rgba(0, 0, 0, 0.45) !important;\n}\n\n.omni-controls-bar.is-fullscreen.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: translateY(10px) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-btn {\n  width: 34px !important;\n  height: 34px !important;\n  border-radius: 7px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-btn svg,\n.omni-controls-bar.is-fullscreen .omni-cbar-btn svg * {\n  width: 18px !important;\n  height: 18px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-time {\n  font-size: 13.5px !important;\n  font-weight: 700 !important;\n  letter-spacing: 0px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap {\n  height: 28px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-track {\n  height: 6px !important;\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap:hover .omni-cbar-timeline-track,\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap.scrubbing .omni-cbar-timeline-track {\n  height: 9px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-buffered,\n.omni-controls-bar.is-fullscreen .omni-cbar-progress {\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-progress {\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-thumb {\n  width: 14px !important;\n  height: 14px !important;\n  border-width: 2px !important;\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-time-tooltip {\n  font-size: 12px !important;\n  padding: 3px 8px !important;\n  bottom: calc(100% + 8px) !important;\n  border-radius: 5px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-wrap:hover .omni-cbar-vol-slider-wrap,\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-wrap.active .omni-cbar-vol-slider-wrap {\n  width: 75px !important;\n  margin-left: 6px !important;\n  margin-right: 4px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-slider {\n  width: 75px !important;\n  height: 6px !important;\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-slider::-webkit-slider-thumb {\n  width: 13px !important;\n  height: 13px !important;\n}\n\n\n\n.omni-container.no-glow .omni-minimized,\n.omni-container.no-glow.expanded .omni-minimized {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-minimized:hover,\n.omni-container.no-glow.expanded .omni-minimized:hover {\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-minimized.omni-pulsing,\n.omni-container.no-glow.expanded .omni-minimized.omni-pulsing {\n  animation: none !important;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-minimized.omni-pulsing:hover,\n.omni-container.no-glow.expanded .omni-minimized.omni-pulsing:hover {\n  animation: none !important;\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-minimized.trigger-flash {\n  animation: none !important;\n}\n\n.omni-container.no-glow .omni-sub-btn,\n.omni-container.no-glow .omni-sub-btn.is-expanded,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"].is-looping,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"].is-active,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"].is-muted,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"].is-active,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"].is-active,\n.omni-container.no-glow .omni-sub-btn.is-looping,\n.omni-container.no-glow .omni-sub-btn.is-active,\n.omni-container.no-glow .omni-sub-btn.is-muted {\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-sub-btn:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="hide"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="settings"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"].is-muted:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn.is-looping:hover,\n.omni-container.no-glow .omni-sub-btn.is-active:hover,\n.omni-container.no-glow .omni-sub-btn.is-muted:hover {\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-sub-btn.omni-pulsing,\n.omni-container.no-glow .omni-sub-btn.omni-pulsing:hover,\n.omni-container.no-glow .omni-sub-btn.trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"].trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="hide"].trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="settings"].trigger-anim {\n  animation: none !important;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-speed-slider::-webkit-slider-thumb,\n.omni-container.no-glow .omni-speed-slider::-webkit-slider-thumb:hover,\n.omni-container.no-glow .omni-speed-slider::-moz-range-thumb,\n.omni-container.no-glow .omni-volume-slider::-webkit-slider-thumb,\n.omni-container.no-glow .omni-volume-slider::-webkit-slider-thumb:hover,\n.omni-container.no-glow .omni-volume-slider::-moz-range-thumb,\n.omni-container.no-glow .omni-loop-switch input:checked + .omni-loop-slider,\n.omni-container.no-glow .omni-volume-switch input:checked + .omni-volume-slider-knob,\n.omni-container.no-glow .omni-preset-btn.is-active,\n.omni-controls-bar.no-glow .omni-cbar-progress,\n.omni-controls-bar.no-glow .omni-cbar-thumb,\n.omni-controls-bar.no-glow .omni-cbar-vol-slider::-webkit-slider-thumb {\n  box-shadow: none !important;\n}\n\n.omni-hud.no-glow {\n  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 2px 5px rgba(0, 0, 0, 0.85) !important;\n}\n\n.omni-hud.no-glow .hud-icon {\n  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) !important;\n}\n\n`;
     class VideoController {
         constructor(video) {
             this.video = video;
@@ -2655,12 +2757,16 @@
             this.resetLoopInputs();
             this.speedBar = document.createElement("div");
             this.speedBar.className = "omni-speed-bar collapsed";
-            this.speedBar.innerHTML = `\n        <div class="omni-speed-presets">\n          <button type="button" class="omni-preset-btn omni-preset-normal" title="Normal Speed (1.0x)">1.0x</button>\n          <button type="button" class="omni-preset-btn omni-preset-fav" title="Favorite Speed">Fav</button>\n          <button type="button" class="omni-preset-btn omni-preset-super" title="Super Speed">Super</button>\n        </div>\n        <input type="range" class="omni-speed-slider" min="0.1" max="16.0" step="0.05" value="1.0" title="Playback Speed" />\n        <span class="omni-speed-readout">1.00x</span>\n      `;
+            this.speedBar.innerHTML = `\n        <div class="omni-speed-presets">\n          <button type="button" class="omni-preset-btn omni-preset-normal" title="Normal Speed (1.0x)">1.0x</button>\n          <button type="button" class="omni-preset-btn omni-preset-fav" title="Favorite Speed">Fav</button>\n          <button type="button" class="omni-preset-btn omni-preset-super" title="Super Speed">Super</button>\n          <button type="button" class="omni-preset-btn omni-preset-boost" title="Speed Boost">Boost</button>\n        </div>\n        <input type="range" class="omni-speed-slider" min="0.1" max="16.0" step="0.05" value="1.0" title="Playback Speed" />\n        <span class="omni-speed-readout">1.00x</span>\n      `;
             this.speedSlider = this.speedBar.querySelector(".omni-speed-slider");
             this.speedReadout = this.speedBar.querySelector(".omni-speed-readout");
             this.presetNormalBtn = this.speedBar.querySelector(".omni-preset-normal");
             this.presetFavBtn = this.speedBar.querySelector(".omni-preset-fav");
             this.presetSuperBtn = this.speedBar.querySelector(".omni-preset-super");
+            this.presetBoostBtn = this.speedBar.querySelector(".omni-preset-boost");
+            if (this.presetBoostBtn) {
+                this.presetBoostBtn.style.display = currentConfig.holdSpaceSpeedEnabled !== false ? "" : "none";
+            }
             this.volumeBar = document.createElement("div");
             this.volumeBar.className = "omni-volume-bar collapsed";
             const maxVolPct = currentConfig.volumeBoostEnabled ? 600 : 100;
@@ -4077,6 +4183,18 @@
                     }
                 });
             }
+            if (this.presetBoostBtn) {
+                this.presetBoostBtn.addEventListener("click", e => {
+                    e.stopPropagation();
+                    const boostSpd = currentConfig.holdSpaceSpeed !== undefined && !isNaN(Number(currentConfig.holdSpaceSpeed)) && Number(currentConfig.holdSpaceSpeed) > 0 ? Number(currentConfig.holdSpaceSpeed) : 2;
+                    const cur = this.video ? this.video.playbackRate || 1 : 1;
+                    this.setSpeed(Math.abs(cur - boostSpd) < .02 ? 1 : boostSpd, true);
+                    this.clearOverlaysAutoMinimizeTimer();
+                    if (!this.isHoveringAnyOverlay()) {
+                        this.scheduleOverlaysAutoMinimize();
+                    }
+                });
+            }
             const onSpeedEnter = () => {
                 this.isSpeedHovering = true;
                 this.isSubControlsHovered = true;
@@ -4666,6 +4784,9 @@
             }
             if (this.hud) {
                 this.hud.classList.toggle("no-glow", currentConfig.glowEnabled === false);
+            }
+            if (this.presetBoostBtn) {
+                this.presetBoostBtn.style.display = currentConfig.holdSpaceSpeedEnabled !== false ? "" : "none";
             }
             if (this.container && this.container.style) {
                 this.container.style.setProperty("--omni-opacity", opacity);
@@ -5420,6 +5541,11 @@
             const val = Math.max(.1, Math.min(16, Math.round(Number(speed) * 100) / 100));
             if (isManual) {
                 this._userConfiguredSpeed = val;
+                this._manualSpeedLock = {
+                    speed: val,
+                    until: Date.now() + 800,
+                    retries: 0
+                };
             }
             this._isApplyingSpeed = true;
             try {
@@ -5739,8 +5865,18 @@
                 const superSpd = currentConfig.superSpeed || 2.5;
                 this.presetSuperBtn.classList.toggle("is-active", Math.abs(rate - superSpd) < .02);
             }
+            if (this.presetBoostBtn) {
+                const boostEnabled = currentConfig.holdSpaceSpeedEnabled !== false;
+                this.presetBoostBtn.style.display = boostEnabled ? "" : "none";
+                const boostSpd = currentConfig.holdSpaceSpeed !== undefined && !isNaN(Number(currentConfig.holdSpaceSpeed)) && Number(currentConfig.holdSpaceSpeed) > 0 ? Number(currentConfig.holdSpaceSpeed) : 2;
+                this.presetBoostBtn.classList.toggle("is-active", boostEnabled && Math.abs(rate - boostSpd) < .02);
+            }
+            const isNonDefaultSpeed = Math.abs(rate - 1) >= .02;
+            if (this.speedBar) {
+                this.speedBar.classList.toggle("is-active-state", isNonDefaultSpeed);
+            }
             if (this.speedBtn) {
-                this.speedBtn.classList.toggle("is-active", Math.abs(rate - 1) >= .02);
+                this.speedBtn.classList.toggle("is-active", isNonDefaultSpeed);
             }
         }
         toggleVolumeBar() {
@@ -7135,6 +7271,13 @@
                     return;
                 }
             }
+            if (this._manualSpeedLock && Date.now() <= this._manualSpeedLock.until && this._manualSpeedLock.retries < 3) {
+                if (Math.abs(this.video.playbackRate - this._manualSpeedLock.speed) > .01) {
+                    this._manualSpeedLock.retries++;
+                    this.setSpeed(this._manualSpeedLock.speed, false, false, false);
+                    return;
+                }
+            }
             const currentRate = this.video.playbackRate;
             if (typeof currentRate === "number" && !isNaN(currentRate) && currentRate > 0) {
                 this._userConfiguredSpeed = Math.round(currentRate * 100) / 100;
@@ -7264,17 +7407,17 @@
                 return;
             }
             if (window !== window.top && !document.fullscreenElement) {
-                try {
-                    const parentOrigin = window.location.ancestorOrigins && window.location.ancestorOrigins[0] ? window.location.ancestorOrigins[0] : "*";
-                    window.parent.postMessage({
-                        type: "gvc_child_hud_osd",
-                        text: text,
-                        isReverse: !!isReverse,
-                        stopSpin: !!stopSpin,
-                        token: frameSessionToken
-                    }, parentOrigin);
-                } catch (_) {}
                 if (window.innerWidth < 450 || window.innerHeight < 280) {
+                    try {
+                        const parentOrigin = window.location.ancestorOrigins && window.location.ancestorOrigins[0] ? window.location.ancestorOrigins[0] : "*";
+                        window.parent.postMessage({
+                            type: "gvc_child_hud_osd",
+                            text: text,
+                            isReverse: !!isReverse,
+                            stopSpin: !!stopSpin,
+                            token: frameSessionToken
+                        }, parentOrigin);
+                    } catch (_) {}
                     return;
                 }
             }
@@ -7324,7 +7467,7 @@
                 clearTimeout(this._hudFadeTimer);
                 this._hudFadeTimer = null;
             }
-            const keepOnHold = currentConfig.persistentSpeedBoostHUD !== false && isSpeedBoostHoldActive(this);
+            const keepOnHold = currentConfig.persistentSpeedBoostHUD === true && isSpeedBoostHoldActive(this);
             if (!keepOnHold) {
                 this.hudTimer = setTimeout(() => {
                     this.hud.classList.remove("active");
@@ -7645,45 +7788,97 @@
             } catch (e) {}
         }
     }
+    const pendingMutationAddedNodes = new Set;
+    let pendingMutationRemovedCheck = false;
+    let mutationFlushTimer = null;
+    function flushPendingMutations() {
+        mutationFlushTimer = null;
+        if (cleanupIfInvalidated()) return;
+        if (pendingMutationRemovedCheck) {
+            pendingMutationRemovedCheck = false;
+            for (const [video] of activeControllers.entries()) {
+                if (!video.isConnected) {
+                    cleanupVideo(video);
+                }
+            }
+            cleanupDisconnectedShadowObservers();
+        }
+        if (pendingMutationAddedNodes.size > 0) {
+            const nodes = Array.from(pendingMutationAddedNodes);
+            pendingMutationAddedNodes.clear();
+            if (!isGloballyPaused && !isDomainExcluded()) {
+                for (let i = 0; i < nodes.length; i++) {
+                    const node = nodes[i];
+                    if (!node || !node.isConnected) continue;
+                    let hasAncestorInBatch = false;
+                    let p = node.parentElement;
+                    while (p) {
+                        if (nodes.includes(p)) {
+                            hasAncestorInBatch = true;
+                            break;
+                        }
+                        p = p.parentElement;
+                    }
+                    if (hasAncestorInBatch) continue;
+                    if (node.tagName === "VIDEO") {
+                        attachToVideo(node);
+                    } else {
+                        findAllVideos(node).forEach(v => attachToVideo(v));
+                    }
+                }
+            }
+        }
+        reportVideoPresence();
+    }
+    function scheduleMutationFlush() {
+        if (mutationFlushTimer) return;
+        mutationFlushTimer = setTimeout(flushPendingMutations, 80);
+    }
+    function queueMutationsForScan(mutations) {
+        let needsFlush = false;
+        const isInactive = isGloballyPaused || isDomainExcluded();
+        for (let i = 0; i < mutations.length; i++) {
+            const m = mutations[i];
+            if (m.removedNodes && m.removedNodes.length > 0) {
+                for (let j = 0; j < m.removedNodes.length; j++) {
+                    const node = m.removedNodes[j];
+                    if (node.nodeType === Node.ELEMENT_NODE) {
+                        if (node.tagName === "VIDEO") {
+                            cleanupVideo(node);
+                            needsFlush = true;
+                        } else if ((activeControllers.size > 0 || shadowObservers.size > 0) && (node.children && node.children.length > 0 || node.shadowRoot)) {
+                            pendingMutationRemovedCheck = true;
+                            needsFlush = true;
+                        }
+                    }
+                }
+            }
+            if (isInactive) continue;
+            if (m.addedNodes && m.addedNodes.length > 0) {
+                for (let j = 0; j < m.addedNodes.length; j++) {
+                    const node = m.addedNodes[j];
+                    if (node.nodeType === Node.ELEMENT_NODE) {
+                        if (node.tagName === "VIDEO") {
+                            attachToVideo(node);
+                            needsFlush = true;
+                        } else if (node.children && node.children.length > 0 || node.shadowRoot) {
+                            pendingMutationAddedNodes.add(node);
+                            needsFlush = true;
+                        }
+                    }
+                }
+            }
+        }
+        if (needsFlush) {
+            scheduleMutationFlush();
+        }
+    }
     function observeShadowRoot(shadowRoot) {
         if (!shadowRoot || shadowObservers.has(shadowRoot)) return;
         try {
             const shadowObs = new MutationObserver(mutations => {
                 if (cleanupIfInvalidated()) return;
-                if (isGloballyPaused || isDomainExcluded()) return;
-                for (let i = 0; i < mutations.length; i++) {
-                    const m = mutations[i];
-                    if (m.removedNodes && m.removedNodes.length > 0) {
-                        for (let j = 0; j < m.removedNodes.length; j++) {
-                            const node = m.removedNodes[j];
-                            if (node.nodeType === Node.ELEMENT_NODE) {
-                                unobserveSubtreeShadowRoots(node);
-                                if (node.tagName === "VIDEO") {
-                                    cleanupVideo(node);
-                                } else if (node.children && node.children.length === 0 && !node.shadowRoot) {
-                                    continue;
-                                } else {
-                                    findAllVideos(node).forEach(v => cleanupVideo(v));
-                                }
-                            }
-                        }
-                    }
-                    if (m.addedNodes && m.addedNodes.length > 0) {
-                        for (let j = 0; j < m.addedNodes.length; j++) {
-                            const node = m.addedNodes[j];
-                            if (node.nodeType === Node.ELEMENT_NODE) {
-                                if (node.tagName === "VIDEO") {
-                                    attachToVideo(node);
-                                } else if (node.children && node.children.length === 0 && !node.shadowRoot) {
-                                    continue;
-                                } else {
-                                    findAllVideos(node).forEach(v => attachToVideo(v));
-                                }
-                            }
-                        }
-                    }
-                }
-                reportVideoPresence();
+                queueMutationsForScan(mutations);
             });
             shadowObs.observe(shadowRoot, {
                 childList: true,
@@ -7744,40 +7939,7 @@
     }
     observer = new MutationObserver(mutations => {
         if (cleanupIfInvalidated()) return;
-        for (let i = 0; i < mutations.length; i++) {
-            const m = mutations[i];
-            if (m.removedNodes && m.removedNodes.length > 0) {
-                for (let j = 0; j < m.removedNodes.length; j++) {
-                    const node = m.removedNodes[j];
-                    if (node.nodeType === Node.ELEMENT_NODE) {
-                        unobserveSubtreeShadowRoots(node);
-                        if (node.tagName === "VIDEO") {
-                            cleanupVideo(node);
-                        } else if (node.children && node.children.length === 0 && !node.shadowRoot) {
-                            continue;
-                        } else {
-                            findAllVideos(node).forEach(v => cleanupVideo(v));
-                        }
-                    }
-                }
-            }
-            if (isGloballyPaused || isDomainExcluded()) continue;
-            if (m.addedNodes && m.addedNodes.length > 0) {
-                for (let j = 0; j < m.addedNodes.length; j++) {
-                    const node = m.addedNodes[j];
-                    if (node.nodeType === Node.ELEMENT_NODE) {
-                        if (node.tagName === "VIDEO") {
-                            attachToVideo(node);
-                        } else if (node.children && node.children.length === 0 && !node.shadowRoot) {
-                            continue;
-                        } else {
-                            findAllVideos(node).forEach(v => attachToVideo(v));
-                        }
-                    }
-                }
-            }
-        }
-        reportVideoPresence();
+        queueMutationsForScan(mutations);
     });
     function isElementAssociatedWithVideo(el, video) {
         if (!el || !video) return false;
@@ -8242,18 +8404,6 @@
         if (activeHoveredCtrl) {
             scheduleCursorInactivityTimer();
         }
-        if (lastClientX >= 0 && lastClientY >= 0) {
-            updateHoveredVideo(lastClientX, lastClientY);
-            if (activeHoveredCtrl) {
-                scheduleCursorInactivityTimer();
-            } else {
-                if (cursorInactivityTimer) {
-                    clearTimeout(cursorInactivityTimer);
-                    cursorInactivityTimer = null;
-                }
-                unhideCursor();
-            }
-        }
     }
     function onGlobalScroll() {
         unhideCursor();
@@ -8282,6 +8432,34 @@
     }
     let wheelDeltaAccumulator = 0;
     let wheelResetTimer = null;
+    let isWheelListenerAttached = false;
+    function syncWheelListener() {
+        if (isContextCleanedUp) {
+            if (isWheelListenerAttached) {
+                window.removeEventListener("wheel", onGlobalWheel, {
+                    capture: true,
+                    passive: false
+                });
+                isWheelListenerAttached = false;
+            }
+            return;
+        }
+        const action = currentConfig.scrollWheelAction;
+        const shouldAttach = !isGloballyPaused && !isDomainExcluded() && action && action !== "doNothing";
+        if (shouldAttach && !isWheelListenerAttached) {
+            window.addEventListener("wheel", onGlobalWheel, {
+                capture: true,
+                passive: false
+            });
+            isWheelListenerAttached = true;
+        } else if (!shouldAttach && isWheelListenerAttached) {
+            window.removeEventListener("wheel", onGlobalWheel, {
+                capture: true,
+                passive: false
+            });
+            isWheelListenerAttached = false;
+        }
+    }
     function onGlobalWheel(e) {
         if (e && (e.isTrusted === false || e._gvcSynthetic || e._omniSynthetic)) return;
         if (isGloballyPaused || isDomainExcluded()) return;
@@ -9190,13 +9368,11 @@
                         reactivateKeyHoldState.triggered = true;
                         isGloballyPaused = false;
                         deactivatedWithoutReload = false;
-                        const hostname = (window.location.hostname || (window.location.protocol === "file:" ? "local_file" : "")).toLowerCase();
-                        const stripped = hostname.replace(/^www\./, "");
-                        const rootKey = getRootDomain(hostname);
+                        const candidateSet = new Set(getDomainCandidates().map(c => c.toLowerCase()));
                         let list = Array.from(currentConfig.excludedDomains || []);
                         list = list.filter(d => {
                             const norm = String(d).toLowerCase().replace(/^www\./, "");
-                            return norm !== hostname && norm !== stripped && (!rootKey || norm !== rootKey);
+                            return !candidateSet.has(norm) && !candidateSet.has(String(d).toLowerCase());
                         });
                         currentConfig.excludedDomains = list;
                         selfWriteInProgress = true;
@@ -9233,6 +9409,8 @@
                         scanVideos();
                         activeControllers.forEach(ctrl => ctrl.updateVisibility());
                         reportVideoPresence();
+                        if (typeof syncWheelListener === "function") syncWheelListener();
+                        syncTabDomainStatus(true, list);
                         ensureYouTubeSpeedmasterSuppressStyle();
                         const notify = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
                         if (notify && typeof notify.showHUD === "function") {
@@ -9259,6 +9437,7 @@
                 activeInterceptedKeys.add(code);
                 if (e.repeat) return;
                 isGloballyPaused = true;
+                if (typeof syncWheelListener === "function") syncWheelListener();
                 if (activeHoveredCtrl) {
                     activeHoveredCtrl.setHovered(false);
                     activeHoveredCtrl = null;
@@ -9267,6 +9446,7 @@
                 restoreYouTubeSpeedmaster();
                 activeControllers.forEach(ctrl => ctrl.updateVisibility());
                 reportVideoPresence();
+                syncTabDomainStatus(false, currentConfig.excludedDomains);
                 const ctrlToNotify = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
                 if (ctrlToNotify && typeof ctrlToNotify.showHUD === "function") {
                     ctrlToNotify.showHUD(`Extension Deactivated (${delay}s)`);
@@ -9276,10 +9456,12 @@
                     autoReactivateTimer = null;
                     autoReactivateEndTime = 0;
                     isGloballyPaused = false;
+                    if (typeof syncWheelListener === "function") syncWheelListener();
                     deactivatedWithoutReload = false;
                     scanVideos();
                     activeControllers.forEach(ctrl => ctrl.updateVisibility());
                     reportVideoPresence();
+                    syncTabDomainStatus(true, currentConfig.excludedDomains);
                     ensureYouTubeSpeedmasterSuppressStyle();
                     const notify = activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
                     if (notify && typeof notify.showHUD === "function") {
@@ -9402,6 +9584,12 @@
                     if (v) {
                         const req = v.requestFullscreen || v.webkitRequestFullscreen || v.webkitEnterFullscreen;
                         if (req) req.call(v).catch(() => {});
+                    } else {
+                        const targetIframe = findTargetVideoIframe();
+                        if (targetIframe) {
+                            const req = targetIframe.requestFullscreen || targetIframe.webkitRequestFullscreen || targetIframe.mozRequestFullScreen || targetIframe.msRequestFullscreen;
+                            if (req) req.call(targetIframe).catch(() => {});
+                        }
                     }
                 }
                 return;
@@ -10116,6 +10304,7 @@
                             knownVideoIframes.delete(ifr);
                             iframeTokens.delete(ifr);
                         }
+                        notifyParentOfVideoPresence();
                         break;
                     }
                 } catch (_) {}
@@ -10173,6 +10362,21 @@
                     stopPropagation: () => {},
                     preventDefault: () => {}
                 }, ev.data.code || "");
+            } else {
+                const childIframe = findTargetVideoIframe();
+                if (childIframe && childIframe.contentWindow) {
+                    const childToken = iframeTokens.get(childIframe) || "";
+                    const childOrigin = getIframeTargetOrigin(childIframe);
+                    try {
+                        childIframe.contentWindow.postMessage({
+                            type: "gvc_forward_shortcut",
+                            action: fwdAction,
+                            code: ev.data.code || "",
+                            token: childToken,
+                            repeat: !!ev.data.repeat
+                        }, childOrigin);
+                    } catch (err) {}
+                }
             }
             return;
         }
@@ -10185,6 +10389,20 @@
                 }
             }
             if (!frameSessionToken || typeof ev.data.token !== "string" || !ev.data.token || ev.data.token !== frameSessionToken) return;
+            if (activeControllers.size === 0 && knownVideoIframes.size > 0) {
+                const childIframe = findTargetVideoIframe();
+                if (childIframe && childIframe.contentWindow) {
+                    const childToken = iframeTokens.get(childIframe) || "";
+                    const childOrigin = getIframeTargetOrigin(childIframe);
+                    try {
+                        childIframe.contentWindow.postMessage({
+                            type: "gvc_forward_shortcut_keyup",
+                            code: ev.data.code || "",
+                            token: childToken
+                        }, childOrigin);
+                    } catch (err) {}
+                }
+            }
             handleKeyboardKeyUp({
                 code: ev.data.code || "",
                 isTrusted: false,
@@ -10245,10 +10463,6 @@
         document.addEventListener("mouseleave", onGlobalPointerLeaveDoc, {
             passive: true
         });
-        window.addEventListener("wheel", onGlobalWheel, {
-            capture: true,
-            passive: false
-        });
         let transitionUpdateRaf = null;
         const onAnimationOrTransitionEnd = e => {
             if (!activeHoveredCtrl || !activeHoveredCtrl.video || !e || !e.target) return;
@@ -10270,10 +10484,10 @@
         document.addEventListener("animationend", onGlobalLayoutTransition, {
             passive: true
         });
-        await initKeyboardLayout();
-        await loadConfig();
+        await Promise.all([ initKeyboardLayout(), loadConfig(), fetchTopFrameUrl() ]);
         if (cleanupIfInvalidated()) return;
         isGloballyPaused = isDomainExcluded();
+        syncWheelListener();
         if (currentConfig.defaultHidden) {
             isGloballyHidden = true;
         }

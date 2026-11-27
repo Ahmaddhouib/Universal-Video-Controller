@@ -5,7 +5,7 @@ const DEFAULT_CONFIG = {
     superSpeed: 2.5,
     holdSpaceSpeedEnabled: true,
     holdSpaceSpeed: 2,
-    persistentSpeedBoostHUD: true,
+    persistentSpeedBoostHUD: false,
     shortSkipDuration: 5,
     longSkipDuration: 10,
     theme: "cyberNeon",
@@ -723,6 +723,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (sender && sender.tab && sender.tab.id) {
             const count = message.videoCount !== undefined ? Number(message.videoCount) : message.hasVideo ? 1 : 0;
             updateTabVideoPresence(sender.tab.id, sender.frameId, count);
+        }
+        sendResponse({
+            status: "ok"
+        });
+        break;
+
+      case "getTopFrameUrl":
+        sendResponse({
+            url: sender && sender.tab && sender.tab.url ? sender.tab.url : ""
+        });
+        break;
+
+      case "syncTabDomainStatus":
+        if (sender && sender.tab && sender.tab.id && typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.sendMessage) {
+            try {
+                chrome.tabs.sendMessage(sender.tab.id, {
+                    type: "setDomainStatus",
+                    enabled: !!message.enabled,
+                    excludedDomains: Array.isArray(message.excludedDomains) ? message.excludedDomains : undefined,
+                    sourceToken: message.sourceToken || undefined
+                }, () => {
+                    if (chrome.runtime && chrome.runtime.lastError) {}
+                });
+            } catch (e) {}
         }
         sendResponse({
             status: "ok"
