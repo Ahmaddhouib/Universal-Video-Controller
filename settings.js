@@ -987,7 +987,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         updateHoldSpaceSpeedState(true);
         if (shouldUpdate(persistentSpeedBoostHUDSwitch)) {
-            persistentSpeedBoostHUDSwitch.checked = cfg.persistentSpeedBoostHUD === true;
+            persistentSpeedBoostHUDSwitch.checked = cfg.persistentSpeedBoostHUD !== false;
         }
         if (shouldUpdate(shortSkipInput)) shortSkipInput.value = clampNumber(cfg.shortSkipDuration, 1, 60, 5, true);
         if (shouldUpdate(longSkipInput)) longSkipInput.value = clampNumber(cfg.longSkipDuration, 5, 300, 10, true);
@@ -1417,13 +1417,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (autoMinimizeSwitch) {
         autoMinimizeSwitch.addEventListener("change", () => {
             updateAutoMinimizeState();
-            triggerAutoSave(autoMinimizeSwitch.checked ? "Auto-Minimize Video Controls enabled" : "Auto-Minimize Video Controls disabled");
+            triggerAutoSave(autoMinimizeSwitch.checked ? "Auto-Minimize Video Overlays enabled" : "Auto-Minimize Video Overlays disabled");
         });
     }
     if (autoHideButtonsSwitch) {
         autoHideButtonsSwitch.addEventListener("change", () => {
             updateAutoHideButtonsState();
-            triggerAutoSave(autoHideButtonsSwitch.checked ? "Auto-Hide Controls enabled" : "Auto-Hide Controls disabled");
+            triggerAutoSave(autoHideButtonsSwitch.checked ? "Auto-Hide Controller enabled" : "Auto-Hide Controller disabled");
         });
     }
     if (hideCursorOnInactivitySwitch) {
@@ -2375,7 +2375,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             superSpeed: superSpeedInput ? clampNumber(superSpeedInput.value, .1, 16, 2.5) : clampNumber(latestConfig.superSpeed, .1, 16, 2.5),
             holdSpaceSpeedEnabled: holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true,
             holdSpaceSpeed: holdSpaceSpeedInput ? clampNumber(holdSpaceSpeedInput.value, 1, 16, 2) : clampNumber(latestConfig.holdSpaceSpeed, 1, 16, 2),
-            persistentSpeedBoostHUD: persistentSpeedBoostHUDSwitch ? persistentSpeedBoostHUDSwitch.checked : false,
+            persistentSpeedBoostHUD: persistentSpeedBoostHUDSwitch ? persistentSpeedBoostHUDSwitch.checked : true,
             shortSkipDuration: shortSkipInput ? clampNumber(shortSkipInput.value, 1, 60, 5, true) : clampNumber(latestConfig.shortSkipDuration, 1, 60, 5, true),
             longSkipDuration: longSkipInput ? clampNumber(longSkipInput.value, 5, 300, 10, true) : clampNumber(latestConfig.longSkipDuration, 5, 300, 10, true),
             autoMinimize: autoMinimizeSwitch ? autoMinimizeSwitch.checked : latestConfig.autoMinimize !== false,

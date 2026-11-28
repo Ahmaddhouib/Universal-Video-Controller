@@ -5,7 +5,7 @@ const DEFAULT_CONFIG = {
     superSpeed: 2.5,
     holdSpaceSpeedEnabled: true,
     holdSpaceSpeed: 2,
-    persistentSpeedBoostHUD: false,
+    persistentSpeedBoostHUD: true,
     shortSkipDuration: 5,
     longSkipDuration: 10,
     theme: "cyberNeon",

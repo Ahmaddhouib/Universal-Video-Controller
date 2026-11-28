@@ -46,7 +46,7 @@
         superSpeed: 2.5,
         holdSpaceSpeedEnabled: true,
         holdSpaceSpeed: 2,
-        persistentSpeedBoostHUD: false,
+        persistentSpeedBoostHUD: true,
         shortSkipDuration: 5,
         longSkipDuration: 10,
         theme: "cyberNeon",
@@ -2017,39 +2017,45 @@
                     currentConfig.siteMuteRules = Object.assign({}, changes.config.newValue.siteMuteRules || {});
                     currentConfig.siteLoopRules = Object.assign({}, changes.config.newValue.siteLoopRules || {});
                     currentConfig.sitePlayRules = Object.assign({}, changes.config.newValue.sitePlayRules || {});
-                    if (changes.config.newValue && (changes.config.newValue.siteControlsRules !== undefined || changes.config.newValue.defaultProgressBar !== undefined || changes.config.newValue.defaultProgressBarState !== undefined)) {
-                        if (changes.config.newValue.siteControlsRules !== undefined) {
-                            currentConfig.siteControlsRules = Array.isArray(changes.config.newValue.siteControlsRules) ? [ ...changes.config.newValue.siteControlsRules ] : [];
-                        }
-                        if (changes.config.newValue.defaultProgressBar !== undefined) {
-                            currentConfig.defaultProgressBar = !!changes.config.newValue.defaultProgressBar;
-                        } else if (changes.config.newValue.defaultProgressBarState !== undefined) {
-                            currentConfig.defaultProgressBar = changes.config.newValue.defaultProgressBarState === "show";
-                        }
-                        const forced = isDomainControlsForced();
-                        isControlsForcedGlobal = forced;
-                        activeControllers.forEach(ctrl => {
-                            ctrl.isControlsForced = forced;
-                            if (ctrl.controlsBar) {
-                                if (forced) {
-                                    ctrl.controlsBar.classList.remove("hidden");
-                                    ctrl.controlsBar.classList.remove("hover-hidden");
-                                    ctrl.updatePosition();
-                                    ctrl.updateControlsBarState();
-                                    if (ctrl.isControlsBarPinned) {
-                                        ctrl.clearControlsBarAutoHide();
-                                    } else if (currentConfig.autoHideButtons !== false) {
-                                        ctrl.scheduleControlsBarAutoHide();
+                    if (changes.config.newValue) {
+                        const oldCfg = changes.config.oldValue || {};
+                        const newCfg = changes.config.newValue;
+                        const rulesChanged = JSON.stringify(oldCfg.siteControlsRules || []) !== JSON.stringify(newCfg.siteControlsRules || []);
+                        const defBarChanged = oldCfg.defaultProgressBar !== newCfg.defaultProgressBar || oldCfg.defaultProgressBarState !== newCfg.defaultProgressBarState;
+                        if (rulesChanged || defBarChanged) {
+                            if (newCfg.siteControlsRules !== undefined) {
+                                currentConfig.siteControlsRules = Array.isArray(newCfg.siteControlsRules) ? [ ...newCfg.siteControlsRules ] : [];
+                            }
+                            if (newCfg.defaultProgressBar !== undefined) {
+                                currentConfig.defaultProgressBar = !!newCfg.defaultProgressBar;
+                            } else if (newCfg.defaultProgressBarState !== undefined) {
+                                currentConfig.defaultProgressBar = newCfg.defaultProgressBarState === "show";
+                            }
+                            const forced = isDomainControlsForced();
+                            isControlsForcedGlobal = forced;
+                            activeControllers.forEach(ctrl => {
+                                ctrl.isControlsForced = forced;
+                                if (ctrl.controlsBar) {
+                                    if (forced) {
+                                        ctrl.controlsBar.classList.remove("hidden");
+                                        ctrl.controlsBar.classList.remove("hover-hidden");
+                                        ctrl.updatePosition();
+                                        ctrl.updateControlsBarState();
+                                        if (ctrl.isControlsBarPinned) {
+                                            ctrl.clearControlsBarAutoHide();
+                                        } else if (currentConfig.autoHideButtons !== false) {
+                                            ctrl.scheduleControlsBarAutoHide();
+                                        }
+                                    } else {
+                                        ctrl.controlsBar.classList.add("hidden");
+                                        ctrl.controlsBar.classList.add("hover-hidden");
                                     }
-                                } else {
-                                    ctrl.controlsBar.classList.add("hidden");
-                                    ctrl.controlsBar.classList.add("hover-hidden");
                                 }
-                            }
-                            if (typeof ctrl.updateProgressBarButtonState === "function") {
-                                ctrl.updateProgressBarButtonState();
-                            }
-                        });
+                                if (typeof ctrl.updateProgressBarButtonState === "function") {
+                                    ctrl.updateProgressBarButtonState();
+                                }
+                            });
+                        }
                     }
                     if (changes.config.newValue && changes.config.newValue.controlsBarPinned !== undefined) {
                         isControlsBarPinnedGlobal = !!changes.config.newValue.controlsBarPinned;
@@ -3186,7 +3192,9 @@
                         cfg.controlsBarPinned = newState;
                         currentConfig.controlsBarPinned = newState;
                         const onDone = () => {
-                            selfWriteInProgress = false;
+                            setTimeout(() => {
+                                selfWriteInProgress = false;
+                            }, 50);
                         };
                         try {
                             const p = chrome.storage.sync.set({
@@ -7467,7 +7475,7 @@
                 clearTimeout(this._hudFadeTimer);
                 this._hudFadeTimer = null;
             }
-            const keepOnHold = currentConfig.persistentSpeedBoostHUD === true && isSpeedBoostHoldActive(this);
+            const keepOnHold = currentConfig.persistentSpeedBoostHUD !== false && isSpeedBoostHoldActive(this);
             if (!keepOnHold) {
                 this.hudTimer = setTimeout(() => {
                     this.hud.classList.remove("active");
@@ -9107,7 +9115,7 @@
             if (ctrl) ctrl.showHUD("Restarted Video");
             return;
         }
-        if (window.history.length > 1) {
+        if (isYouTube && window.history.length > 1) {
             if (ctrl) ctrl.showHUD("Previous Video");
             window.history.back();
         } else if (currentVideo) {
