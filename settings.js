@@ -121,6 +121,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         title: "Play / Pause",
         desc: "Toggle video playback or hold Space for speed boost"
     }, {
+        id: "pauseAllVideos",
+        title: "Pause All",
+        desc: "Pause every playing video across active tabs (ignored on excluded sites)"
+    }, {
         id: "speedUp",
         title: "Speed Up",
         desc: "Increase playback speed by jump step"
@@ -144,6 +148,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         id: "toggleMute",
         title: "Toggle Mute",
         desc: "Mute or unmute video"
+    }, {
+        id: "muteAllVideos",
+        title: "Mute All",
+        desc: "Mute every unmuted video across active tabs (ignored on excluded sites)"
     }, {
         id: "toggleSuperSpeed",
         title: "Toggle Super Speed",
@@ -283,7 +291,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+KeyM"
         },
         azerty: {
             togglePlay: [ "Space", "NumpadEnter" ],
@@ -308,7 +318,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+Semicolon"
         },
         qwertz: {
             togglePlay: [ "Space", "NumpadEnter" ],
@@ -333,7 +345,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+KeyM"
         }
     };
     const RESERVED_CODES = [ "Escape", "Tab", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "ShiftLeft", "ShiftRight", "CapsLock", "MediaTrackPrevious", "MediaTrackNext", "MediaPlayPause", "MediaStop", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" ];
@@ -410,7 +424,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     const hideCursorTimeoutInput = document.getElementById("hideCursorTimeout");
     const showHotkeyHUDSwitch = document.getElementById("showHotkeyHUD");
     const defaultHiddenSwitch = document.getElementById("defaultHidden");
+    const defaultSpeedEnabledSwitch = document.getElementById("defaultSpeedEnabled");
+    const defaultSpeedRow = document.getElementById("defaultSpeedRow");
     const defaultSpeedInput = document.getElementById("defaultSpeed");
+    const defaultVolumeEnabledSwitch = document.getElementById("defaultVolumeEnabled");
+    const defaultVolumeRow = document.getElementById("defaultVolumeRow");
     const defaultVolumeInput = document.getElementById("defaultVolume");
     const videoControlsListEl = document.getElementById("videoControlsList");
     const controllerPositionSelect = document.getElementById("controllerPosition");
@@ -1006,8 +1024,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (shouldUpdate(backgroundPlaySwitch)) backgroundPlaySwitch.checked = cfg.backgroundPlay !== false;
         if (shouldUpdate(defaultHiddenSwitch)) defaultHiddenSwitch.checked = !!cfg.defaultHidden;
         updateHideControlsDurationState();
+        if (shouldUpdate(defaultSpeedEnabledSwitch)) {
+            defaultSpeedEnabledSwitch.checked = cfg.defaultSpeedEnabled !== undefined ? !!cfg.defaultSpeedEnabled : cfg.defaultSpeed !== undefined && Math.abs(Number(cfg.defaultSpeed) - 1) > .01;
+        }
         if (shouldUpdate(defaultSpeedInput)) {
             defaultSpeedInput.value = clampNumber(cfg.defaultSpeed, .1, 16, 1).toFixed(2);
+        }
+        updateDefaultSpeedOverrideState();
+        if (shouldUpdate(defaultVolumeEnabledSwitch)) {
+            const vol = cfg.defaultVolume !== undefined ? cfg.defaultVolume : 1;
+            const normVol = vol > 6 ? vol / 100 : vol;
+            defaultVolumeEnabledSwitch.checked = cfg.defaultVolumeEnabled !== undefined ? !!cfg.defaultVolumeEnabled : !!(cfg.defaultMuted || cfg.defaultAudioState === "mute" || Math.abs(normVol - 1) > .01);
         }
         if (shouldUpdate(defaultVolumeInput)) {
             defaultVolumeInput.max = "600";
@@ -1016,6 +1043,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const isBoost = cfg.volumeBoostEnabled === true;
             defaultVolumeInput.value = isBoost ? Math.min(600, Math.max(0, pct)) : Math.min(100, Math.max(0, pct));
         }
+        updateDefaultVolumeOverrideState();
         if (shouldUpdate(volumeBoostSwitch)) volumeBoostSwitch.checked = cfg.volumeBoostEnabled === true;
         if (newSiteVolumeValue) {
             newSiteVolumeValue.max = "600";
@@ -1918,7 +1946,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         if (volumeBoostSwitch) volumeBoostSwitch.checked = true;
                         if (defaultVolumeInput) defaultVolumeInput.max = "600";
                     } else {
-                        rawVal = 100;
+                        return;
                     }
                 }
                 siteVolumes[domain] = Math.round(rawVal) / 100;
@@ -1949,15 +1977,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                 newSiteVolumeMuted.checked = false;
                 updateSiteVolumeMuteLabel(false);
             }
-            const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
-            const maxVal = isBoost ? 600 : 100;
-            if (!isNaN(raw) && raw > maxVal) {
-                newSiteVolumeValue.value = maxVal;
+            if (!isNaN(raw) && raw > 600) {
+                newSiteVolumeValue.value = 600;
             }
         });
         newSiteVolumeValue.addEventListener("blur", () => {
-            const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
-            const maxVal = isBoost ? 600 : 100;
             const raw = parseFloat(newSiteVolumeValue.value);
             if (isNaN(raw) || raw < 0) {
                 newSiteVolumeValue.value = "100";
@@ -1965,8 +1989,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                     newSiteVolumeMuted.checked = false;
                     updateSiteVolumeMuteLabel(false);
                 }
-            } else if (raw > maxVal) {
-                newSiteVolumeValue.value = maxVal;
+            } else if (raw > 600) {
+                newSiteVolumeValue.value = 600;
             }
         });
         newSiteVolumeValue.addEventListener("keydown", e => {
@@ -2386,7 +2410,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             hideCursorTimeout: hideCursorTimeoutInput ? clampNumber(hideCursorTimeoutInput.value, .5, 30, 2.5) : clampNumber(latestConfig.hideCursorTimeout, .5, 30, 2.5),
             showHotkeyHUD: showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : latestConfig.showHotkeyHUD !== false,
             defaultHidden: defaultHiddenSwitch ? defaultHiddenSwitch.checked : !!latestConfig.defaultHidden,
+            defaultSpeedEnabled: defaultSpeedEnabledSwitch ? defaultSpeedEnabledSwitch.checked : !!latestConfig.defaultSpeedEnabled,
             defaultSpeed: defaultSpeedInput ? clampNumber(defaultSpeedInput.value, .1, 16, 1) : clampNumber(latestConfig.defaultSpeed, .1, 16, 1),
+            defaultVolumeEnabled: defaultVolumeEnabledSwitch ? defaultVolumeEnabledSwitch.checked : !!latestConfig.defaultVolumeEnabled,
             defaultVolume: defaultVolumeInput ? clampNumber(defaultVolumeInput.value, 0, volumeBoostSwitch && volumeBoostSwitch.checked ? 600 : 100, 100) / 100 : clampNumber(latestConfig.defaultVolume !== undefined ? latestConfig.defaultVolume * 100 : 100, 0, 600, 100) / 100,
             videoControls: [ ...videoControlsOrder ],
             controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : latestConfig.controllerPosition || "topLeft",
@@ -2608,6 +2634,39 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
     });
+    function updateDefaultSpeedOverrideState() {
+        const isEnabled = defaultSpeedEnabledSwitch ? defaultSpeedEnabledSwitch.checked : false;
+        if (defaultSpeedRow) {
+            defaultSpeedRow.classList.toggle("is-disabled", !isEnabled);
+        }
+        if (defaultSpeedInput) {
+            defaultSpeedInput.disabled = !isEnabled;
+        }
+    }
+    function updateDefaultVolumeOverrideState() {
+        const isEnabled = defaultVolumeEnabledSwitch ? defaultVolumeEnabledSwitch.checked : false;
+        if (defaultVolumeRow) {
+            defaultVolumeRow.classList.toggle("is-disabled", !isEnabled);
+        }
+        if (defaultVolumeInput) {
+            defaultVolumeInput.disabled = !isEnabled;
+        }
+        if (defaultMutedCheckbox) {
+            defaultMutedCheckbox.disabled = !isEnabled;
+        }
+    }
+    if (defaultSpeedEnabledSwitch) {
+        defaultSpeedEnabledSwitch.addEventListener("change", () => {
+            updateDefaultSpeedOverrideState();
+            triggerAutoSave(defaultSpeedEnabledSwitch.checked ? "Override Default Speed enabled" : "Override Default Speed disabled");
+        });
+    }
+    if (defaultVolumeEnabledSwitch) {
+        defaultVolumeEnabledSwitch.addEventListener("change", () => {
+            updateDefaultVolumeOverrideState();
+            triggerAutoSave(defaultVolumeEnabledSwitch.checked ? "Override Default Volume enabled" : "Override Default Volume disabled");
+        });
+    }
     if (defaultSpeedInput) {
         defaultSpeedInput.addEventListener("input", () => scheduleAutoSave(400));
         defaultSpeedInput.addEventListener("blur", () => {
@@ -2640,9 +2699,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             const raw = parseFloat(defaultVolumeInput.value);
             const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
-            const maxVal = isBoost ? 600 : 100;
-            if (!isNaN(raw) && raw > maxVal) {
-                defaultVolumeInput.value = maxVal;
+            if (!isNaN(raw) && raw > 600) {
+                defaultVolumeInput.value = 600;
+            }
+            if (!isNaN(raw) && raw > 100 && !isBoost) {
+                return;
             }
             scheduleAutoSave(400);
         });
@@ -2726,14 +2787,40 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave(`Hold Click Action set to: ${label}`);
         });
     }
+    function isReservedSegmentNumber(code) {
+        if (typeof code !== "string") return false;
+        if (/^(Digit|Numpad)[0-9]$/.test(code)) return true;
+        if (currentLayout === "azerty" && /^Shift\+Digit[0-9]$/.test(code)) return true;
+        return false;
+    }
     if (segmentControl1To9Select) {
         segmentControl1To9Select.addEventListener("change", () => {
+            if (segmentControl1To9Select.value === "force") {
+                const hasNumberHotkeys = ACTIONS.some(act => getKeysForAction(act.id, currentShortcuts).some(k => isReservedSegmentNumber(k)));
+                if (hasNumberHotkeys) {
+                    const proceed = confirm("Setting 0-9 Segment Control to Force will remove all assigned number and numpad hotkeys. Would you like to proceed?");
+                    if (!proceed) {
+                        segmentControl1To9Select.value = "doNothing";
+                        return;
+                    }
+                    for (const act of ACTIONS) {
+                        const keys = getKeysForAction(act.id, currentShortcuts);
+                        const filtered = keys.filter(k => !isReservedSegmentNumber(k));
+                        if (filtered.length !== keys.length) {
+                            currentShortcuts[act.id] = filtered;
+                        }
+                    }
+                    renderShortcuts();
+                }
+            }
             const label = segmentControl1To9Select.options[segmentControl1To9Select.selectedIndex].text;
             triggerAutoSave(`Number Keys 0-9 set to: ${label}`);
         });
     }
     if (deactivateHotkeyModeSelect) {
         deactivateHotkeyModeSelect.addEventListener("change", () => {
+            if (autoReactivateDelayInput) autoReactivateDelayInput.value = 0;
+            if (holdToReactivateDelayInput) holdToReactivateDelayInput.value = 0;
             const label = deactivateHotkeyModeSelect.options[deactivateHotkeyModeSelect.selectedIndex].text;
             syncReactivateInputsState();
             triggerAutoSave(`Deactivation Hotkey set to: ${label}`);
@@ -3007,6 +3094,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     function formatKeyCode(code, layout = currentLayout) {
         if (!code) return "NONE";
+        if (typeof code === "string" && code.startsWith("Shift+")) {
+            return `Shift + ${formatKeyCode(code.slice(6), layout)}`;
+        }
         const l = (layout || "qwerty").toLowerCase();
         if (l === "azerty") {
             if (code === "KeyW") return "Z";
@@ -3362,6 +3452,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             window.removeEventListener("keydown", onKeyDownCapture, true);
             window.addEventListener("keydown", onKeyDownCapture, true);
+            window.removeEventListener("keyup", onKeyUpCapture, true);
+            window.addEventListener("keyup", onKeyUpCapture, true);
         });
     }
     function chooseNoneKey() {
@@ -3383,6 +3475,17 @@ document.addEventListener("DOMContentLoaded", async () => {
             closeModal();
             triggerAutoSave(act ? `${act.title} cleared` : "Shortcut cleared");
         }, 200);
+    }
+    function onKeyUpCapture(e) {
+        if (!recordingActionId) return;
+        if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.shiftKey) {
+            if (keyPreview && keyPreview.textContent === "Shift + ...") {
+                keyPreview.textContent = "Listening...";
+            }
+            if (keyPreviewHint && keyPreviewHint.textContent === "Press another key while holding Shift") {
+                keyPreviewHint.textContent = "";
+            }
+        }
     }
     function onKeyDownCapture(e) {
         if (!e.isTrusted) return;
@@ -3433,8 +3536,30 @@ document.addEventListener("DOMContentLoaded", async () => {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        if (e.code === "Backspace" || e.code === "Delete") {
+        if ((e.code === "Backspace" || e.code === "Delete") && !e.shiftKey) {
             chooseNoneKey();
+            return;
+        }
+        if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+            if (recordingActionId === "togglePlay" || recordingActionId === "toggleDeactivate") {
+                if (keyPreview) {
+                    keyPreview.classList.remove("conflict");
+                    void keyPreview.offsetWidth;
+                    keyPreview.classList.add("conflict");
+                    keyPreview.textContent = "Key not allowed";
+                }
+                if (keyPreviewHint) {
+                    keyPreviewHint.textContent = "Shift combinations are not allowed for this action";
+                }
+                return;
+            }
+            if (keyPreview) {
+                keyPreview.classList.remove("conflict");
+                keyPreview.textContent = "Shift + ...";
+            }
+            if (keyPreviewHint) {
+                keyPreviewHint.textContent = "Press another key while holding Shift";
+            }
             return;
         }
         if (RESERVED_CODES.includes(e.code)) {
@@ -3453,9 +3578,35 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             return;
         }
-        const newCode = e.code;
+        const newCode = e.shiftKey ? `Shift+${e.code}` : e.code;
+        const isSegmentForced = !segmentControl1To9Select || segmentControl1To9Select.value === "force";
+        const isNumberKeyPress = /^(Digit|Numpad)[0-9]$/.test(e.code) && (!e.shiftKey || e.key >= "0" && e.key <= "9");
+        if (isSegmentForced && (isReservedSegmentNumber(newCode) || isNumberKeyPress)) {
+            if (keyPreview) {
+                keyPreview.classList.remove("conflict");
+                void keyPreview.offsetWidth;
+                keyPreview.classList.add("conflict");
+                keyPreview.textContent = "Key not allowed";
+            }
+            if (keyPreviewHint) {
+                keyPreviewHint.textContent = "Number keys (0-9) are reserved by 0-9 Segment Control (set it to Default to bind numbers)";
+            }
+            return;
+        }
         const targetActionId = recordingActionId;
         if (!targetActionId) return;
+        if (e.shiftKey && (targetActionId === "togglePlay" || targetActionId === "toggleDeactivate")) {
+            if (keyPreview) {
+                keyPreview.classList.remove("conflict");
+                void keyPreview.offsetWidth;
+                keyPreview.classList.add("conflict");
+                keyPreview.textContent = "Key not allowed";
+            }
+            if (keyPreviewHint) {
+                keyPreviewHint.textContent = "Shift combinations are not allowed for this action";
+            }
+            return;
+        }
         if (e.code === "KeyQ" && (e.key === "a" || e.key === "A")) {
             currentLayout = "azerty";
             if (keyboardLayoutSelect) keyboardLayoutSelect.value = "azerty";
@@ -3554,6 +3705,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (keyPreview) keyPreview.classList.remove("conflict");
         window.removeEventListener("keydown", onKeyDownCapture, true);
+        window.removeEventListener("keyup", onKeyUpCapture, true);
         const targetAction = recordingActionId;
         recordingActionId = null;
         if (recordingPreviousFocus && typeof recordingPreviousFocus.focus === "function") {

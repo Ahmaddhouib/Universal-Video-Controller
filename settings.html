@@ -661,21 +661,525 @@
         </div>
 
         
+        <div
+          class="config-card website-customizations-card default-playback-card"
+          id="defaultPlaybackSection"
+        >
+          <button
+            type="button"
+            class="customizations-collapse-toggle default-playback-collapse-toggle"
+            id="defaultPlaybackCollapseToggle"
+            aria-expanded="false"
+            aria-controls="defaultPlaybackCollapseBody"
+          >
+            <div class="customizations-toggle-left">
+              <div class="customizations-toggle-text-wrap">
+                <div class="customizations-toggle-title-row">
+                  <h2 class="card-title customizations-toggle-title">
+                    Default Playback Settings
+                  </h2>
+                </div>
+                <p class="section-desc customizations-toggle-desc">
+                  Global defaults for Speed, Volume, Muting, Looping,
+                  Play/Pause, and Progress Bar.
+                </p>
+              </div>
+            </div>
+            <div class="customizations-toggle-right">
+              <span
+                class="customizations-toggle-status"
+                id="defaultPlaybackToggleStatus"
+                >Show</span
+              >
+              <svg
+                viewBox="0 0 24 24"
+                class="customizations-chevron-icon"
+                aria-hidden="true"
+              >
+                <path
+                  d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"
+                  fill="currentColor"
+                />
+              </svg>
+            </div>
+          </button>
+
+          
+          <div
+            class="customizations-collapse-body default-playback-collapse-body"
+            id="defaultPlaybackCollapseBody"
+            aria-hidden="true"
+          >
+            <div class="default-playback-rows">
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Override Default Speed</span>
+                  <span class="setting-desc"
+                    >Apply a custom default speed to detected videos (off = keep website speed)</span
+                  >
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="defaultSpeedEnabled" aria-label="Override Default Speed" role="switch" aria-checked="false" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="setting-row" id="defaultSpeedRow">
+                <div class="setting-info">
+                  <span class="setting-label">Default Video Speed</span>
+                  <span class="setting-desc"
+                    >Playback speed when a video starts (0.10x - 16.00x)</span
+                  >
+                </div>
+                <div class="input-unit">
+                  <input
+                    type="number"
+                    id="defaultSpeed"
+                    class="input-number"
+                    min="0.1"
+                    max="16"
+                    step="0.05"
+                    value="1.00"
+                    placeholder="1.00"
+                    aria-label="Default Speed"
+                  />
+                  <span>x</span>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Override Default Volume</span>
+                  <span class="setting-desc"
+                    >Apply a custom default volume and mute state (off = keep website volume)</span
+                  >
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="defaultVolumeEnabled" aria-label="Override Default Volume" role="switch" aria-checked="false" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="setting-row" id="defaultVolumeRow">
+                <div class="setting-info">
+                  <span class="setting-label">Default Volume</span>
+                  <span class="setting-desc"
+                    >Playback volume and mute state for detected videos</span
+                  >
+                </div>
+                <div class="default-volume-controls">
+                  <div class="input-unit">
+                    <input
+                      type="number"
+                      id="defaultVolume"
+                      class="input-number"
+                      min="0"
+                      max="600"
+                      step="5"
+                      value="100"
+                      placeholder="100"
+                      aria-label="Default Volume"
+                    />
+                    <span>%</span>
+                  </div>
+                  <label
+                    class="default-mute-toggle"
+                    for="defaultMuted"
+                    title="Start videos muted by default"
+                  >
+                    <input
+                      type="checkbox"
+                      id="defaultMuted"
+                      aria-label="Start videos muted by default"
+                      role="switch"
+                      aria-checked="false"
+                    />
+                    <span class="default-mute-box">
+                      <svg
+                        class="default-mute-icon"
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                      >
+                        <path
+                          d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"
+                          fill="currentColor"
+                        />
+                      </svg>
+                      <span class="default-mute-text" id="defaultMuteText"
+                        >Mute</span
+                      >
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Default Loop State</span>
+                  <span class="setting-desc"
+                    >Loop state when a video is detected</span
+                  >
+                </div>
+                <select
+                  id="defaultLoopState"
+                  class="input-select"
+                  aria-label="Default Loop State"
+                >
+                  <option value="doNothing" selected>Default</option>
+                  <option value="loop">Loop</option>
+                  <option value="unloop">Don't Loop</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Default Video State</span>
+                  <span class="setting-desc"
+                    >Playback state when a video is detected</span
+                  >
+                </div>
+                <select
+                  id="defaultVideoState"
+                  class="input-select"
+                  aria-label="Default Video State"
+                >
+                  <option value="doNothing" selected>Default</option>
+                  <option value="pause">Pause</option>
+                  <option value="play">Play</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-label">Always Show Progress Bar</span>
+                  <span class="setting-desc"
+                    >Always show floating progress bar by default across all
+                    sites</span
+                  >
+                </div>
+                <label class="switch">
+                  <input
+                    type="checkbox"
+                    id="defaultProgressBar"
+                    aria-label="Always Show Progress Bar"
+                    role="switch"
+                    aria-checked="false"
+                  />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        
+        <div
+          class="config-card website-customizations-card"
+          id="websiteCustomizationsSection"
+        >
+          <button
+            type="button"
+            class="customizations-collapse-toggle"
+            id="customizationsCollapseToggle"
+            aria-expanded="false"
+            aria-controls="customizationsCollapseBody"
+          >
+            <div class="customizations-toggle-left">
+              <div class="customizations-toggle-text-wrap">
+                <div class="customizations-toggle-title-row">
+                  <h2 class="card-title customizations-toggle-title">
+                    Website Customizations &amp; Exclusions
+                  </h2>
+                </div>
+                <p class="section-desc customizations-toggle-desc">
+                  Per-site rules for Speed, Volume, Muting, Looping, Play/Pause,
+                  Progress Bar, and Excluded Sites.
+                </p>
+              </div>
+            </div>
+            <div class="customizations-toggle-right">
+              <span
+                class="customizations-toggle-status"
+                id="customizationsToggleStatus"
+                >Show</span
+              >
+              <svg
+                viewBox="0 0 24 24"
+                class="customizations-chevron-icon"
+                aria-hidden="true"
+              >
+                <path
+                  d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"
+                  fill="currentColor"
+                />
+              </svg>
+            </div>
+          </button>
+
+          
+          <div
+            class="customizations-collapse-body"
+            id="customizationsCollapseBody"
+            aria-hidden="true"
+          >
+            <div class="customizations-subsegments-list">
+              
+              <div class="customization-subsegment">
+                <div class="subsegment-header">
+                  <h3 class="subsegment-title">Website Speed Customization</h3>
+                </div>
+                <p class="section-desc">
+                  Set custom playback speeds for specific websites.
+                </p>
+
+                <div class="add-site-speed-box">
+                  <input
+                    type="text"
+                    id="newSiteSpeedDomain"
+                    placeholder="e.g. youtube.com"
+                    aria-label="Website domain for custom speed"
+                  />
+                  <input
+                    type="number"
+                    id="newSiteSpeedValue"
+                    min="0.1"
+                    max="16.0"
+                    step="0.05"
+                    value="1.00"
+                    placeholder="1.00"
+                    aria-label="Custom speed value"
+                  />
+                  <button id="addSiteSpeedBtn" class="btn btn-secondary btn-sm">
+                    Add Rule
+                  </button>
+                </div>
+
+                <ul class="site-speed-list" id="siteSpeedList">
+                  
+                </ul>
+              </div>
+
+              
+              <div class="customization-subsegment">
+                <div class="subsegment-header">
+                  <h3 class="subsegment-title">Website Volume Customization</h3>
+                </div>
+                <p class="section-desc">
+                  Set custom playback volume or mute for specific websites.
+                </p>
+
+                <div class="add-site-volume-box">
+                  <input
+                    type="text"
+                    id="newSiteVolumeDomain"
+                    placeholder="e.g. youtube.com"
+                    aria-label="Website domain for custom volume"
+                  />
+                  <div class="site-volume-input-wrap">
+                    <input
+                      type="number"
+                      id="newSiteVolumeValue"
+                      min="0"
+                      max="600"
+                      step="5"
+                      value="100"
+                      placeholder="100"
+                      aria-label="Custom volume value"
+                    />
+                    <span class="site-volume-unit">%</span>
+                  </div>
+                  <label
+                    class="site-mute-toggle"
+                    for="newSiteVolumeMuted"
+                    title="Mute by default on this website"
+                  >
+                    <input
+                      type="checkbox"
+                      id="newSiteVolumeMuted"
+                      aria-label="Mute by default on this website"
+                      role="switch"
+                      aria-checked="false"
+                    />
+                    <span class="site-mute-box">
+                      <svg
+                        class="site-mute-icon"
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                      >
+                        <path
+                          d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"
+                          fill="currentColor"
+                        />
+                      </svg>
+                      <span class="site-mute-text" id="newSiteVolumeMuteText"
+                        >Mute</span
+                      >
+                    </span>
+                  </label>
+                  <button
+                    id="addSiteVolumeBtn"
+                    class="btn btn-secondary btn-sm"
+                  >
+                    Add Rule
+                  </button>
+                </div>
+
+                <ul class="site-volume-list" id="siteVolumeList">
+                  
+                </ul>
+              </div>
+
+              
+              <div class="customization-subsegment">
+                <div class="subsegment-header">
+                  <h3 class="subsegment-title">Website Loop Customization</h3>
+                </div>
+                <p class="section-desc">
+                  Customize video looping behavior for specific websites.
+                </p>
+
+                <div class="add-site-loop-box">
+                  <input
+                    type="text"
+                    id="newSiteLoopDomain"
+                    placeholder="instagram.com"
+                    aria-label="Website domain for custom loop"
+                  />
+                  <select
+                    id="newSiteLoopMode"
+                    class="input-select"
+                    aria-label="Custom loop rule mode"
+                  >
+                    <option value="loop" selected>Loop</option>
+                    <option value="unloop">Don't Loop</option>
+                  </select>
+                  <button id="addSiteLoopBtn" class="btn btn-secondary btn-sm">
+                    Add Rule
+                  </button>
+                </div>
+
+                <ul class="site-loop-list" id="siteLoopList">
+                  
+                </ul>
+              </div>
+
+              
+              <div class="customization-subsegment">
+                <div class="subsegment-header">
+                  <h3 class="subsegment-title">
+                    Website Play/Pause Customization
+                  </h3>
+                </div>
+                <p class="section-desc">
+                  Customize video play/pause behavior for specific websites when
+                  a video is detected.
+                </p>
+
+                <div class="add-site-play-box">
+                  <input
+                    type="text"
+                    id="newSitePlayDomain"
+                    placeholder="youtube.com"
+                    aria-label="Website domain for custom play state"
+                  />
+                  <select
+                    id="newSitePlayMode"
+                    class="input-select"
+                    aria-label="Custom play state mode"
+                  >
+                    <option value="pause" selected>Pause</option>
+                    <option value="play">Play</option>
+                  </select>
+                  <button id="addSitePlayBtn" class="btn btn-secondary btn-sm">
+                    Add Rule
+                  </button>
+                </div>
+
+                <ul class="site-play-list" id="sitePlayList">
+                  
+                </ul>
+              </div>
+
+              
+              <div class="customization-subsegment">
+                <div class="subsegment-header">
+                  <h3 class="subsegment-title">
+                    Website Progress Bar Customization
+                  </h3>
+                </div>
+                <p class="section-desc">
+                  Floating video progress bar will start enabled automatically
+                  on these websites.
+                </p>
+
+                <div class="add-domain-box">
+                  <input
+                    type="text"
+                    id="newControlsDomainInput"
+                    placeholder="instagram.com"
+                    aria-label="Website domain for progress bar"
+                  />
+                  <button
+                    id="addControlsDomainBtn"
+                    class="btn btn-secondary btn-sm"
+                  >
+                    Add Rule
+                  </button>
+                </div>
+
+                <ul class="domain-list" id="controlsDomainList">
+                  
+                </ul>
+              </div>
+
+              
+              <div class="customization-subsegment">
+                <div class="subsegment-header">
+                  <h3 class="subsegment-title">Excluded Websites</h3>
+                </div>
+                <p class="section-desc">
+                  The extension will be disabled on these websites.
+                </p>
+
+                <div class="add-domain-box">
+                  <input
+                    type="text"
+                    id="newDomainInput"
+                    placeholder="work.corp"
+                    aria-label="Website domain to exclude"
+                  />
+                  <button id="addDomainBtn" class="btn btn-secondary btn-sm">
+                    Add Rule
+                  </button>
+                </div>
+
+                <ul class="domain-list" id="domainList">
+                  
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        
         <div class="config-card theme-presets-card">
-          <h2 class="card-title">Theme Presets</h2>
+          <h2 class="card-title">Theme</h2>
           <div class="theme-grid">
             <button
               type="button"
               class="theme-card active"
               data-theme="cyberNeon"
               aria-pressed="true"
+              aria-label="Cyber Neon"
             >
               <div class="theme-preview cyber-neon" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
               </div>
-              <span class="theme-name">Cyber Neon</span>
             </button>
 
             <button
@@ -683,13 +1187,13 @@
               class="theme-card"
               data-theme="deepAmethyst"
               aria-pressed="false"
+              aria-label="Deep Amethyst"
             >
               <div class="theme-preview deep-amethyst" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
               </div>
-              <span class="theme-name">Deep Amethyst</span>
             </button>
 
             <button
@@ -697,13 +1201,13 @@
               class="theme-card"
               data-theme="emeraldWave"
               aria-pressed="false"
+              aria-label="Emerald Wave"
             >
               <div class="theme-preview emerald-wave" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
               </div>
-              <span class="theme-name">Emerald Wave</span>
             </button>
 
             <button
@@ -711,13 +1215,13 @@
               class="theme-card"
               data-theme="goldenSunset"
               aria-pressed="false"
+              aria-label="Golden Sunset"
             >
               <div class="theme-preview golden-sunset" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
               </div>
-              <span class="theme-name">Golden Sunset</span>
             </button>
 
             <button
@@ -725,13 +1229,13 @@
               class="theme-card"
               data-theme="monochrome"
               aria-pressed="false"
+              aria-label="Dark Titanium"
             >
               <div class="theme-preview monochrome" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
               </div>
-              <span class="theme-name">Dark Titanium</span>
             </button>
 
             <button
@@ -1220,482 +1724,6 @@
                 Play / Pause
               </button>
               <span id="previewTime" class="preview-time">00:00</span>
-            </div>
-          </div>
-        </div>
-        
-        <div
-          class="config-card website-customizations-card default-playback-card"
-          id="defaultPlaybackSection"
-        >
-          <button
-            type="button"
-            class="customizations-collapse-toggle default-playback-collapse-toggle"
-            id="defaultPlaybackCollapseToggle"
-            aria-expanded="false"
-            aria-controls="defaultPlaybackCollapseBody"
-          >
-            <div class="customizations-toggle-left">
-              <div class="customizations-toggle-text-wrap">
-                <div class="customizations-toggle-title-row">
-                  <h2 class="card-title customizations-toggle-title">
-                    Default Playback Settings
-                  </h2>
-                </div>
-                <p class="section-desc customizations-toggle-desc">
-                  Global defaults for Speed, Volume, Muting, Looping,
-                  Play/Pause, and Progress Bar.
-                </p>
-              </div>
-            </div>
-            <div class="customizations-toggle-right">
-              <span
-                class="customizations-toggle-status"
-                id="defaultPlaybackToggleStatus"
-                >Show</span
-              >
-              <svg
-                viewBox="0 0 24 24"
-                class="customizations-chevron-icon"
-                aria-hidden="true"
-              >
-                <path
-                  d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"
-                  fill="currentColor"
-                />
-              </svg>
-            </div>
-          </button>
-
-          
-          <div
-            class="customizations-collapse-body default-playback-collapse-body"
-            id="defaultPlaybackCollapseBody"
-            aria-hidden="true"
-          >
-            <div class="default-playback-rows">
-              <div class="setting-row">
-                <div class="setting-info">
-                  <span class="setting-label">Default Video Speed</span>
-                  <span class="setting-desc"
-                    >Playback speed when a video starts (0.10x - 16.00x)</span
-                  >
-                </div>
-                <div class="input-unit">
-                  <input
-                    type="number"
-                    id="defaultSpeed"
-                    class="input-number"
-                    min="0.1"
-                    max="16"
-                    step="0.05"
-                    value="1.00"
-                    placeholder="1.00"
-                    aria-label="Default Speed"
-                  />
-                  <span>x</span>
-                </div>
-              </div>
-
-              <div class="setting-row">
-                <div class="setting-info">
-                  <span class="setting-label">Default Volume</span>
-                  <span class="setting-desc"
-                    >Playback volume and mute state for detected videos</span
-                  >
-                </div>
-                <div class="default-volume-controls">
-                  <div class="input-unit">
-                    <input
-                      type="number"
-                      id="defaultVolume"
-                      class="input-number"
-                      min="0"
-                      max="600"
-                      step="5"
-                      value="100"
-                      placeholder="100"
-                      aria-label="Default Volume"
-                    />
-                    <span>%</span>
-                  </div>
-                  <label
-                    class="default-mute-toggle"
-                    for="defaultMuted"
-                    title="Start videos muted by default"
-                  >
-                    <input
-                      type="checkbox"
-                      id="defaultMuted"
-                      aria-label="Start videos muted by default"
-                      role="switch"
-                      aria-checked="false"
-                    />
-                    <span class="default-mute-box">
-                      <svg
-                        class="default-mute-icon"
-                        viewBox="0 0 24 24"
-                        width="14"
-                        height="14"
-                      >
-                        <path
-                          d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"
-                          fill="currentColor"
-                        />
-                      </svg>
-                      <span class="default-mute-text" id="defaultMuteText"
-                        >Mute</span
-                      >
-                    </span>
-                  </label>
-                </div>
-              </div>
-
-              <div class="setting-row">
-                <div class="setting-info">
-                  <span class="setting-label">Default Loop State</span>
-                  <span class="setting-desc"
-                    >Loop state when a video is detected</span
-                  >
-                </div>
-                <select
-                  id="defaultLoopState"
-                  class="input-select"
-                  aria-label="Default Loop State"
-                >
-                  <option value="doNothing" selected>Default</option>
-                  <option value="loop">Loop</option>
-                  <option value="unloop">Don't Loop</option>
-                </select>
-              </div>
-
-              <div class="setting-row">
-                <div class="setting-info">
-                  <span class="setting-label">Default Video State</span>
-                  <span class="setting-desc"
-                    >Playback state when a video is detected</span
-                  >
-                </div>
-                <select
-                  id="defaultVideoState"
-                  class="input-select"
-                  aria-label="Default Video State"
-                >
-                  <option value="doNothing" selected>Default</option>
-                  <option value="pause">Pause</option>
-                  <option value="play">Play</option>
-                </select>
-              </div>
-
-              <div class="setting-row">
-                <div class="setting-info">
-                  <span class="setting-label">Always Show Progress Bar</span>
-                  <span class="setting-desc"
-                    >Always show floating progress bar by default across all
-                    sites</span
-                  >
-                </div>
-                <label class="switch">
-                  <input
-                    type="checkbox"
-                    id="defaultProgressBar"
-                    aria-label="Always Show Progress Bar"
-                    role="switch"
-                    aria-checked="false"
-                  />
-                  <span class="slider"></span>
-                </label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        
-        <div
-          class="config-card website-customizations-card"
-          id="websiteCustomizationsSection"
-        >
-          <button
-            type="button"
-            class="customizations-collapse-toggle"
-            id="customizationsCollapseToggle"
-            aria-expanded="false"
-            aria-controls="customizationsCollapseBody"
-          >
-            <div class="customizations-toggle-left">
-              <div class="customizations-toggle-text-wrap">
-                <div class="customizations-toggle-title-row">
-                  <h2 class="card-title customizations-toggle-title">
-                    Website Customizations &amp; Exclusions
-                  </h2>
-                </div>
-                <p class="section-desc customizations-toggle-desc">
-                  Per-site rules for Speed, Volume, Muting, Looping, Play/Pause,
-                  Progress Bar, and Excluded Sites.
-                </p>
-              </div>
-            </div>
-            <div class="customizations-toggle-right">
-              <span
-                class="customizations-toggle-status"
-                id="customizationsToggleStatus"
-                >Show</span
-              >
-              <svg
-                viewBox="0 0 24 24"
-                class="customizations-chevron-icon"
-                aria-hidden="true"
-              >
-                <path
-                  d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"
-                  fill="currentColor"
-                />
-              </svg>
-            </div>
-          </button>
-
-          
-          <div
-            class="customizations-collapse-body"
-            id="customizationsCollapseBody"
-            aria-hidden="true"
-          >
-            <div class="customizations-subsegments-list">
-              
-              <div class="customization-subsegment">
-                <div class="subsegment-header">
-                  <h3 class="subsegment-title">Website Speed Customization</h3>
-                </div>
-                <p class="section-desc">
-                  Set custom playback speeds for specific websites.
-                </p>
-
-                <div class="add-site-speed-box">
-                  <input
-                    type="text"
-                    id="newSiteSpeedDomain"
-                    placeholder="e.g. youtube.com"
-                    aria-label="Website domain for custom speed"
-                  />
-                  <input
-                    type="number"
-                    id="newSiteSpeedValue"
-                    min="0.1"
-                    max="16.0"
-                    step="0.05"
-                    value="1.00"
-                    placeholder="1.00"
-                    aria-label="Custom speed value"
-                  />
-                  <button id="addSiteSpeedBtn" class="btn btn-secondary btn-sm">
-                    Add Rule
-                  </button>
-                </div>
-
-                <ul class="site-speed-list" id="siteSpeedList">
-                  
-                </ul>
-              </div>
-
-              
-              <div class="customization-subsegment">
-                <div class="subsegment-header">
-                  <h3 class="subsegment-title">Website Volume Customization</h3>
-                </div>
-                <p class="section-desc">
-                  Set custom playback volume or mute for specific websites.
-                </p>
-
-                <div class="add-site-volume-box">
-                  <input
-                    type="text"
-                    id="newSiteVolumeDomain"
-                    placeholder="e.g. youtube.com"
-                    aria-label="Website domain for custom volume"
-                  />
-                  <div class="site-volume-input-wrap">
-                    <input
-                      type="number"
-                      id="newSiteVolumeValue"
-                      min="0"
-                      max="600"
-                      step="5"
-                      value="100"
-                      placeholder="100"
-                      aria-label="Custom volume value"
-                    />
-                    <span class="site-volume-unit">%</span>
-                  </div>
-                  <label
-                    class="site-mute-toggle"
-                    for="newSiteVolumeMuted"
-                    title="Mute by default on this website"
-                  >
-                    <input
-                      type="checkbox"
-                      id="newSiteVolumeMuted"
-                      aria-label="Mute by default on this website"
-                      role="switch"
-                      aria-checked="false"
-                    />
-                    <span class="site-mute-box">
-                      <svg
-                        class="site-mute-icon"
-                        viewBox="0 0 24 24"
-                        width="14"
-                        height="14"
-                      >
-                        <path
-                          d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"
-                          fill="currentColor"
-                        />
-                      </svg>
-                      <span class="site-mute-text" id="newSiteVolumeMuteText"
-                        >Mute</span
-                      >
-                    </span>
-                  </label>
-                  <button
-                    id="addSiteVolumeBtn"
-                    class="btn btn-secondary btn-sm"
-                  >
-                    Add Rule
-                  </button>
-                </div>
-
-                <ul class="site-volume-list" id="siteVolumeList">
-                  
-                </ul>
-              </div>
-
-              
-              <div class="customization-subsegment">
-                <div class="subsegment-header">
-                  <h3 class="subsegment-title">Website Loop Customization</h3>
-                </div>
-                <p class="section-desc">
-                  Customize video looping behavior for specific websites.
-                </p>
-
-                <div class="add-site-loop-box">
-                  <input
-                    type="text"
-                    id="newSiteLoopDomain"
-                    placeholder="instagram.com"
-                    aria-label="Website domain for custom loop"
-                  />
-                  <select
-                    id="newSiteLoopMode"
-                    class="input-select"
-                    aria-label="Custom loop rule mode"
-                  >
-                    <option value="loop" selected>Loop</option>
-                    <option value="unloop">Don't Loop</option>
-                  </select>
-                  <button id="addSiteLoopBtn" class="btn btn-secondary btn-sm">
-                    Add Rule
-                  </button>
-                </div>
-
-                <ul class="site-loop-list" id="siteLoopList">
-                  
-                </ul>
-              </div>
-
-              
-              <div class="customization-subsegment">
-                <div class="subsegment-header">
-                  <h3 class="subsegment-title">
-                    Website Play/Pause Customization
-                  </h3>
-                </div>
-                <p class="section-desc">
-                  Customize video play/pause behavior for specific websites when
-                  a video is detected.
-                </p>
-
-                <div class="add-site-play-box">
-                  <input
-                    type="text"
-                    id="newSitePlayDomain"
-                    placeholder="youtube.com"
-                    aria-label="Website domain for custom play state"
-                  />
-                  <select
-                    id="newSitePlayMode"
-                    class="input-select"
-                    aria-label="Custom play state mode"
-                  >
-                    <option value="pause" selected>Pause</option>
-                    <option value="play">Play</option>
-                  </select>
-                  <button id="addSitePlayBtn" class="btn btn-secondary btn-sm">
-                    Add Rule
-                  </button>
-                </div>
-
-                <ul class="site-play-list" id="sitePlayList">
-                  
-                </ul>
-              </div>
-
-              
-              <div class="customization-subsegment">
-                <div class="subsegment-header">
-                  <h3 class="subsegment-title">
-                    Website Progress Bar Customization
-                  </h3>
-                </div>
-                <p class="section-desc">
-                  Floating video progress bar will start enabled automatically
-                  on these websites.
-                </p>
-
-                <div class="add-domain-box">
-                  <input
-                    type="text"
-                    id="newControlsDomainInput"
-                    placeholder="instagram.com"
-                    aria-label="Website domain for progress bar"
-                  />
-                  <button
-                    id="addControlsDomainBtn"
-                    class="btn btn-secondary btn-sm"
-                  >
-                    Add Rule
-                  </button>
-                </div>
-
-                <ul class="domain-list" id="controlsDomainList">
-                  
-                </ul>
-              </div>
-
-              
-              <div class="customization-subsegment">
-                <div class="subsegment-header">
-                  <h3 class="subsegment-title">Excluded Websites</h3>
-                </div>
-                <p class="section-desc">
-                  The extension will be disabled on these websites.
-                </p>
-
-                <div class="add-domain-box">
-                  <input
-                    type="text"
-                    id="newDomainInput"
-                    placeholder="work.corp"
-                    aria-label="Website domain to exclude"
-                  />
-                  <button id="addDomainBtn" class="btn btn-secondary btn-sm">
-                    Add Rule
-                  </button>
-                </div>
-
-                <ul class="domain-list" id="domainList">
-                  
-                </ul>
-              </div>
             </div>
           </div>
         </div>

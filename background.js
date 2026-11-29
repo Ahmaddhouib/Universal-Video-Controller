@@ -33,7 +33,9 @@ const DEFAULT_CONFIG = {
     excludedDomains: [],
     siteSpeeds: {},
     siteVolumes: {},
+    defaultSpeedEnabled: false,
     defaultSpeed: 1,
+    defaultVolumeEnabled: false,
     defaultVolume: 1,
     defaultVideoState: "doNothing",
     defaultAudioState: "doNothing",
@@ -84,7 +86,9 @@ const DEFAULT_CONFIG = {
         forceFullscreen: "KeyF",
         toggleVisibility: "KeyH",
         toggleDeactivate: "KeyT",
-        toggleVideoControls: "KeyO"
+        toggleVideoControls: "KeyO",
+        pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+        muteAllVideos: "Shift+KeyM"
     }
 };
 
@@ -112,7 +116,9 @@ const LAYOUT_PRESETS = {
         forceFullscreen: "KeyF",
         toggleVisibility: "KeyH",
         toggleDeactivate: "KeyT",
-        toggleVideoControls: "KeyO"
+        toggleVideoControls: "KeyO",
+        pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+        muteAllVideos: "Shift+KeyM"
     },
     azerty: {
         togglePlay: [ "Space", "NumpadEnter" ],
@@ -137,7 +143,9 @@ const LAYOUT_PRESETS = {
         forceFullscreen: "KeyF",
         toggleVisibility: "KeyH",
         toggleDeactivate: "KeyT",
-        toggleVideoControls: "KeyO"
+        toggleVideoControls: "KeyO",
+        pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+        muteAllVideos: "Shift+Semicolon"
     },
     qwertz: {
         togglePlay: [ "Space", "NumpadEnter" ],
@@ -162,7 +170,9 @@ const LAYOUT_PRESETS = {
         forceFullscreen: "KeyF",
         toggleVisibility: "KeyH",
         toggleDeactivate: "KeyT",
-        toggleVideoControls: "KeyO"
+        toggleVideoControls: "KeyO",
+        pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+        muteAllVideos: "Shift+KeyM"
     }
 };
 
@@ -257,6 +267,13 @@ chrome.runtime.onInstalled.addListener(async details => {
         }
         if (typeof merged.defaultMuted !== "boolean") {
             merged.defaultMuted = merged.defaultAudioState === "mute";
+        }
+        if (typeof merged.defaultSpeedEnabled !== "boolean") {
+            merged.defaultSpeedEnabled = typeof merged.defaultSpeed === "number" && !isNaN(merged.defaultSpeed) && Math.abs(merged.defaultSpeed - 1) > .01;
+        }
+        if (typeof merged.defaultVolumeEnabled !== "boolean") {
+            const normDefVol = typeof merged.defaultVolume === "number" && !isNaN(merged.defaultVolume) ? merged.defaultVolume > 6 ? merged.defaultVolume / 100 : merged.defaultVolume : 1;
+            merged.defaultVolumeEnabled = !!(merged.defaultMuted || merged.defaultAudioState === "mute" || Math.abs(normDefVol - 1) > .01);
         }
         if (Array.isArray(merged.siteControlsRules) && merged.siteControlsRules.length === 1 && merged.siteControlsRules[0] === "instagram.com") {
             merged.siteControlsRules = [];
@@ -752,6 +769,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             status: "ok"
         });
         break;
+
+      case "pauseAllTabsVideos":
+      case "muteAllTabsVideos":
+        {
+            const frameMsgType = message.type === "muteAllTabsVideos" ? "muteAllVideosInFrame" : "pauseAllVideosInFrame";
+            if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.query && chrome.tabs.sendMessage) {
+                try {
+                    chrome.tabs.query({}, tabs => {
+                        if (chrome.runtime && chrome.runtime.lastError) return;
+                        if (!Array.isArray(tabs)) return;
+                        for (const t of tabs) {
+                            if (t && t.id) {
+                                try {
+                                    chrome.tabs.sendMessage(t.id, {
+                                        type: frameMsgType
+                                    }, () => {
+                                        if (chrome.runtime && chrome.runtime.lastError) {}
+                                    });
+                                } catch (e) {}
+                            }
+                        }
+                    });
+                } catch (e) {}
+            }
+            sendResponse({
+                status: "ok"
+            });
+            break;
+        }
 
       case "getTabVideoPresence":
         {

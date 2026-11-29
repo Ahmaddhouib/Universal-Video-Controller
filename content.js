@@ -74,7 +74,9 @@
         excludedDomains: [],
         siteSpeeds: {},
         siteVolumes: {},
+        defaultSpeedEnabled: false,
         defaultSpeed: 1,
+        defaultVolumeEnabled: false,
         defaultVolume: 1,
         defaultVideoState: "doNothing",
         defaultAudioState: "doNothing",
@@ -125,7 +127,9 @@
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+KeyM"
         }
     };
     let currentConfig = Object.assign({}, DEFAULT_CONFIG);
@@ -244,7 +248,7 @@
     const frameSessionToken = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
     const knownVideoIframes = new Set;
     const iframeTokens = new WeakMap;
-    const ALLOWED_CROSS_FRAME_ACTIONS = new Set([ "togglePlay", "speedUp", "speedDown", "resetSpeed", "volumeUp", "volumeDown", "toggleMute", "toggleFavoriteSpeed", "toggleSuperSpeed", "toggleRepeat", "shortSkipForward", "shortSkipBackward", "longSkipForward", "longSkipBackward", "nextVideo", "prevVideo", "frameForward", "frameBackward", "popoutVideo", "forceFullscreen", "toggleVideoControls", "deleteVideo" ]);
+    const ALLOWED_CROSS_FRAME_ACTIONS = new Set([ "togglePlay", "speedUp", "speedDown", "resetSpeed", "volumeUp", "volumeDown", "toggleMute", "toggleFavoriteSpeed", "toggleSuperSpeed", "toggleRepeat", "shortSkipForward", "shortSkipBackward", "longSkipForward", "longSkipBackward", "nextVideo", "prevVideo", "frameForward", "frameBackward", "popoutVideo", "forceFullscreen", "toggleVideoControls", "deleteVideo", "pauseAllVideos", "muteAllVideos" ]);
     function pruneDisconnectedVideoIframes() {
         for (const ifr of knownVideoIframes) {
             if (!ifr || !ifr.isConnected) knownVideoIframes.delete(ifr);
@@ -1104,7 +1108,9 @@
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+KeyM"
         },
         azerty: {
             togglePlay: [ "Space", "NumpadEnter" ],
@@ -1129,7 +1135,9 @@
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+Semicolon"
         },
         qwertz: {
             togglePlay: [ "Space", "NumpadEnter" ],
@@ -1154,7 +1162,9 @@
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+KeyM"
         }
     };
     let physicalLayoutMap = null;
@@ -1635,7 +1645,7 @@
                 muted: false
             };
         }
-        if (currentConfig.defaultAudioState === "mute" || currentConfig.defaultMuted) {
+        if (currentConfig.defaultAudioState === "mute" || currentConfig.defaultVolumeEnabled === true && currentConfig.defaultMuted) {
             return {
                 shouldApply: true,
                 muted: true
@@ -1815,6 +1825,12 @@
                     if (currentConfig.keyboardShortcuts.toggleVideoControls === undefined) {
                         currentConfig.keyboardShortcuts.toggleVideoControls = "KeyO";
                     }
+                    if (currentConfig.keyboardShortcuts.pauseAllVideos === undefined) {
+                        currentConfig.keyboardShortcuts.pauseAllVideos = [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ];
+                    }
+                    if (currentConfig.keyboardShortcuts.muteAllVideos === undefined) {
+                        currentConfig.keyboardShortcuts.muteAllVideos = currentConfig.keyboardLayout === "azerty" ? "Shift+Semicolon" : "Shift+KeyM";
+                    }
                     if (!saved.shortcutsDefaultsUpdatedV2) {
                         let needsSave = false;
                         const sc = currentConfig.keyboardShortcuts;
@@ -1919,9 +1935,12 @@
                     currentConfig.sitePlayRules = Object.assign({}, DEFAULT_CONFIG.sitePlayRules, saved.sitePlayRules || {});
                     currentConfig.defaultVideoState = saved.defaultVideoState || DEFAULT_CONFIG.defaultVideoState || "doNothing";
                     currentConfig.defaultSpeed = saved.defaultSpeed !== undefined ? Number(saved.defaultSpeed) : 1;
+                    currentConfig.defaultSpeedEnabled = saved.defaultSpeedEnabled !== undefined ? !!saved.defaultSpeedEnabled : saved.defaultSpeed !== undefined && Math.abs(Number(saved.defaultSpeed) - 1) > .01;
                     currentConfig.defaultVolume = saved.defaultVolume !== undefined ? saved.defaultVolume : 1;
                     currentConfig.defaultAudioState = saved.defaultAudioState || (saved.defaultMuted ? "mute" : "doNothing");
                     currentConfig.defaultMuted = saved.defaultMuted !== undefined ? !!saved.defaultMuted : currentConfig.defaultAudioState === "mute";
+                    const normDefVol = Number(currentConfig.defaultVolume) > 6 ? Number(currentConfig.defaultVolume) / 100 : Number(currentConfig.defaultVolume);
+                    currentConfig.defaultVolumeEnabled = saved.defaultVolumeEnabled !== undefined ? !!saved.defaultVolumeEnabled : !!(currentConfig.defaultMuted || currentConfig.defaultAudioState === "mute" || !isNaN(normDefVol) && Math.abs(normDefVol - 1) > .01);
                     currentConfig.defaultLoopState = saved.defaultLoopState || DEFAULT_CONFIG.defaultLoopState || "doNothing";
                     currentConfig.defaultProgressBar = saved.defaultProgressBar !== undefined ? !!saved.defaultProgressBar : saved.defaultProgressBarState === "show";
                     currentConfig.videoControls = Array.isArray(saved.videoControls) ? [ ...saved.videoControls ] : [ ...DEFAULT_CONFIG.videoControls ];
@@ -2011,6 +2030,12 @@
                     }
                     if (currentConfig.keyboardShortcuts.toggleVideoControls === undefined) {
                         currentConfig.keyboardShortcuts.toggleVideoControls = "KeyO";
+                    }
+                    if (currentConfig.keyboardShortcuts.pauseAllVideos === undefined) {
+                        currentConfig.keyboardShortcuts.pauseAllVideos = [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ];
+                    }
+                    if (currentConfig.keyboardShortcuts.muteAllVideos === undefined) {
+                        currentConfig.keyboardShortcuts.muteAllVideos = currentConfig.keyboardLayout === "azerty" ? "Shift+Semicolon" : "Shift+KeyM";
                     }
                     currentConfig.siteSpeeds = Object.assign({}, changes.config.newValue.siteSpeeds || {});
                     currentConfig.siteVolumes = Object.assign({}, changes.config.newValue.siteVolumes || {});
@@ -2277,7 +2302,58 @@
             chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 if (cleanupIfInvalidated()) return;
                 if (!msg) return;
-                if (msg.type === "queryVideoPresence") {
+                if (msg.type === "muteAllVideosInFrame") {
+                    if (!isGloballyPaused && !isDomainExcluded()) {
+                        activeControllers.forEach(ctrl => {
+                            if (ctrl && ctrl.video && ctrl.video.isConnected && !ctrl.video.muted) {
+                                try {
+                                    ctrl.video.muted = true;
+                                    ctrl.updateState();
+                                } catch (e) {}
+                            }
+                        });
+                        try {
+                            const allVids = findAllVideos(document);
+                            for (const v of allVids) {
+                                if (v && v.isConnected && !v.muted) {
+                                    try {
+                                        v.muted = true;
+                                    } catch (e) {}
+                                }
+                            }
+                        } catch (e) {}
+                    }
+                    if (typeof sendResponse === "function") sendResponse({
+                        status: "ok"
+                    });
+                    return;
+                } else if (msg.type === "pauseAllVideosInFrame") {
+                    if (!isGloballyPaused && !isDomainExcluded()) {
+                        activeControllers.forEach(ctrl => {
+                            if (ctrl && ctrl.video && ctrl.video.isConnected && !ctrl.video.paused) {
+                                try {
+                                    ctrl._userRequestedPause = true;
+                                    ctrl.video.pause();
+                                    ctrl.updateState();
+                                } catch (e) {}
+                            }
+                        });
+                        try {
+                            const allVids = findAllVideos(document);
+                            for (const v of allVids) {
+                                if (v && v.isConnected && !v.paused) {
+                                    try {
+                                        v.pause();
+                                    } catch (e) {}
+                                }
+                            }
+                        } catch (e) {}
+                    }
+                    if (typeof sendResponse === "function") sendResponse({
+                        status: "ok"
+                    });
+                    return;
+                } else if (msg.type === "queryVideoPresence") {
                     const count = isGloballyPaused || isDomainExcluded() ? 0 : activeControllers.size;
                     sendResponse({
                         hasVideo: count > 0,
@@ -5492,7 +5568,7 @@
             let targetSpeed = null;
             if (domainSpeed !== null && domainSpeed > 0) {
                 targetSpeed = domainSpeed;
-            } else if (currentConfig.defaultSpeed !== undefined && currentConfig.defaultSpeed !== null && !isNaN(currentConfig.defaultSpeed) && Number(currentConfig.defaultSpeed) > 0) {
+            } else if (currentConfig.defaultSpeedEnabled === true && currentConfig.defaultSpeed !== undefined && currentConfig.defaultSpeed !== null && !isNaN(currentConfig.defaultSpeed) && Number(currentConfig.defaultSpeed) > 0) {
                 targetSpeed = Number(currentConfig.defaultSpeed);
             } else if (force) {
                 targetSpeed = 1;
@@ -5530,7 +5606,7 @@
             let targetVol = null;
             if (domainVol !== null && domainVol >= 0) {
                 targetVol = domainVol;
-            } else if (currentConfig.defaultVolume !== undefined && currentConfig.defaultVolume !== null && !isNaN(currentConfig.defaultVolume)) {
+            } else if (currentConfig.defaultVolumeEnabled === true && currentConfig.defaultVolume !== undefined && currentConfig.defaultVolume !== null && !isNaN(currentConfig.defaultVolume)) {
                 const rawDef = Number(currentConfig.defaultVolume);
                 const defVol = rawDef > 6 ? rawDef / 100 : rawDef;
                 targetVol = Math.max(0, Math.min(currentConfig.volumeBoostEnabled ? 6 : 1, defVol));
@@ -9164,9 +9240,6 @@
     }
     function matchKeyToAction(actionVal, code, e, isPlayCheck, isFsCheck) {
         if (actionVal === undefined || actionVal === null) return false;
-        if (e && e.shiftKey && e.type !== "keyup") {
-            return false;
-        }
         let list;
         if (Array.isArray(actionVal)) {
             list = actionVal;
@@ -9178,9 +9251,15 @@
         for (let i = 0; i < list.length; i++) {
             const k = list[i];
             if (!k) continue;
-            if (code && code === k) return true;
-            if (isPlayCheck && (k === "Space" || k === "Spacebar") && isSpaceKey(code, e)) return true;
-            if (isFsCheck && k === "KeyF" && (code === "KeyF" || e && (e.key === "f" || e.key === "F"))) return true;
+            const isShiftCombo = k.startsWith("Shift+");
+            const baseKey = isShiftCombo ? k.slice(6) : k;
+            if (e && e.type !== "keyup") {
+                if (isShiftCombo && !e.shiftKey) continue;
+                if (!isShiftCombo && e.shiftKey) continue;
+            }
+            if (code && code === baseKey) return true;
+            if (isPlayCheck && (baseKey === "Space" || baseKey === "Spacebar") && isSpaceKey(code, e)) return true;
+            if (isFsCheck && baseKey === "KeyF" && (code === "KeyF" || e && (e.key === "f" || e.key === "F"))) return true;
         }
         return false;
     }
@@ -9213,6 +9292,10 @@
         if (matchKeyToAction(fsKey, code, e, false, true)) return "forceFullscreen";
         if (matchKeyToAction(sc.toggleVisibility, code, e, false, false)) return "toggleVisibility";
         if (matchKeyToAction(sc.toggleVideoControls, code, e, false, false)) return "toggleVideoControls";
+        const pauseAllKey = sc.pauseAllVideos !== undefined ? sc.pauseAllVideos : [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ];
+        if (matchKeyToAction(pauseAllKey, code, e, true, false)) return "pauseAllVideos";
+        const muteAllKey = sc.muteAllVideos !== undefined ? sc.muteAllVideos : currentConfig.keyboardLayout === "azerty" ? "Shift+Semicolon" : "Shift+KeyM";
+        if (matchKeyToAction(muteAllKey, code, e, false, false)) return "muteAllVideos";
         return null;
     }
     function isSettingsRecordingModalActive() {
@@ -9315,7 +9398,7 @@
         }
         const shortcuts = currentConfig.keyboardShortcuts || {};
         const code = e.code || (isSpaceKey(null, e) ? "Space" : "");
-        let action = !e.shiftKey ? getMatchingHotkeyAction(code, shortcuts, e) : null;
+        let action = getMatchingHotkeyAction(code, shortcuts, e);
         if (!action && !e.shiftKey && (code === "KeyF" || e && (e.key === "f" || e.key === "F")) && isAnyFullscreenActive()) {
             action = "forceFullscreen";
         }
@@ -9485,6 +9568,26 @@
             return;
         }
         if (isGloballyPaused || isDomainExcluded()) {
+            return;
+        }
+        if (action === "pauseAllVideos" || action === "muteAllVideos") {
+            stopShortcutEvent(e);
+            activeInterceptedKeys.add(code);
+            if (e.repeat) return;
+            const isMuteAll = action === "muteAllVideos";
+            try {
+                if (isExtensionValid() && chrome.runtime && chrome.runtime.sendMessage) {
+                    chrome.runtime.sendMessage({
+                        type: isMuteAll ? "muteAllTabsVideos" : "pauseAllTabsVideos"
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                }
+            } catch (err) {}
+            const notifyCtrl = getActiveTargetController() || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
+            if (notifyCtrl && typeof notifyCtrl.showHUD === "function") {
+                notifyCtrl.showHUD(isMuteAll ? "Muted All Videos" : "Paused All Videos", false, true);
+            }
             return;
         }
         if (e.repeat) {
@@ -10119,7 +10222,7 @@
         if (!e.isTrusted) return;
         if (isSettingsRecordingModalActive()) return;
         if (isInteractiveInputElement(e)) return;
-        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (isGloballyPaused || isDomainExcluded()) return;
         if (activeControllers.size === 0) return;
         const playKey = currentConfig.keyboardShortcuts && currentConfig.keyboardShortcuts.togglePlay !== undefined ? currentConfig.keyboardShortcuts.togglePlay : "Space";

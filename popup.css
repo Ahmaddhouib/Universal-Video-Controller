@@ -271,6 +271,7 @@ body:focus,
   flex-shrink: 0;
   align-self: flex-start;
   margin-top: 4.5px;
+  margin-left: 3px;
 }
 
 .status-dot.paused {

@@ -432,7 +432,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+KeyM"
         },
         azerty: {
             togglePlay: [ "Space", "NumpadEnter" ],
@@ -457,7 +459,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+Semicolon"
         },
         qwertz: {
             togglePlay: [ "Space", "NumpadEnter" ],
@@ -482,7 +486,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             forceFullscreen: "KeyF",
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO"
+            toggleVideoControls: "KeyO",
+            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
+            muteAllVideos: "Shift+KeyM"
         }
     };
     if (!currentConfig.layoutDetected && navigator.keyboard && typeof navigator.keyboard.getLayoutMap === "function") {
