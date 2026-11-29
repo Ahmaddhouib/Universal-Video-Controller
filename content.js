@@ -823,18 +823,6 @@
         if (typeof scheduleCursorInactivityTimer === "function" && activeHoveredCtrl) {
             scheduleCursorInactivityTimer();
         }
-        const activeBarCtrl = activeHoveredCtrl && activeHoveredCtrl.controlsBar && activeHoveredCtrl.isControlsForced ? activeHoveredCtrl : (() => {
-            const t = getActiveTargetController();
-            return t && t.controlsBar && t.isControlsForced ? t : null;
-        })();
-        if (activeBarCtrl) {
-            if (activeBarCtrl.controlsBar.classList.contains("hover-hidden")) {
-                activeBarCtrl.controlsBar.classList.remove("hover-hidden");
-            }
-            if (currentConfig.autoHideButtons !== false) {
-                activeBarCtrl.scheduleControlsBarAutoHide();
-            }
-        }
         lastUserInteractionTime = Date.now();
         if (e && e.type === "pointerdown" && (e.button === undefined || e.button === 0)) {
             if (e.isTrusted === false || e._gvcSynthetic || e._omniSynthetic) return;
@@ -1367,6 +1355,24 @@
                 document.removeEventListener("mouseleave", onGlobalPointerLeaveDoc, {
                     passive: true
                 });
+                if (typeof onGlobalOverlayLeaveGuard === "function") {
+                    window.removeEventListener("pointerout", onGlobalOverlayLeaveGuard, {
+                        capture: true,
+                        passive: true
+                    });
+                    window.removeEventListener("mouseout", onGlobalOverlayLeaveGuard, {
+                        capture: true,
+                        passive: true
+                    });
+                    window.removeEventListener("pointerleave", onGlobalOverlayLeaveGuard, {
+                        capture: true,
+                        passive: true
+                    });
+                    window.removeEventListener("mouseleave", onGlobalOverlayLeaveGuard, {
+                        capture: true,
+                        passive: true
+                    });
+                }
                 window.removeEventListener("wheel", onGlobalWheel, {
                     capture: true,
                     passive: false
@@ -8498,6 +8504,42 @@
         if (globalScrollRaf) return;
         globalScrollRaf = requestAnimationFrame(runThrottledScrollUpdates);
     }
+    function isNodeInsideOurOverlay(node) {
+        if (!node) return false;
+        try {
+            if (node.classList && node.classList.contains("omni-shadow-host")) return true;
+            if (typeof node.closest === "function" && node.closest(".omni-shadow-host")) return true;
+            if (typeof node.getRootNode === "function") {
+                const root = node.getRootNode();
+                if (root && root.host && root.host.classList && root.host.classList.contains("omni-shadow-host")) {
+                    return true;
+                }
+            }
+        } catch (err) {}
+        return false;
+    }
+    function onGlobalOverlayLeaveGuard(e) {
+        if (!e || isGloballyPaused || isDomainExcluded()) return;
+        if (activeControllers.size === 0) return;
+        const rel = e.relatedTarget || e.toElement;
+        if (!rel || !isNodeInsideOurOverlay(rel)) return;
+        if (e.target && isNodeInsideOurOverlay(e.target)) return;
+        const cx = e.clientX;
+        const cy = e.clientY;
+        if (typeof cx === "number" && typeof cy === "number") {
+            for (const [video] of activeControllers.entries()) {
+                if (!video || !video.isConnected) continue;
+                try {
+                    const rect = video.getBoundingClientRect();
+                    if (rect.width > 0 && rect.height > 0 && cx >= rect.left - 8 && cx <= rect.right + 8 && cy >= rect.top - 8 && cy <= rect.bottom + 8) {
+                        e.stopPropagation();
+                        e.stopImmediatePropagation();
+                        return;
+                    }
+                } catch (err) {}
+            }
+        }
+    }
     function onGlobalPointerLeaveDoc(e) {
         if (cursorInactivityTimer) {
             clearTimeout(cursorInactivityTimer);
@@ -9353,18 +9395,6 @@
         if (typeof unhideCursor === "function") unhideCursor();
         if (typeof scheduleCursorInactivityTimer === "function" && activeHoveredCtrl) {
             scheduleCursorInactivityTimer();
-        }
-        const activeBarCtrl = activeHoveredCtrl && activeHoveredCtrl.controlsBar && activeHoveredCtrl.isControlsForced ? activeHoveredCtrl : (() => {
-            const t = getActiveTargetController();
-            return t && t.controlsBar && t.isControlsForced ? t : null;
-        })();
-        if (activeBarCtrl) {
-            if (activeBarCtrl.controlsBar.classList.contains("hover-hidden")) {
-                activeBarCtrl.controlsBar.classList.remove("hover-hidden");
-            }
-            if (currentConfig.autoHideButtons !== false) {
-                activeBarCtrl.scheduleControlsBarAutoHide();
-            }
         }
         if (isInteractiveInputElement(e)) {
             return;
@@ -10572,6 +10602,22 @@
             passive: true
         });
         document.addEventListener("mouseleave", onGlobalPointerLeaveDoc, {
+            passive: true
+        });
+        window.addEventListener("pointerout", onGlobalOverlayLeaveGuard, {
+            capture: true,
+            passive: true
+        });
+        window.addEventListener("mouseout", onGlobalOverlayLeaveGuard, {
+            capture: true,
+            passive: true
+        });
+        window.addEventListener("pointerleave", onGlobalOverlayLeaveGuard, {
+            capture: true,
+            passive: true
+        });
+        window.addEventListener("mouseleave", onGlobalOverlayLeaveGuard, {
+            capture: true,
             passive: true
         });
         let transitionUpdateRaf = null;
