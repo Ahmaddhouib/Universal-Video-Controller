@@ -404,6 +404,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     const activeStateColorInput = document.getElementById("activeStateColor");
     const speedJumpSelect = document.getElementById("speedJump");
     const volumeJumpSelect = document.getElementById("volumeJump");
+    const maxSpeedInput = document.getElementById("maxSpeed");
+    let committedMaxSpeed = 16;
     const favoriteSpeedInput = document.getElementById("favoriteSpeed");
     const superSpeedInput = document.getElementById("superSpeed");
     const holdSpaceSpeedSwitch = document.getElementById("holdSpaceSpeedEnabled");
@@ -995,6 +997,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             speedJumpSelect.value = sj === "1.0" || sj === "1.00" ? "1" : sj;
         }
         if (shouldUpdate(volumeJumpSelect)) volumeJumpSelect.value = cfg.volumeJump || "0.1";
+        committedMaxSpeed = cfg.maxSpeed !== undefined ? clampNumber(cfg.maxSpeed, 2, 16, 5) : 16;
+        if (shouldUpdate(maxSpeedInput)) maxSpeedInput.value = committedMaxSpeed;
         if (shouldUpdate(favoriteSpeedInput)) favoriteSpeedInput.value = clampNumber(cfg.favoriteSpeed, .1, 16, 1.5);
         if (shouldUpdate(superSpeedInput)) superSpeedInput.value = clampNumber(cfg.superSpeed, .1, 16, 2.5);
         if (shouldUpdate(holdSpaceSpeedSwitch)) {
@@ -1507,7 +1511,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     });
                     renderSiteVolumes();
                 }
-                triggerAutoSave("Volume Boost disabled (rules clamped to 100%)");
+                triggerAutoSave("Volume Boost disabled (rules lowered to 100%)");
             } else {
                 if (defaultVolumeInput) {
                     defaultVolumeInput.max = "600";
@@ -1829,6 +1833,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (!domain) return;
             const rawSpeed = parseFloat(newSiteSpeedValue.value);
             const speed = Math.max(.1, Math.min(16, isNaN(rawSpeed) ? 1 : Math.round(rawSpeed * 100) / 100));
+            if (!ensureMaxSpeedForValue(speed, `site speed rule for ${domain}`)) {
+                newSiteSpeedValue.value = getEffectiveMaxSpeed().toFixed(2);
+                return;
+            }
             siteSpeeds[domain] = speed;
             renderSiteSpeeds();
             newSiteSpeedDomain.value = "";
@@ -2206,6 +2214,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             clean.autoScrollShortsCustom = Array.from(new Set(clean.autoScrollShortsCustom.filter(Boolean)));
         }
         const numericFieldBounds = {
+            maxSpeed: {
+                min: 2,
+                max: 16,
+                def: 5,
+                int: false
+            },
             shortSkipDuration: {
                 min: 1,
                 max: 60,
@@ -2395,6 +2409,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             activeStateColor: activeStateColorInput ? activeStateColorInput.value : latestConfig.activeStateColor || "#a855f7",
             speedJump: speedJumpSelect ? clampNumber(speedJumpSelect.value, .05, 2, .25) : clampNumber(latestConfig.speedJump, .05, 2, .25),
             volumeJump: volumeJumpSelect ? clampNumber(volumeJumpSelect.value, .01, 1, .1) : clampNumber(latestConfig.volumeJump, .01, 1, .1),
+            maxSpeed: maxSpeedInput ? clampNumber(maxSpeedInput.value, 2, 16, 5) : clampNumber(latestConfig.maxSpeed, 2, 16, 16),
             favoriteSpeed: favoriteSpeedInput ? clampNumber(favoriteSpeedInput.value, .1, 16, 1.5) : clampNumber(latestConfig.favoriteSpeed, .1, 16, 1.5),
             superSpeed: superSpeedInput ? clampNumber(superSpeedInput.value, .1, 16, 2.5) : clampNumber(latestConfig.superSpeed, .1, 16, 2.5),
             holdSpaceSpeedEnabled: holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true,
@@ -2667,20 +2682,43 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave(defaultVolumeEnabledSwitch.checked ? "Override Default Volume enabled" : "Override Default Volume disabled");
         });
     }
+    function getEffectiveMaxSpeed() {
+        const raw = maxSpeedInput ? parseFloat(maxSpeedInput.value) : committedMaxSpeed;
+        if (isNaN(raw) || raw <= 0) return 5;
+        return Math.max(2, Math.min(16, raw));
+    }
+    function ensureMaxSpeedForValue(val, label) {
+        const curMax = committedMaxSpeed;
+        if (val <= curMax) return true;
+        const targetMax = Math.max(2, Math.min(16, Math.round(val * 100) / 100));
+        const proceed = confirm(`Setting ${label} to ${val.toFixed(2)}x exceeds your Maximum Speed (${curMax.toFixed(2)}x). Raise Maximum Speed to ${targetMax.toFixed(2)}x?`);
+        if (proceed) {
+            if (maxSpeedInput) maxSpeedInput.value = String(targetMax);
+            committedMaxSpeed = targetMax;
+            return true;
+        }
+        return false;
+    }
     if (defaultSpeedInput) {
-        defaultSpeedInput.addEventListener("input", () => scheduleAutoSave(400));
-        defaultSpeedInput.addEventListener("blur", () => {
+        defaultSpeedInput.addEventListener("input", () => {
+            const raw = parseFloat(defaultSpeedInput.value);
+            if (!isNaN(raw) && raw > getEffectiveMaxSpeed()) return;
+            scheduleAutoSave(400);
+        });
+        const handleDefaultSpeedCommit = () => {
             let val = parseFloat(defaultSpeedInput.value);
             if (isNaN(val) || val < .1) val = 1; else if (val > 16) val = 16;
+            val = Math.round(val * 100) / 100;
+            if (val > getEffectiveMaxSpeed()) {
+                if (!ensureMaxSpeedForValue(val, "Default Speed")) {
+                    val = getEffectiveMaxSpeed();
+                }
+            }
             defaultSpeedInput.value = val.toFixed(2);
-            scheduleAutoSave(200);
-        });
-        defaultSpeedInput.addEventListener("change", () => {
-            let val = parseFloat(defaultSpeedInput.value);
-            if (isNaN(val) || val < .1) val = 1; else if (val > 16) val = 16;
-            defaultSpeedInput.value = val.toFixed(2);
-            scheduleAutoSave(400, `Default Video Speed set to ${val.toFixed(2)}x`);
-        });
+            scheduleAutoSave(200, `Default Video Speed set to ${val.toFixed(2)}x`);
+        };
+        defaultSpeedInput.addEventListener("blur", handleDefaultSpeedCommit);
+        defaultSpeedInput.addEventListener("change", handleDefaultSpeedCommit);
         defaultSpeedInput.addEventListener("keydown", e => {
             if (e.key === "Enter") {
                 defaultSpeedInput.blur();
@@ -2868,6 +2906,49 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave();
         });
     }
+    if (maxSpeedInput) {
+        let maxSpeedPrompting = false;
+        const handleMaxSpeedCommit = () => {
+            if (maxSpeedPrompting) return;
+            const prevMax = committedMaxSpeed;
+            const newMax = clampNumber(maxSpeedInput.value, 2, 16, prevMax);
+            maxSpeedInput.value = newMax;
+            if (Math.abs(newMax - prevMax) < .001) return;
+            const hasHigherSiteRules = siteSpeeds && Object.values(siteSpeeds).some(v => Number(v) > newMax);
+            const hasHigherDefault = defaultSpeedInput && parseFloat(defaultSpeedInput.value) > newMax;
+            const hasHigherFav = favoriteSpeedInput && parseFloat(favoriteSpeedInput.value) > newMax;
+            const hasHigherSuper = superSpeedInput && parseFloat(superSpeedInput.value) > newMax;
+            const hasHigherBoost = holdSpaceSpeedInput && parseFloat(holdSpaceSpeedInput.value) > newMax;
+            if (hasHigherSiteRules || hasHigherDefault || hasHigherFav || hasHigherSuper || hasHigherBoost) {
+                maxSpeedPrompting = true;
+                const proceed = confirm(`Setting Maximum Speed to ${newMax.toFixed(2)}x is below your current speed rules or multipliers. Lower them to ${newMax.toFixed(2)}x?`);
+                maxSpeedPrompting = false;
+                if (!proceed) {
+                    maxSpeedInput.value = prevMax;
+                    return;
+                }
+                if (hasHigherDefault) defaultSpeedInput.value = newMax.toFixed(2);
+                if (hasHigherFav) favoriteSpeedInput.value = newMax;
+                if (hasHigherSuper) superSpeedInput.value = newMax;
+                if (hasHigherBoost) holdSpaceSpeedInput.value = newMax;
+                if (hasHigherSiteRules) {
+                    Object.keys(siteSpeeds).forEach(domain => {
+                        if (Number(siteSpeeds[domain]) > newMax) {
+                            siteSpeeds[domain] = newMax;
+                        }
+                    });
+                    renderSiteSpeeds();
+                }
+            }
+            committedMaxSpeed = newMax;
+            triggerAutoSave(`Maximum Speed set to ${newMax.toFixed(2)}x`);
+        };
+        maxSpeedInput.addEventListener("change", handleMaxSpeedCommit);
+        maxSpeedInput.addEventListener("blur", handleMaxSpeedCommit);
+        maxSpeedInput.addEventListener("keydown", e => {
+            if (e.key === "Enter") maxSpeedInput.blur();
+        });
+    }
     const speedAndSkipInputs = [ {
         el: shortSkipInput,
         min: 1,
@@ -2885,19 +2966,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         min: 1,
         max: 16,
         def: 2,
-        int: false
+        int: false,
+        speedLabel: "Speed Boost"
     }, {
         el: favoriteSpeedInput,
         min: .1,
         max: 16,
         def: 1.5,
-        int: false
+        int: false,
+        speedLabel: "Favorite Speed"
     }, {
         el: superSpeedInput,
         min: .1,
         max: 16,
         def: 2.5,
-        int: false
+        int: false,
+        speedLabel: "Super Speed"
     }, {
         el: autoMinimizeTimeoutInput,
         min: .5,
@@ -2911,11 +2995,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         def: 2.5,
         int: false
     } ];
-    speedAndSkipInputs.forEach(({el: el, min: min, max: max, def: def, int: int}) => {
+    speedAndSkipInputs.forEach(({el: el, min: min, max: max, def: def, int: int, speedLabel: speedLabel}) => {
         if (!el) return;
-        el.addEventListener("input", () => scheduleAutoSave(400));
+        el.addEventListener("input", () => {
+            if (speedLabel) {
+                const raw = parseFloat(el.value);
+                if (!isNaN(raw) && raw > getEffectiveMaxSpeed()) return;
+            }
+            scheduleAutoSave(400);
+        });
         const handleCommit = () => {
-            const clamped = clampNumber(el.value, min, max, def, int);
+            let clamped = clampNumber(el.value, min, max, def, int);
+            if (speedLabel && clamped > getEffectiveMaxSpeed()) {
+                if (!ensureMaxSpeedForValue(clamped, speedLabel)) {
+                    clamped = getEffectiveMaxSpeed();
+                }
+            }
             el.value = clamped;
             scheduleAutoSave(200);
         };
@@ -2951,7 +3046,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
     const handleResetDefaults = () => {
-        if (confirm("Reset all settings to default values? This will remove any rules set in website customizations.")) {
+        if (confirm("Reset all settings to default values? This will reset keyboard shortcuts and remove any rules set in website customizations.")) {
             chrome.runtime.sendMessage({
                 type: "getDefaultConfig"
             }, async res => {
@@ -3176,8 +3271,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (descSpaceSpeedEl) descSpaceSpeedEl.textContent = displayPlayPauseKey;
         const descSpaceSpeedValEl = document.getElementById("spaceSpeedKeyDescVal");
         if (descSpaceSpeedValEl) descSpaceSpeedValEl.textContent = displayPlayPauseKey;
-        const titleSpaceSpeedEl = document.getElementById("holdSpaceSpeedKeyTitle");
-        if (titleSpaceSpeedEl) titleSpaceSpeedEl.textContent = displayPlayPauseKey;
         const displaySuperKey = formatActionKeysForDesc("toggleSuperSpeed", currentLayout);
         const descSuperEl = document.getElementById("superSpeedKeyDesc");
         if (descSuperEl) descSuperEl.textContent = displaySuperKey;

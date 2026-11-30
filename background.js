@@ -1,4 +1,5 @@
 const DEFAULT_CONFIG = {
+    maxSpeed: 16,
     speedJump: .25,
     volumeJump: .1,
     favoriteSpeed: 1.5,
@@ -251,6 +252,11 @@ chrome.runtime.onInstalled.addListener(async details => {
         }
         if (typeof merged.defaultProgressBar !== "boolean") {
             merged.defaultProgressBar = merged.defaultProgressBarState === "show";
+        }
+        if (typeof merged.maxSpeed !== "number" || isNaN(merged.maxSpeed)) {
+            merged.maxSpeed = DEFAULT_CONFIG.maxSpeed;
+        } else {
+            merged.maxSpeed = Math.max(2, Math.min(16, merged.maxSpeed));
         }
         if (typeof merged.autoReactivateDelay !== "number" || isNaN(merged.autoReactivateDelay)) {
             merged.autoReactivateDelay = 0;

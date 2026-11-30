@@ -568,11 +568,19 @@ document.addEventListener("DOMContentLoaded", async () => {
             return candidateSet.has(norm) || candidateSet.has(String(d).toLowerCase());
         });
     }
+    function getPopupMaxSpeed() {
+        if (!currentConfig || currentConfig.maxSpeed === undefined || currentConfig.maxSpeed === null) {
+            return 16;
+        }
+        const raw = Number(currentConfig.maxSpeed);
+        if (isNaN(raw) || raw <= 0) return 5;
+        return Math.max(2, Math.min(16, raw));
+    }
     function getSiteSpeedForHostname(cfg) {
         if (!cfg || !cfg.siteSpeeds || !currentHostname && !currentHost) return null;
         const raw = lookupDomainRuleInPopup(cfg.siteSpeeds);
         if (raw !== null && !isNaN(raw) && Number(raw) > 0) {
-            return Math.max(.1, Math.min(16, Number(raw)));
+            return Math.max(.1, Math.min(getPopupMaxSpeed(), Number(raw)));
         }
         return null;
     }
@@ -947,7 +955,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
-    async function saveSiteSpeed(speedValue, forceCommit = false) {
+    async function saveSiteSpeed(speedValue, forceCommit = false, raisedMaxSpeed = null) {
         if (!currentHostname && !currentHost) return;
         if (!forceCommit && storageWriteLimiter.getTier() === "stopped") {
             return;
@@ -956,7 +964,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         const key = getDomainKey();
         const isDefault = speedValue === null;
         const candidates = getDomainCandidates();
+        const effectiveMax = raisedMaxSpeed !== null ? Math.max(2, Math.min(16, raisedMaxSpeed)) : getPopupMaxSpeed();
         const saveOk = await savePopupConfig(cfg => {
+            if (raisedMaxSpeed !== null) {
+                cfg.maxSpeed = effectiveMax;
+            }
             if (!cfg.siteSpeeds) cfg.siteSpeeds = {};
             if (isDefault) {
                 for (const c of candidates) {
@@ -964,12 +976,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                     delete cfg.siteSpeeds["www." + c];
                 }
             } else {
-                cfg.siteSpeeds[key] = Math.max(.1, Math.min(16, speedValue));
+                cfg.siteSpeeds[key] = Math.max(.1, Math.min(effectiveMax, speedValue));
             }
             return cfg;
         });
         if (!saveOk) return;
-        lastCommittedSpeed = isDefault ? null : Math.max(.1, Math.min(16, Math.round(speedValue * 100) / 100));
+        lastCommittedSpeed = isDefault ? null : Math.max(.1, Math.min(effectiveMax, Math.round(speedValue * 100) / 100));
         updateSiteCustomUI(false);
         if (tab && tab.id) {
             chrome.tabs.sendMessage(tab.id, {
@@ -983,6 +995,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (siteSpeedInput) {
         let speedDebounceTimer = null;
         let speedHoldFlushTimer = null;
+        let speedPromptActive = false;
+        let isCommittingSpeed = false;
         flushPendingSpeedWrite = () => {
             const hadTimers = Boolean(speedDebounceTimer || speedHoldFlushTimer);
             if (speedDebounceTimer) {
@@ -996,7 +1010,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (!currentHostname) return;
             const raw = parseFloat(siteSpeedInput.value);
             if (isNaN(raw) || raw <= 0) return;
-            const speed = Math.max(.1, Math.min(16, Math.round(raw * 100) / 100));
+            const speed = Math.max(.1, Math.min(getPopupMaxSpeed(), Math.round(raw * 100) / 100));
             if (hadTimers || lastCommittedSpeed !== speed) {
                 lastCommittedSpeed = speed;
                 saveSiteSpeed(speed, true);
@@ -1022,9 +1036,21 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             const clampedRaw = parseFloat(siteSpeedInput.value);
             const speed = Math.max(.1, Math.min(16, Math.round(clampedRaw * 100) / 100));
-            dispatchLiveSpeed(speed);
+            const maxSpd = getPopupMaxSpeed();
+            dispatchLiveSpeed(Math.min(maxSpd, speed));
             if (siteSpeedSub) {
-                siteSpeedSub.textContent = `Custom: ${speed.toFixed(2)}x`;
+                siteSpeedSub.textContent = speed > maxSpd ? `Custom: ${speed.toFixed(2)}x (Max ${maxSpd.toFixed(2)}x)` : `Custom: ${speed.toFixed(2)}x`;
+            }
+            if (speed > maxSpd) {
+                if (speedDebounceTimer) {
+                    clearTimeout(speedDebounceTimer);
+                    speedDebounceTimer = null;
+                }
+                if (speedHoldFlushTimer) {
+                    clearTimeout(speedHoldFlushTimer);
+                    speedHoldFlushTimer = null;
+                }
+                return;
             }
             const tier = storageWriteLimiter.getTier();
             if (tier === "guard-free") {
@@ -1049,7 +1075,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     if (!currentHostname) return;
                     const currentRaw = parseFloat(siteSpeedInput.value);
                     if (isNaN(currentRaw) || currentRaw <= 0) return;
-                    const currentSpeed = Math.max(.1, Math.min(16, Math.round(currentRaw * 100) / 100));
+                    const currentSpeed = Math.max(.1, Math.min(getPopupMaxSpeed(), Math.round(currentRaw * 100) / 100));
                     lastCommittedSpeed = currentSpeed;
                     saveSiteSpeed(currentSpeed);
                 }, 250);
@@ -1063,13 +1089,15 @@ document.addEventListener("DOMContentLoaded", async () => {
                     if (!currentHostname) return;
                     const currentRaw = parseFloat(siteSpeedInput.value);
                     if (isNaN(currentRaw) || currentRaw <= 0) return;
-                    const currentSpeed = Math.max(.1, Math.min(16, Math.round(currentRaw * 100) / 100));
+                    const currentSpeed = Math.max(.1, Math.min(getPopupMaxSpeed(), Math.round(currentRaw * 100) / 100));
                     lastCommittedSpeed = currentSpeed;
                     saveSiteSpeed(currentSpeed);
                 }, delay);
             }
         };
-        const handleSpeedCommit = () => {
+        const handleSpeedCommit = async () => {
+            if (!currentHostname || speedPromptActive || isCommittingSpeed) return;
+            isCommittingSpeed = true;
             const hadPendingTimers = Boolean(speedDebounceTimer || speedHoldFlushTimer);
             if (speedDebounceTimer) {
                 clearTimeout(speedDebounceTimer);
@@ -1079,23 +1107,49 @@ document.addEventListener("DOMContentLoaded", async () => {
                 clearTimeout(speedHoldFlushTimer);
                 speedHoldFlushTimer = null;
             }
-            if (!currentHostname) return;
-            markSpeedInteracting();
-            const raw = parseFloat(siteSpeedInput.value);
-            let speed;
-            if (isNaN(raw) || raw <= 0) {
-                siteSpeedInput.value = "1.00";
-                speed = 1;
-            } else {
-                speed = Math.max(.1, Math.min(16, Math.round(raw * 100) / 100));
-                siteSpeedInput.value = speed.toFixed(2);
+            try {
+                markSpeedInteracting();
+                const raw = parseFloat(siteSpeedInput.value);
+                let speed;
+                if (isNaN(raw) || raw <= 0) {
+                    siteSpeedInput.value = "1.00";
+                    speed = 1;
+                } else {
+                    speed = Math.max(.1, Math.min(16, Math.round(raw * 100) / 100));
+                    siteSpeedInput.value = speed.toFixed(2);
+                }
+                const maxSpd = getPopupMaxSpeed();
+                if (speed > maxSpd) {
+                    speedPromptActive = true;
+                    const targetMax = Math.min(16, speed);
+                    const proceed = await promptBoostConfirm(`Setting speed to ${speed.toFixed(2)}x exceeds your Maximum Speed (${maxSpd.toFixed(2)}x). Raise Maximum Speed to ${targetMax.toFixed(2)}x?`, "Raise Maximum Speed?", `Raise to ${targetMax.toFixed(2)}x`);
+                    speedPromptActive = false;
+                    if (proceed) {
+                        currentConfig.maxSpeed = targetMax;
+                        siteSpeedInput.value = speed.toFixed(2);
+                        lastCommittedSpeed = speed;
+                        dispatchLiveSpeed(speed);
+                        await saveSiteSpeed(speed, true, targetMax);
+                        showPopupToast(`Maximum Speed raised to ${targetMax.toFixed(2)}x`);
+                    } else {
+                        speed = maxSpd;
+                        siteSpeedInput.value = maxSpd.toFixed(2);
+                        lastCommittedSpeed = maxSpd;
+                        dispatchLiveSpeed(maxSpd);
+                        await saveSiteSpeed(maxSpd, true);
+                    }
+                    updateSiteCustomUI(true);
+                    return;
+                }
+                if (!hadPendingTimers && lastCommittedSpeed === speed) {
+                    return;
+                }
+                lastCommittedSpeed = speed;
+                await saveSiteSpeed(speed, true);
+                updateSiteCustomUI(true);
+            } finally {
+                isCommittingSpeed = false;
             }
-            if (!hadPendingTimers && lastCommittedSpeed === speed) {
-                return;
-            }
-            lastCommittedSpeed = speed;
-            saveSiteSpeed(speed, true);
-            updateSiteCustomUI(true);
         };
         siteSpeedInput.addEventListener("input", handleSpeedDigitChange);
         siteSpeedInput.addEventListener("blur", handleSpeedCommit);
@@ -1106,9 +1160,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
-    function promptBoostConfirm(message) {
+    function promptBoostConfirm(message, title = "Enable Volume Boost?", confirmLabel = "Enable Boost") {
         return new Promise(resolve => {
             const modal = document.getElementById("boostConfirmModal");
+            const titleEl = document.getElementById("boostConfirmTitle");
             const msgEl = document.getElementById("boostConfirmModalText");
             const confirmBtn = document.getElementById("boostConfirmBtn");
             const cancelBtn = document.getElementById("boostCancelBtn");
@@ -1116,7 +1171,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 resolve(confirm(message || "Setting a volume above 100% requires Volume Boost. Would you like to enable Volume Boost now?"));
                 return;
             }
+            if (titleEl) titleEl.textContent = title;
             if (msgEl && message) msgEl.textContent = message;
+            confirmBtn.textContent = confirmLabel;
             const previousActiveElement = document.activeElement;
             modal.style.display = "flex";
             cancelBtn.focus();

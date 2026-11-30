@@ -397,6 +397,26 @@
 
           <div class="setting-row">
             <div class="setting-info">
+              <span class="setting-label">Maximum Speed</span>
+              <span class="setting-desc"
+                >Maximum playback speed limit</span
+              >
+            </div>
+            <input
+              type="number"
+              id="maxSpeed"
+              class="input-number"
+              min="2.0"
+              max="16.0"
+              step="0.05"
+              value="16.0"
+              placeholder="16.0"
+              aria-label="Maximum Speed"
+            />
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
               <span class="setting-label">Favorite Speed</span>
               <span class="setting-desc"
                 >Speed target triggered by
@@ -439,9 +459,7 @@
 
           <div class="setting-row" id="holdSpaceSpeedRow">
             <div class="setting-info">
-              <span class="setting-label"
-                >Hold <span id="holdSpaceSpeedKeyTitle">Space</span> Speed</span
-              >
+              <span class="setting-label">Speed Boost</span>
               <span class="setting-desc"
                 >Custom speed multiplier while holding
                 <kbd class="tip-kbd" id="spaceSpeedKeyDescVal">Space</kbd></span
@@ -453,10 +471,10 @@
               class="input-number"
               min="1.0"
               max="16.0"
-              step="0.25"
+              step="0.05"
               value="2.0"
               placeholder="2.0"
-              aria-label="Hold Space Speed"
+              aria-label="Speed Boost"
             />
           </div>
         </div>
@@ -467,7 +485,7 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Speed Boost</span>
+              <span class="setting-label">Enable Speed Boost</span>
               <span class="setting-desc"
                 >Hold <kbd class="tip-kbd" id="spaceSpeedKeyDesc">Space</kbd> to
                 boost speed</span
@@ -478,7 +496,7 @@
                 type="checkbox"
                 id="holdSpaceSpeedEnabled"
                 checked
-                aria-label="Speed Boost"
+                aria-label="Enable Speed Boost"
                 role="switch"
                 aria-checked="true"
               />
