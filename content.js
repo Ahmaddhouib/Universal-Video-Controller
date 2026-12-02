@@ -2261,6 +2261,35 @@
         activeControllers.forEach(ctrl => ctrl.updateVisibility());
         reportVideoPresence();
     }
+    function showGlobalActionHUD(hudLabel, preferredCtrl = null) {
+        const notifyCtrl = preferredCtrl || (typeof getActiveTargetController === "function" ? getActiveTargetController() : null) || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
+        const inFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || typeof isAnyFullscreenActive === "function" && isAnyFullscreenActive());
+        if (inFullscreen && notifyCtrl && typeof notifyCtrl.showHUD === "function") {
+            notifyCtrl.showHUD(hudLabel, false, true);
+        } else if (currentConfig.showHotkeyHUD !== false && document.body) {
+            try {
+                let toast = document.getElementById("gvc-global-action-toast");
+                if (!toast) {
+                    toast = document.createElement("div");
+                    toast.id = "gvc-global-action-toast";
+                    toast.style.cssText = "position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:2147483647;padding:8px 16px;border-radius:10px;background:rgba(24,25,38,0.92);color:#e2e8f0;border:1px solid rgba(56,189,248,0.35);font:600 13px/1.3 system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:none;transition:opacity 0.2s ease;opacity:0;";
+                    document.body.appendChild(toast);
+                }
+                toast.textContent = hudLabel;
+                toast.style.opacity = "1";
+                if (toast._gvcHideTimer) clearTimeout(toast._gvcHideTimer);
+                if (toast._gvcRemoveTimer) clearTimeout(toast._gvcRemoveTimer);
+                toast._gvcHideTimer = setTimeout(() => {
+                    toast.style.opacity = "0";
+                    toast._gvcRemoveTimer = setTimeout(() => {
+                        try {
+                            toast.remove();
+                        } catch (_) {}
+                    }, 220);
+                }, 1300);
+            } catch (_) {}
+        }
+    }
     function toggleSiteDeactivation(initiatingCtrl = null) {
         if (cleanupIfInvalidated()) return false;
         if (autoReactivateTimer) {
@@ -2274,10 +2303,7 @@
         const nowActive = !nextPaused;
         applyTabPauseState(nextPaused);
         syncTabPauseState(nextPaused);
-        const ctrlToNotify = initiatingCtrl || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-        if (ctrlToNotify && typeof ctrlToNotify.showHUD === "function") {
-            ctrlToNotify.showHUD(nowActive ? "Extension Activated" : "Extension Deactivated (This Tab)");
-        }
+        showGlobalActionHUD(nowActive ? "Extension Activated" : "Extension Deactivated (This Tab)", initiatingCtrl);
         return nowActive;
     }
     try {
@@ -9961,10 +9987,7 @@
                 const hudTimer = setTimeout(() => {
                     if (reactivateKeyHoldState && !reactivateKeyHoldState.triggered) {
                         reactivateKeyHoldState.hudShown = true;
-                        const notifyCtrl = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-                        if (notifyCtrl && typeof notifyCtrl.showHUD === "function") {
-                            notifyCtrl.showHUD(`Hold to Reactivate (${holdToReactivate}s)...`);
-                        }
+                        showGlobalActionHUD(`Hold to Reactivate (${holdToReactivate}s)...`, targetController);
                     }
                 }, 200);
                 const timer = setTimeout(() => {
@@ -9973,10 +9996,7 @@
                         if (isDomainExcluded()) return;
                         applyTabPauseState(false);
                         syncTabPauseState(false);
-                        const notify = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-                        if (notify && typeof notify.showHUD === "function") {
-                            notify.showHUD("Extension Reactivated");
-                        }
+                        showGlobalActionHUD("Extension Reactivated", targetController);
                     }
                 }, holdToReactivate * 1e3);
                 reactivateKeyHoldState = {
@@ -9999,20 +10019,14 @@
                 if (e.repeat) return;
                 applyTabPauseState(true);
                 syncTabPauseState(true);
-                const ctrlToNotify = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-                if (ctrlToNotify && typeof ctrlToNotify.showHUD === "function") {
-                    ctrlToNotify.showHUD(`Extension Deactivated (${delay}s)`);
-                }
+                showGlobalActionHUD(`Extension Deactivated (${delay}s)`, targetController);
                 autoReactivateEndTime = Date.now() + delay * 1e3;
                 autoReactivateTimer = setTimeout(() => {
                     autoReactivateTimer = null;
                     autoReactivateEndTime = 0;
                     applyTabPauseState(false);
                     syncTabPauseState(false);
-                    const notify = activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-                    if (notify && typeof notify.showHUD === "function") {
-                        notify.showHUD("Extension Reactivated");
-                    }
+                    showGlobalActionHUD("Extension Reactivated");
                 }, delay * 1e3);
                 return;
             }
@@ -10039,33 +10053,7 @@
                     });
                 }
             } catch (err) {}
-            const hudLabel = isMuteAll ? "Muted All Videos" : "Paused All Videos";
-            const notifyCtrl = getActiveTargetController() || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-            const inFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || typeof isAnyFullscreenActive === "function" && isAnyFullscreenActive());
-            if (inFullscreen && notifyCtrl && typeof notifyCtrl.showHUD === "function") {
-                notifyCtrl.showHUD(hudLabel, false, true);
-            } else if (currentConfig.showHotkeyHUD !== false && document.body) {
-                try {
-                    let toast = document.getElementById("gvc-global-action-toast");
-                    if (!toast) {
-                        toast = document.createElement("div");
-                        toast.id = "gvc-global-action-toast";
-                        toast.style.cssText = "position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:2147483647;padding:8px 16px;border-radius:10px;background:rgba(24,25,38,0.92);color:#e2e8f0;border:1px solid rgba(56,189,248,0.35);font:600 13px/1.3 system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:none;transition:opacity 0.2s ease;opacity:0;";
-                        document.body.appendChild(toast);
-                    }
-                    toast.textContent = hudLabel;
-                    toast.style.opacity = "1";
-                    if (toast._gvcHideTimer) clearTimeout(toast._gvcHideTimer);
-                    toast._gvcHideTimer = setTimeout(() => {
-                        toast.style.opacity = "0";
-                        setTimeout(() => {
-                            try {
-                                toast.remove();
-                            } catch (_) {}
-                        }, 220);
-                    }, 1300);
-                } catch (_) {}
-            }
+            showGlobalActionHUD(isMuteAll ? "Muted All Videos" : "Paused All Videos");
             return;
         }
         if (e.repeat) {
