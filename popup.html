@@ -15,7 +15,7 @@
         <div class="title-group">
           <h1>Universal Video Controller</h1>
           <div class="version-row">
-            <span class="version-tag" id="versionTag">v1.1.4.1</span>
+            <span class="version-tag" id="versionTag">v1.1.5.2</span>
             <button type="button" class="check-update-btn" id="checkUpdateBtn" title="Check for updates" aria-label="Check for updates">
               <svg class="check-update-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
             </button>
@@ -59,7 +59,7 @@
           </div>
         </div>
       </div>
-      <button type="button" class="site-toggle-btn no-transition" id="siteToggleBtn" title="Toggle extension on this page" aria-label="Toggle extension on this page" role="switch" aria-checked="true">
+      <button type="button" class="site-toggle-btn no-transition" id="siteToggleBtn" title="Pause or resume extension on this tab" aria-label="Pause or resume extension on this tab" role="switch" aria-checked="true">
         <span class="toggle-track">
           <span class="toggle-thumb"></span>
         </span>
@@ -89,10 +89,9 @@
         <div class="custom-row-info">
           <span class="custom-row-label">Website Exclusion</span>
         </div>
-        <div class="site-status-badge is-not-excluded" id="siteStatusBadge" title="Controlled via the switch above">
-          <span class="status-badge-dot"></span>
-          <span id="siteStatusBadgeText">Not Excluded</span>
-        </div>
+        <button type="button" class="site-status-badge is-not-excluded" id="siteStatusBadge" title="Click to permanently exclude this website across all tabs" aria-label="Toggle website exclusion">
+          <span id="siteStatusBadgeText">Exclude</span>
+        </button>
       </div>
 
       

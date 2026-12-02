@@ -576,46 +576,54 @@ body:focus,
 .site-status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 12px;
-  font-size: 11px;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: 0.2px;
+  line-height: 1.2;
+  white-space: nowrap;
   user-select: none;
-  cursor: default;
-  transition: all 0.2s ease;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.site-status-badge:active {
+  transform: scale(0.97);
 }
 
 .site-status-badge.is-not-excluded {
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  color: var(--accent-emerald, #10b981);
-}
-
-.site-status-badge.is-not-excluded .status-badge-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent-emerald, #10b981);
-  box-shadow: 0 0 5px rgba(16, 185, 129, 0.6);
-  flex-shrink: 0;
-}
-
-.site-status-badge.is-excluded {
-  background: rgba(244, 63, 94, 0.1);
-  border: 1px solid rgba(244, 63, 94, 0.3);
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.25);
   color: var(--accent-rose, #f43f5e);
 }
 
-.site-status-badge.is-excluded .status-badge-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent-rose, #f43f5e);
-  box-shadow: 0 0 5px rgba(244, 63, 94, 0.6);
-  flex-shrink: 0;
+.site-status-badge.is-not-excluded:hover {
+  background: rgba(244, 63, 94, 0.22);
+}
+
+.site-status-badge.is-not-excluded:focus-visible {
+  outline: 2px solid var(--accent-rose, #f43f5e);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 10px rgba(244, 63, 94, 0.35);
+}
+
+.site-status-badge.is-excluded {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: var(--accent-emerald, #10b981);
+}
+
+.site-status-badge.is-excluded:hover {
+  background: rgba(16, 185, 129, 0.22);
+}
+
+.site-status-badge.is-excluded:focus-visible {
+  outline: 2px solid var(--accent-emerald, #10b981);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--bg-card), 0 0 10px rgba(16, 185, 129, 0.35);
 }
 
 
@@ -1020,25 +1028,23 @@ html[data-theme="light"],
 }
 
 [data-theme="light"] .site-status-badge.is-not-excluded {
-  background: rgba(16, 185, 129, 0.1);
-  border-color: rgba(16, 185, 129, 0.35);
-  color: #059669;
-}
-
-[data-theme="light"] .site-status-badge.is-not-excluded .status-badge-dot {
-  background: #059669;
-  box-shadow: 0 0 4px rgba(5, 150, 105, 0.4);
-}
-
-[data-theme="light"] .site-status-badge.is-excluded {
-  background: rgba(225, 29, 72, 0.08);
+  background: rgba(225, 29, 72, 0.1);
   border-color: rgba(225, 29, 72, 0.28);
   color: #e11d48;
 }
 
-[data-theme="light"] .site-status-badge.is-excluded .status-badge-dot {
-  background: #e11d48;
-  box-shadow: 0 0 4px rgba(225, 29, 72, 0.4);
+[data-theme="light"] .site-status-badge.is-not-excluded:hover {
+  background: rgba(225, 29, 72, 0.18);
+}
+
+[data-theme="light"] .site-status-badge.is-excluded {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #059669;
+}
+
+[data-theme="light"] .site-status-badge.is-excluded:hover {
+  background: rgba(16, 185, 129, 0.18);
 }
 
 [data-theme="light"] .nav-item {

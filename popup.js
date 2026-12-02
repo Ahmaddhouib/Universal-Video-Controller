@@ -573,10 +573,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     function getPopupMaxSpeed() {
         if (!currentConfig || currentConfig.maxSpeed === undefined || currentConfig.maxSpeed === null) {
-            return 16;
+            return 4;
         }
         const raw = Number(currentConfig.maxSpeed);
-        if (isNaN(raw) || raw <= 0) return 5;
+        if (isNaN(raw) || raw <= 0) return 4;
         return Math.max(2, Math.min(16, raw));
     }
     function getSiteSpeedForHostname(cfg) {
@@ -610,7 +610,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!cfg || !cfg.sitePlayRules || !currentHostname && !currentHost) return null;
         return lookupDomainRuleInPopup(cfg.sitePlayRules);
     }
-    function updateActiveToggleUI(isActive, animate = true) {
+    function updateActiveToggleUI(isActive, animate = true, isExcluded = false) {
         if (!siteToggleBtn) return;
         if (!animate) {
             siteToggleBtn.classList.add("no-transition");
@@ -626,7 +626,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             siteToggleBtn.classList.remove("is-active");
             siteToggleBtn.setAttribute("aria-checked", "false");
             if (statusDot) statusDot.className = "status-dot paused";
-            if (siteToggleText) siteToggleText.textContent = "Inactive";
+            if (siteToggleText) siteToggleText.textContent = isExcluded ? "Excluded" : "Paused";
             if (domainVideoSub) domainVideoSub.style.display = "none";
         }
         if (!animate) {
@@ -642,16 +642,18 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             if (siteStatusBadge) {
                 siteStatusBadge.className = "site-status-badge is-excluded";
+                siteStatusBadge.title = "Click to remove this website from excluded sites";
             }
             if (siteStatusBadgeText) {
-                siteStatusBadgeText.textContent = "Excluded";
+                siteStatusBadgeText.textContent = "Unexclude";
             }
         } else {
             if (siteStatusBadge) {
                 siteStatusBadge.className = "site-status-badge is-not-excluded";
+                siteStatusBadge.title = "Click to permanently exclude this website across all tabs";
             }
             if (siteStatusBadgeText) {
-                siteStatusBadgeText.textContent = "Not Excluded";
+                siteStatusBadgeText.textContent = "Exclude";
             }
         }
     }
@@ -827,6 +829,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     requestAnimationFrame(() => {
         if (siteToggleBtn) siteToggleBtn.classList.remove("no-transition");
     });
+    let isCurrentTabPaused = false;
     if (tab && tab.id && currentHostname) {
         try {
             chrome.runtime.sendMessage({
@@ -852,10 +855,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                     return;
                 }
             }
+            if (res.isTabPaused !== undefined) {
+                isCurrentTabPaused = !!res.isTabPaused;
+            }
             const isExcluded = res.isExcluded !== undefined ? !!res.isExcluded : isDomainExcluded(currentConfig);
             updateExclusionUI(isExcluded);
-            const isActive = res.isActive !== undefined ? !!res.isActive : res.enabled !== undefined ? !!res.enabled : !isExcluded;
-            updateActiveToggleUI(isActive, false);
+            const isActive = res.isActive !== undefined ? !!res.isActive : res.enabled !== undefined ? !!res.enabled : !isExcluded && !isCurrentTabPaused;
+            updateActiveToggleUI(isActive, false, isExcluded);
             if (res.needsReload !== undefined) {
                 updateReloadNoticeUI(res.needsReload && !isActive);
             } else {
@@ -891,28 +897,36 @@ document.addEventListener("DOMContentLoaded", async () => {
     } else {
         updateVideoPresenceUI(0);
     }
-    async function toggleActiveState() {
-        const currentlyActive = siteToggleBtn && siteToggleBtn.classList.contains("is-active");
+    async function toggleSiteExclusion(options) {
+        if (!currentHostname && !currentHost) return;
+        const clearTabPause = Boolean(options && options.clearTabPause);
+        const currentlyExcluded = isDomainExcluded(currentConfig);
+        const willBeExcluded = !currentlyExcluded;
+        const priorTabPaused = isCurrentTabPaused;
         const priorReloadNeeded = Boolean(domainReloadSub && domainReloadSub.style.display !== "none");
-        const willBeActive = !currentlyActive;
-        updateActiveToggleUI(willBeActive, true);
+        if (!willBeExcluded && clearTabPause) {
+            isCurrentTabPaused = false;
+        }
+        const willBeActive = !willBeExcluded && !isCurrentTabPaused;
+        updateExclusionUI(willBeExcluded);
+        updateActiveToggleUI(willBeActive, true, willBeExcluded);
         updateReloadNoticeUI(!willBeActive);
         const candidateSet = new Set(getDomainCandidates().map(c => c.toLowerCase()));
         const key = getDomainKey();
         let finalList = [];
         const saveOk = await savePopupConfig(cfg => {
             let list = Array.from(cfg.excludedDomains || []);
-            if (willBeActive) {
+            if (!willBeExcluded) {
                 list = list.filter(d => {
                     const norm = String(d).toLowerCase().replace(/^www\./, "");
                     return !candidateSet.has(norm) && !candidateSet.has(String(d).toLowerCase());
                 });
             } else {
-                const isCurrentlyExcluded = list.some(d => {
+                const already = list.some(d => {
                     const norm = String(d).toLowerCase().replace(/^www\./, "");
                     return candidateSet.has(norm) || candidateSet.has(String(d).toLowerCase());
                 });
-                if (!isCurrentlyExcluded && key) {
+                if (!already && key) {
                     list.push(key);
                 }
             }
@@ -921,35 +935,92 @@ document.addEventListener("DOMContentLoaded", async () => {
             return cfg;
         });
         if (!saveOk) {
-            updateActiveToggleUI(currentlyActive, false);
-            updateExclusionUI(!currentlyActive);
+            isCurrentTabPaused = priorTabPaused;
+            updateExclusionUI(currentlyExcluded);
+            updateActiveToggleUI(!currentlyExcluded && !isCurrentTabPaused, false, currentlyExcluded);
             updateReloadNoticeUI(priorReloadNeeded);
             return;
         }
-        updateExclusionUI(!willBeActive);
         if (tab && tab.id) {
+            if (!willBeExcluded && clearTabPause) {
+                chrome.runtime.sendMessage({
+                    type: "setTabPauseState",
+                    tabId: tab.id,
+                    domain: currentHostname,
+                    paused: false
+                }, () => {
+                    if (chrome.runtime && chrome.runtime.lastError) {}
+                });
+            }
             chrome.tabs.sendMessage(tab.id, {
                 type: "setDomainStatus",
-                enabled: willBeActive,
-                excludedDomains: finalList
+                enabled: !willBeExcluded,
+                excludedDomains: finalList,
+                clearTabPause: clearTabPause
             }, res => {
                 if (chrome.runtime.lastError || !res) return;
+                if (res.isTabPaused !== undefined) {
+                    isCurrentTabPaused = !!res.isTabPaused;
+                }
+                const exc = res.isExcluded !== undefined ? res.isExcluded : willBeExcluded;
+                updateExclusionUI(exc);
                 if (res.isActive !== undefined) {
-                    updateActiveToggleUI(res.isActive, false);
-                    if (res.isExcluded !== undefined) {
-                        updateExclusionUI(res.isExcluded);
-                    }
+                    updateActiveToggleUI(res.isActive, false, exc);
                 }
                 if (res.needsReload !== undefined) {
-                    updateReloadNoticeUI(res.needsReload && !willBeActive);
+                    updateReloadNoticeUI(res.needsReload && !res.isActive);
                 }
                 if (res.videoCount !== undefined) {
                     updateVideoPresenceUI(res.videoCount);
                 }
             });
         }
+        showPopupToast(willBeExcluded ? `Excluded ${currentHostname || key}` : `Unexcluded ${currentHostname || key}`);
+    }
+    async function toggleActiveState() {
+        if (!tab || !tab.id) return;
+        if (isDomainExcluded(currentConfig)) {
+            await toggleSiteExclusion({
+                clearTabPause: true
+            });
+            return;
+        }
+        const currentlyActive = siteToggleBtn && siteToggleBtn.classList.contains("is-active");
+        const willBeActive = !currentlyActive;
+        isCurrentTabPaused = !willBeActive;
+        updateActiveToggleUI(willBeActive, true, false);
+        updateReloadNoticeUI(!willBeActive);
+        chrome.runtime.sendMessage({
+            type: "setTabPauseState",
+            tabId: tab.id,
+            domain: currentHostname,
+            paused: !willBeActive
+        }, () => {
+            if (chrome.runtime && chrome.runtime.lastError) {}
+            setTimeout(() => {
+                chrome.tabs.sendMessage(tab.id, {
+                    type: "getDomainStatus",
+                    targetDomain: currentHostname
+                }, {
+                    frameId: 0
+                }, res => {
+                    if (chrome.runtime.lastError || !res) return;
+                    if (res.isTabPaused !== undefined) {
+                        isCurrentTabPaused = !!res.isTabPaused;
+                    }
+                    const exc = !!res.isExcluded;
+                    updateExclusionUI(exc);
+                    updateActiveToggleUI(!!res.isActive, false, exc);
+                    updateReloadNoticeUI(!!res.needsReload && !res.isActive);
+                    if (res.videoCount !== undefined) {
+                        updateVideoPresenceUI(res.videoCount);
+                    }
+                });
+            }, 60);
+        });
     }
     if (siteToggleBtn) siteToggleBtn.addEventListener("click", toggleActiveState);
+    if (siteStatusBadge) siteStatusBadge.addEventListener("click", () => toggleSiteExclusion());
     if (domainReloadSub) {
         domainReloadSub.addEventListener("click", () => {
             if (tab && tab.id) {
@@ -1113,14 +1184,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             try {
                 markSpeedInteracting();
                 const raw = parseFloat(siteSpeedInput.value);
-                let speed;
                 if (isNaN(raw) || raw <= 0) {
-                    siteSpeedInput.value = "1.00";
-                    speed = 1;
-                } else {
-                    speed = Math.max(.1, Math.min(16, Math.round(raw * 100) / 100));
-                    siteSpeedInput.value = speed.toFixed(2);
+                    await saveSiteSpeed(null, true);
+                    updateSiteCustomUI(true);
+                    return;
                 }
+                let speed = Math.max(.1, Math.min(16, Math.round(raw * 100) / 100));
+                siteSpeedInput.value = speed.toFixed(2);
                 const maxSpd = getPopupMaxSpeed();
                 if (speed > maxSpd) {
                     speedPromptActive = true;
@@ -1397,9 +1467,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const defVol = currentConfig.defaultVolume !== undefined && currentConfig.defaultVolume !== null ? currentConfig.defaultVolume : 1;
                 const defPct = Math.round(defVol <= 6 ? defVol * 100 : defVol);
                 if (isNaN(raw) || raw < 0) {
-                    siteVolumeInput.value = String(defPct);
-                    lastCommittedVolume = defPct;
-                    await saveSiteVolume(defVol <= 6 ? defVol : defVol / 100, false, true);
+                    await saveSiteVolume(null, false, true);
                     updateSiteCustomUI(true);
                     return;
                 }

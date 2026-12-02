@@ -34,13 +34,8 @@
         }
     };
     THEME_PRESETS.sunsetBlaze = THEME_PRESETS.goldenSunset;
-    function resolveUITheme(mode) {
-        if (mode === "light") return "light";
-        if (mode === "dark") return "dark";
-        return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-    }
     const DEFAULT_CONFIG = {
-        maxSpeed: 16,
+        maxSpeed: 4,
         speedJump: .25,
         volumeJump: .1,
         favoriteSpeed: 1.5,
@@ -136,6 +131,8 @@
         }
     };
     let currentConfig = Object.assign({}, DEFAULT_CONFIG);
+    let cachedSyncConfig = null;
+    let cachedLocalConfig = null;
     let bgPlayChannel = null;
     let bgPlayConnected = false;
     let bgPlayRetryTimer = null;
@@ -161,6 +158,9 @@
                         clearInterval(bgPlayRetryTimer);
                         bgPlayRetryTimer = null;
                     }
+                    try {
+                        window.removeEventListener("message", onBgPlayReadyMessage, true);
+                    } catch (_) {}
                     syncBackgroundPlayState(lastSyncedBgPlayEnabled);
                 } else if (msgEvt.data.type === "gvc-cleanup-hold-states") {
                     if (typeof onWindowBlur === "function") {
@@ -221,6 +221,7 @@
         } catch (e) {}
     }
     let activeControllers = new Map;
+    let isTabPaused = false;
     let isGloballyPaused = false;
     let deactivatedWithoutReload = false;
     let autoReactivateTimer = null;
@@ -378,7 +379,6 @@
     let reactivateKeyHoldState = null;
     let frameHoldState = null;
     let shouldSuppressNextClick = false;
-    let shouldSuppressNextMouseUp = false;
     let suppressClickTimeout = null;
     let isGlobalPointerDown = false;
     let isGlobalKeyDown = false;
@@ -778,19 +778,6 @@
                 actLikePressingSpace(targetCtrl);
             }
             targetCtrl.toggleFullscreen();
-        }
-    }
-    function onGlobalMouseUpCapture(e) {
-        if (e && (e.isTrusted === false || e._gvcSynthetic || e._omniSynthetic)) return;
-        if (isGloballyPaused || isDomainExcluded()) {
-            shouldSuppressNextMouseUp = false;
-            return;
-        }
-        if (shouldSuppressNextMouseUp) {
-            shouldSuppressNextMouseUp = false;
-            e.preventDefault();
-            e.stopPropagation();
-            e.stopImmediatePropagation();
         }
     }
     let lastAudibleVolume = 1;
@@ -1300,6 +1287,22 @@
                 clearTimeout(reportVideoPresenceTimer);
                 reportVideoPresenceTimer = null;
             }
+            if (bgPlayRetryTimer) {
+                clearInterval(bgPlayRetryTimer);
+                bgPlayRetryTimer = null;
+            }
+            if (bgPlayChannel && bgPlayChannel.port1) {
+                try {
+                    bgPlayChannel.port1.close();
+                } catch (_) {}
+            }
+            bgPlayChannel = null;
+            bgPlayConnected = false;
+            try {
+                if (typeof onBgPlayReadyMessage === "function") {
+                    window.removeEventListener("message", onBgPlayReadyMessage, true);
+                }
+            } catch (_) {}
             if (typeof lastReportedVideoCount !== "undefined") {
                 lastReportedVideoCount = -1;
             }
@@ -1353,7 +1356,6 @@
                     capture: true,
                     passive: false
                 });
-                window.removeEventListener("mouseup", onGlobalMouseUpCapture, true);
                 window.removeEventListener("scroll", onGlobalScroll, {
                     capture: true,
                     passive: true
@@ -1773,16 +1775,23 @@
                         resolve(currentConfig);
                         return;
                     }
-                    let saved = res && res.config ? {
+                    cachedSyncConfig = res && res.config && typeof res.config === "object" ? {
                         ...res.config
+                    } : null;
+                    cachedLocalConfig = null;
+                    let saved = cachedSyncConfig ? {
+                        ...cachedSyncConfig
                     } : {};
                     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
                         try {
                             const localRes = await new Promise(r => chrome.storage.local.get("config", r));
-                            if (localRes && localRes.config) {
+                            if (localRes && localRes.config && typeof localRes.config === "object") {
+                                cachedLocalConfig = {
+                                    ...localRes.config
+                                };
                                 saved = {
                                     ...saved,
-                                    ...localRes.config
+                                    ...cachedLocalConfig
                                 };
                             }
                         } catch (e) {}
@@ -1812,9 +1821,10 @@
                     currentConfig = Object.assign({}, DEFAULT_CONFIG, saved);
                     if (currentConfig.keyboardLayout !== "custom" && ![ "qwerty", "azerty", "qwertz" ].includes(currentConfig.keyboardLayout)) {
                         const sc = currentConfig.keyboardShortcuts || {};
-                        if (sc.toggleMute === "Semicolon" || sc.speedDown === "KeyA" || (navigator.language || "").toLowerCase().startsWith("fr")) {
+                        const hasKey = (val, key) => val === key || Array.isArray(val) && val.includes(key);
+                        if (hasKey(sc.toggleMute, "Semicolon") || hasKey(sc.muteAllVideos, "Shift+Semicolon") || (navigator.language || "").toLowerCase().startsWith("fr")) {
                             currentConfig.keyboardLayout = "azerty";
-                        } else if (sc.longSkipBackward === "KeyY" || (navigator.language || "").toLowerCase().startsWith("de")) {
+                        } else if (hasKey(sc.longSkipBackward, "KeyY") || hasKey(sc.toggleCleanView, "KeyZ") || (navigator.language || "").toLowerCase().startsWith("de")) {
                             currentConfig.keyboardLayout = "qwertz";
                         } else {
                             currentConfig.keyboardLayout = physicalLayoutDetected || "qwerty";
@@ -1846,43 +1856,27 @@
                     if (currentConfig.keyboardShortcuts.muteAllVideos === undefined) {
                         currentConfig.keyboardShortcuts.muteAllVideos = currentConfig.keyboardLayout === "azerty" ? "Shift+Semicolon" : "Shift+KeyM";
                     }
+                    let shortcutMigrationNeedsSave = false;
                     if (!saved.shortcutsDefaultsUpdatedV2) {
-                        let needsSave = false;
                         const sc = currentConfig.keyboardShortcuts;
                         if (sc && saved.keyboardLayout !== "custom") {
                             if (sc.togglePlay === "Space" || Array.isArray(sc.togglePlay) && sc.togglePlay.length === 1 && sc.togglePlay[0] === "Space") {
                                 sc.togglePlay = [ "Space", "NumpadEnter" ];
-                                needsSave = true;
+                                shortcutMigrationNeedsSave = true;
                             }
                             const ensureDefaultKey = (actId, defaultKey, keyToAdd) => {
                                 let v = sc[actId];
                                 if (v === defaultKey || Array.isArray(v) && v.length === 1 && v[0] === defaultKey) {
                                     sc[actId] = [ defaultKey, keyToAdd ];
-                                    needsSave = true;
+                                    shortcutMigrationNeedsSave = true;
                                 }
                             };
                             ensureDefaultKey("shortSkipForward", "KeyC", "ArrowRight");
                             ensureDefaultKey("shortSkipBackward", "KeyX", "ArrowLeft");
                         }
                         saved.shortcutsDefaultsUpdatedV2 = true;
-                        if (needsSave) {
-                            saved.keyboardShortcuts = currentConfig.keyboardShortcuts;
-                            selfWriteInProgress = true;
-                            try {
-                                if (!cleanupIfInvalidated()) {
-                                    chrome.storage.sync.set({
-                                        config: {
-                                            ...DEFAULT_CONFIG,
-                                            ...saved
-                                        }
-                                    });
-                                }
-                            } catch (e) {}
-                            selfWriteInProgress = false;
-                        }
                     }
                     if (!saved.shortcutsDefaultsUpdatedV3) {
-                        let needsSave = false;
                         const sc = currentConfig.keyboardShortcuts;
                         if (sc && saved.keyboardLayout !== "custom") {
                             const removeDefaultKey = (actId, keyToRemove, defaultKeys) => {
@@ -1890,53 +1884,38 @@
                                 if (Array.isArray(v) && v.length === 2 && v.includes(keyToRemove) && defaultKeys.some(dk => v.includes(dk))) {
                                     sc[actId] = v.filter(k => k !== keyToRemove);
                                     if (sc[actId].length === 1) sc[actId] = sc[actId][0];
-                                    needsSave = true;
+                                    shortcutMigrationNeedsSave = true;
                                 }
                             };
                             removeDefaultKey("volumeUp", "ArrowUp", [ "KeyW", "KeyZ" ]);
                             removeDefaultKey("volumeDown", "ArrowDown", [ "KeyS" ]);
                         }
                         saved.shortcutsDefaultsUpdatedV3 = true;
-                        if (needsSave) {
-                            saved.keyboardShortcuts = currentConfig.keyboardShortcuts;
-                            selfWriteInProgress = true;
-                            try {
-                                if (!cleanupIfInvalidated()) {
-                                    chrome.storage.sync.set({
-                                        config: {
-                                            ...DEFAULT_CONFIG,
-                                            ...saved
-                                        }
-                                    });
-                                }
-                            } catch (e) {}
-                            selfWriteInProgress = false;
-                        }
                     }
                     if (!saved.shortcutsDefaultsUpdatedV4) {
-                        let needsSave = false;
                         const sc = currentConfig.keyboardShortcuts;
                         if (sc && sc.togglePlay && saved.keyboardLayout !== "custom") {
                             const tp = sc.togglePlay;
                             if (Array.isArray(tp) && tp.length === 3 && tp.includes("Space") && tp.includes("Enter") && tp.includes("NumpadEnter")) {
                                 sc.togglePlay = [ "Space", "NumpadEnter" ];
-                                needsSave = true;
+                                shortcutMigrationNeedsSave = true;
                             }
                         }
                         saved.shortcutsDefaultsUpdatedV4 = true;
-                        if (needsSave) {
-                            saved.keyboardShortcuts = currentConfig.keyboardShortcuts;
-                            selfWriteInProgress = true;
-                            try {
-                                if (!cleanupIfInvalidated()) {
-                                    chrome.storage.sync.set({
-                                        config: {
-                                            ...DEFAULT_CONFIG,
-                                            ...saved
-                                        }
-                                    });
-                                }
-                            } catch (e) {}
+                    }
+                    if (shortcutMigrationNeedsSave) {
+                        saved.keyboardShortcuts = currentConfig.keyboardShortcuts;
+                        selfWriteInProgress = true;
+                        try {
+                            if (!cleanupIfInvalidated()) {
+                                await chrome.storage.sync.set({
+                                    config: {
+                                        ...DEFAULT_CONFIG,
+                                        ...saved
+                                    }
+                                });
+                            }
+                        } catch (e) {} finally {
                             selfWriteInProgress = false;
                         }
                     }
@@ -1949,7 +1928,7 @@
                     currentConfig.siteLoopRules = Object.assign({}, DEFAULT_CONFIG.siteLoopRules, saved.siteLoopRules || {});
                     currentConfig.sitePlayRules = Object.assign({}, DEFAULT_CONFIG.sitePlayRules, saved.sitePlayRules || {});
                     currentConfig.defaultVideoState = saved.defaultVideoState || DEFAULT_CONFIG.defaultVideoState || "doNothing";
-                    currentConfig.maxSpeed = saved.maxSpeed !== undefined ? Math.max(2, Math.min(16, Number(saved.maxSpeed) || 16)) : 16;
+                    currentConfig.maxSpeed = saved.maxSpeed !== undefined ? Math.max(2, Math.min(16, Number(saved.maxSpeed) || 4)) : 4;
                     currentConfig.defaultSpeed = saved.defaultSpeed !== undefined ? Number(saved.defaultSpeed) : 1;
                     currentConfig.defaultSpeedEnabled = saved.defaultSpeedEnabled !== undefined ? !!saved.defaultSpeedEnabled : saved.defaultSpeed !== undefined && Math.abs(Number(saved.defaultSpeed) - 1) > .01;
                     currentConfig.defaultVolume = saved.defaultVolume !== undefined ? saved.defaultVolume : 1;
@@ -2015,17 +1994,27 @@
             chrome.storage.onChanged.addListener((changes, area) => {
                 if (cleanupIfInvalidated()) return;
                 if ((area === "sync" || area === "local") && changes.config && !selfWriteInProgress) {
-                    if (!changes.config.newValue || typeof changes.config.newValue !== "object") {
+                    const incoming = changes.config.newValue && typeof changes.config.newValue === "object" ? {
+                        ...changes.config.newValue
+                    } : null;
+                    if (area === "sync") {
+                        cachedSyncConfig = incoming;
+                    } else {
+                        cachedLocalConfig = incoming;
+                    }
+                    if (!cachedSyncConfig && !cachedLocalConfig) {
                         return;
                     }
+                    const prevCfgSnapshot = currentConfig;
+                    const mergedNewConfig = Object.assign({}, cachedSyncConfig || {}, cachedLocalConfig || {});
                     const prevExcluded = isDomainExcluded();
-                    currentConfig = Object.assign({}, DEFAULT_CONFIG, changes.config.newValue);
+                    currentConfig = Object.assign({}, DEFAULT_CONFIG, mergedNewConfig);
                     const newExcluded = isDomainExcluded();
                     const wasDeactivated = isGloballyPaused || prevExcluded;
                     if (autoReactivateTimer !== null) {
                         isGloballyPaused = true;
                     } else if (prevExcluded !== newExcluded) {
-                        isGloballyPaused = newExcluded;
+                        isGloballyPaused = newExcluded || isTabPaused;
                     }
                     if (isGloballyPaused) {
                         restoreYouTubeSpeedmaster();
@@ -2040,7 +2029,7 @@
                         }
                     }
                     if (typeof syncWheelListener === "function") syncWheelListener();
-                    currentConfig.keyboardShortcuts = Object.assign({}, DEFAULT_CONFIG.keyboardShortcuts, changes.config.newValue.keyboardShortcuts || {});
+                    currentConfig.keyboardShortcuts = Object.assign({}, DEFAULT_CONFIG.keyboardShortcuts, mergedNewConfig.keyboardShortcuts || {});
                     if (currentConfig.keyboardShortcuts.forceFullscreen === undefined) {
                         currentConfig.keyboardShortcuts.forceFullscreen = "KeyF";
                     }
@@ -2056,14 +2045,14 @@
                     if (currentConfig.keyboardShortcuts.muteAllVideos === undefined) {
                         currentConfig.keyboardShortcuts.muteAllVideos = currentConfig.keyboardLayout === "azerty" ? "Shift+Semicolon" : "Shift+KeyM";
                     }
-                    currentConfig.siteSpeeds = Object.assign({}, changes.config.newValue.siteSpeeds || {});
-                    currentConfig.siteVolumes = Object.assign({}, changes.config.newValue.siteVolumes || {});
-                    currentConfig.siteMuteRules = Object.assign({}, changes.config.newValue.siteMuteRules || {});
-                    currentConfig.siteLoopRules = Object.assign({}, changes.config.newValue.siteLoopRules || {});
-                    currentConfig.sitePlayRules = Object.assign({}, changes.config.newValue.sitePlayRules || {});
-                    if (changes.config.newValue) {
-                        const oldCfg = changes.config.oldValue || {};
-                        const newCfg = changes.config.newValue;
+                    currentConfig.siteSpeeds = Object.assign({}, mergedNewConfig.siteSpeeds || {});
+                    currentConfig.siteVolumes = Object.assign({}, mergedNewConfig.siteVolumes || {});
+                    currentConfig.siteMuteRules = Object.assign({}, mergedNewConfig.siteMuteRules || {});
+                    currentConfig.siteLoopRules = Object.assign({}, mergedNewConfig.siteLoopRules || {});
+                    currentConfig.sitePlayRules = Object.assign({}, mergedNewConfig.sitePlayRules || {});
+                    if (mergedNewConfig) {
+                        const oldCfg = prevCfgSnapshot || {};
+                        const newCfg = mergedNewConfig;
                         const rulesChanged = JSON.stringify(oldCfg.siteControlsRules || []) !== JSON.stringify(newCfg.siteControlsRules || []);
                         const defBarChanged = oldCfg.defaultProgressBar !== newCfg.defaultProgressBar || oldCfg.defaultProgressBarState !== newCfg.defaultProgressBarState;
                         if (rulesChanged || defBarChanged) {
@@ -2101,8 +2090,8 @@
                             });
                         }
                     }
-                    if (changes.config.newValue && changes.config.newValue.controlsBarPinned !== undefined) {
-                        isControlsBarPinnedGlobal = !!changes.config.newValue.controlsBarPinned;
+                    if (mergedNewConfig && mergedNewConfig.controlsBarPinned !== undefined) {
+                        isControlsBarPinnedGlobal = !!mergedNewConfig.controlsBarPinned;
                         activeControllers.forEach(ctrl => {
                             ctrl.isControlsBarPinned = isControlsBarPinnedGlobal;
                             if (typeof ctrl.updateControlsBarLockState === "function") {
@@ -2110,42 +2099,42 @@
                             }
                         });
                     }
-                    if (changes.config.newValue && changes.config.newValue.showHotkeyHUD !== undefined) {
-                        currentConfig.showHotkeyHUD = !!changes.config.newValue.showHotkeyHUD;
+                    if (mergedNewConfig && mergedNewConfig.showHotkeyHUD !== undefined) {
+                        currentConfig.showHotkeyHUD = !!mergedNewConfig.showHotkeyHUD;
                     }
-                    if (changes.config.newValue && changes.config.newValue.glowEnabled !== undefined) {
-                        currentConfig.glowEnabled = changes.config.newValue.glowEnabled !== false;
+                    if (mergedNewConfig && mergedNewConfig.glowEnabled !== undefined) {
+                        currentConfig.glowEnabled = mergedNewConfig.glowEnabled !== false;
                     }
-                    if (changes.config.newValue && changes.config.newValue.backgroundPlay !== undefined) {
-                        currentConfig.backgroundPlay = changes.config.newValue.backgroundPlay !== false;
+                    if (mergedNewConfig && mergedNewConfig.backgroundPlay !== undefined) {
+                        currentConfig.backgroundPlay = mergedNewConfig.backgroundPlay !== false;
                         syncBackgroundPlayState(currentConfig.backgroundPlay);
                     }
-                    if (changes.config.newValue && changes.config.newValue.cleanViewKeepSubtitles !== undefined) {
-                        currentConfig.cleanViewKeepSubtitles = changes.config.newValue.cleanViewKeepSubtitles !== false;
+                    if (mergedNewConfig && mergedNewConfig.cleanViewKeepSubtitles !== undefined) {
+                        currentConfig.cleanViewKeepSubtitles = mergedNewConfig.cleanViewKeepSubtitles !== false;
                     }
-                    if (changes.config.newValue && changes.config.newValue.holdClickAction !== undefined) {
-                        currentConfig.holdClickAction = changes.config.newValue.holdClickAction;
+                    if (mergedNewConfig && mergedNewConfig.holdClickAction !== undefined) {
+                        currentConfig.holdClickAction = mergedNewConfig.holdClickAction;
                     }
-                    if (changes.config.newValue && changes.config.newValue.segmentControl1To9 !== undefined) {
-                        currentConfig.segmentControl1To9 = changes.config.newValue.segmentControl1To9;
+                    if (mergedNewConfig && mergedNewConfig.segmentControl1To9 !== undefined) {
+                        currentConfig.segmentControl1To9 = mergedNewConfig.segmentControl1To9;
                     }
-                    if (changes.config.newValue && changes.config.newValue.hideCursorOnInactivity !== undefined) {
-                        currentConfig.hideCursorOnInactivity = !!changes.config.newValue.hideCursorOnInactivity;
+                    if (mergedNewConfig && mergedNewConfig.hideCursorOnInactivity !== undefined) {
+                        currentConfig.hideCursorOnInactivity = !!mergedNewConfig.hideCursorOnInactivity;
                         if (!currentConfig.hideCursorOnInactivity && typeof unhideCursor === "function") {
                             unhideCursor();
                         }
                     }
-                    if (changes.config.newValue && changes.config.newValue.hideCursorTimeout !== undefined) {
-                        currentConfig.hideCursorTimeout = parseFloat(changes.config.newValue.hideCursorTimeout) || 2.5;
+                    if (mergedNewConfig && mergedNewConfig.hideCursorTimeout !== undefined) {
+                        currentConfig.hideCursorTimeout = parseFloat(mergedNewConfig.hideCursorTimeout) || 2.5;
                     }
-                    if (changes.config.newValue && changes.config.newValue.holdToReactivateDelay !== undefined) {
-                        currentConfig.holdToReactivateDelay = parseFloat(changes.config.newValue.holdToReactivateDelay) || 0;
+                    if (mergedNewConfig && mergedNewConfig.holdToReactivateDelay !== undefined) {
+                        currentConfig.holdToReactivateDelay = parseFloat(mergedNewConfig.holdToReactivateDelay) || 0;
                     }
-                    if (changes.config.newValue && changes.config.newValue.autoReactivateDelay !== undefined) {
-                        currentConfig.autoReactivateDelay = parseFloat(changes.config.newValue.autoReactivateDelay) || 0;
+                    if (mergedNewConfig && mergedNewConfig.autoReactivateDelay !== undefined) {
+                        currentConfig.autoReactivateDelay = parseFloat(mergedNewConfig.autoReactivateDelay) || 0;
                     }
-                    if (changes.config.newValue && changes.config.newValue.videoControls !== undefined) {
-                        currentConfig.videoControls = Array.isArray(changes.config.newValue.videoControls) ? [ ...changes.config.newValue.videoControls ] : [];
+                    if (mergedNewConfig && mergedNewConfig.videoControls !== undefined) {
+                        currentConfig.videoControls = Array.isArray(mergedNewConfig.videoControls) ? [ ...mergedNewConfig.videoControls ] : [];
                         if (!currentConfig.videoControls.includes("hide") && isGloballyHidden) {
                             restoreControlsVisibility();
                         }
@@ -2168,10 +2157,10 @@
                             }
                         });
                     }
-                    if (changes.config.newValue && (changes.config.newValue.autoMinimize !== undefined || changes.config.newValue.autoMinimizeTimeout !== undefined)) {
-                        currentConfig.autoMinimize = changes.config.newValue.autoMinimize !== false;
-                        if (changes.config.newValue.autoMinimizeTimeout !== undefined) {
-                            currentConfig.autoMinimizeTimeout = changes.config.newValue.autoMinimizeTimeout;
+                    if (mergedNewConfig && (mergedNewConfig.autoMinimize !== undefined || mergedNewConfig.autoMinimizeTimeout !== undefined)) {
+                        currentConfig.autoMinimize = mergedNewConfig.autoMinimize !== false;
+                        if (mergedNewConfig.autoMinimizeTimeout !== undefined) {
+                            currentConfig.autoMinimizeTimeout = mergedNewConfig.autoMinimizeTimeout;
                         }
                         activeControllers.forEach(ctrl => {
                             if (ctrl && ctrl.isAnyOverlayOpen()) {
@@ -2196,7 +2185,7 @@
     if (isExtensionOwnedPage()) {
         onOmniLiveTheme = e => {
             if (e && e.detail && typeof e.detail === "object") {
-                const allowedKeys = [ "uiTheme", "customBgColor", "customTextColor", "customAccentColor", "customBorderColor", "customOpacity", "controllerScale", "controllerIconSize", "enabledControls", "controllerPosition", "controlsTrigger", "controlsFadeInDelay", "hideControlsDuration", "defaultProgressBar" ];
+                const allowedKeys = [ "uiTheme", "theme", "buttonBgColor", "activeColor", "buttonsColor", "activeStateColor", "opacity", "overlaySize", "glowEnabled", "showHotkeyHUD", "videoControls", "controllerPosition", "controlsTrigger", "controlsFadeInDelay", "hideControlsDuration", "defaultProgressBar" ];
                 for (const key of allowedKeys) {
                     if (e.detail[key] !== undefined) {
                         currentConfig[key] = e.detail[key];
@@ -2235,18 +2224,42 @@
         };
         window.addEventListener("omni-live-theme", onOmniLiveTheme);
     }
-    if (window.matchMedia) {
+    function syncTabPauseState(paused) {
         try {
-            window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
-                if (!currentConfig.uiTheme || currentConfig.uiTheme === "auto") {
-                    activeControllers.forEach(ctrl => {
-                        if (typeof ctrl.updateThemeAndConfig === "function") {
-                            ctrl.updateThemeAndConfig();
-                        }
-                    });
-                }
-            });
+            if (isExtensionValid() && chrome.runtime && chrome.runtime.sendMessage) {
+                const loc = getEffectivePageLocation();
+                const domain = (loc.hostname || (loc.protocol === "file:" ? "local_file" : "")).toLowerCase().replace(/^www\./, "");
+                chrome.runtime.sendMessage({
+                    type: "setTabPauseState",
+                    paused: !!paused,
+                    domain: domain,
+                    sourceToken: frameSessionToken
+                }, () => {
+                    if (chrome.runtime && chrome.runtime.lastError) {}
+                });
+            }
         } catch (e) {}
+    }
+    function applyTabPauseState(paused) {
+        isTabPaused = !!paused;
+        const shouldPause = isTabPaused || isDomainExcluded();
+        isGloballyPaused = shouldPause;
+        if (shouldPause) {
+            deactivatedWithoutReload = true;
+            if (activeHoveredCtrl) {
+                activeHoveredCtrl.setHovered(false);
+                activeHoveredCtrl = null;
+            }
+            releaseAllHoldStates();
+            restoreYouTubeSpeedmaster();
+        } else {
+            deactivatedWithoutReload = false;
+            scanVideos();
+            ensureYouTubeSpeedmasterSuppressStyle();
+        }
+        if (typeof syncWheelListener === "function") syncWheelListener();
+        activeControllers.forEach(ctrl => ctrl.updateVisibility());
+        reportVideoPresence();
     }
     function toggleSiteDeactivation(initiatingCtrl = null) {
         if (cleanupIfInvalidated()) return false;
@@ -2256,66 +2269,14 @@
             autoReactivateEndTime = 0;
         }
         if (getEffectivePageLocation().protocol === "chrome-extension:") return false;
-        const candidates = getDomainCandidates();
-        if (candidates.length === 0) return false;
-        const candidateSet = new Set(candidates.map(c => c.toLowerCase()));
-        let list = Array.from(currentConfig.excludedDomains || []);
-        const isCurrentlyExcluded = list.some(d => {
-            const norm = String(d).toLowerCase().replace(/^www\./, "");
-            return candidateSet.has(norm) || candidateSet.has(String(d).toLowerCase());
-        });
-        let nowActive = false;
-        if (isCurrentlyExcluded) {
-            list = list.filter(d => {
-                const norm = String(d).toLowerCase().replace(/^www\./, "");
-                return !candidateSet.has(norm) && !candidateSet.has(String(d).toLowerCase());
-            });
-            isGloballyPaused = false;
-            deactivatedWithoutReload = false;
-            nowActive = true;
-            scanVideos();
-            ensureYouTubeSpeedmasterSuppressStyle();
-        } else {
-            const keyToAdd = candidates[0];
-            if (keyToAdd) list.push(keyToAdd);
-            isGloballyPaused = true;
-            deactivatedWithoutReload = true;
-            nowActive = false;
-            if (activeHoveredCtrl) {
-                activeHoveredCtrl.setHovered(false);
-                activeHoveredCtrl = null;
-            }
-            releaseAllHoldStates();
-            restoreYouTubeSpeedmaster();
-        }
-        if (typeof syncWheelListener === "function") syncWheelListener();
-        currentConfig.excludedDomains = list;
-        selfWriteInProgress = true;
-        try {
-            if (!cleanupIfInvalidated()) {
-                chrome.storage.sync.get("config", data => {
-                    const cfg = data && data.config ? Object.assign({}, data.config) : Object.assign({}, currentConfig);
-                    cfg.excludedDomains = list;
-                    currentConfig.excludedDomains = list;
-                    chrome.storage.sync.set({
-                        config: cfg
-                    }).finally(() => {
-                        selfWriteInProgress = false;
-                    });
-                });
-            } else {
-                selfWriteInProgress = false;
-            }
-        } catch (e) {
-            selfWriteInProgress = false;
-            cleanupIfInvalidated();
-        }
-        activeControllers.forEach(ctrl => ctrl.updateVisibility());
-        reportVideoPresence();
-        syncTabDomainStatus(nowActive, list);
+        if (isDomainExcluded()) return false;
+        const nextPaused = !isGloballyPaused;
+        const nowActive = !nextPaused;
+        applyTabPauseState(nextPaused);
+        syncTabPauseState(nextPaused);
         const ctrlToNotify = initiatingCtrl || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
         if (ctrlToNotify && typeof ctrlToNotify.showHUD === "function") {
-            ctrlToNotify.showHUD(nowActive ? "Extension Activated" : "Extension Deactivated");
+            ctrlToNotify.showHUD(nowActive ? "Extension Activated" : "Extension Deactivated (This Tab)");
         }
         return nowActive;
     }
@@ -2343,6 +2304,14 @@
                                     } catch (e) {}
                                 }
                             }
+                            const allAudios = document.querySelectorAll ? document.querySelectorAll("audio") : [];
+                            for (const a of allAudios) {
+                                if (a && a.isConnected && !a.muted) {
+                                    try {
+                                        a.muted = true;
+                                    } catch (e) {}
+                                }
+                            }
                         } catch (e) {}
                     }
                     if (typeof sendResponse === "function") sendResponse({
@@ -2351,11 +2320,25 @@
                     return;
                 } else if (msg.type === "pauseAllVideosInFrame") {
                     if (!isGloballyPaused && !isDomainExcluded()) {
+                        const bypassAndPause = media => {
+                            try {
+                                if (media.dataset) media.dataset.gvcBypassPause = "1";
+                                media.pause();
+                            } catch (e) {} finally {
+                                setTimeout(() => {
+                                    try {
+                                        if (media && media.dataset && media.dataset.gvcBypassPause) {
+                                            delete media.dataset.gvcBypassPause;
+                                        }
+                                    } catch (e) {}
+                                }, 150);
+                            }
+                        };
                         activeControllers.forEach(ctrl => {
                             if (ctrl && ctrl.video && ctrl.video.isConnected && !ctrl.video.paused) {
                                 try {
                                     ctrl._userRequestedPause = true;
-                                    ctrl.video.pause();
+                                    bypassAndPause(ctrl.video);
                                     ctrl.updateState();
                                 } catch (e) {}
                             }
@@ -2364,9 +2347,13 @@
                             const allVids = findAllVideos(document);
                             for (const v of allVids) {
                                 if (v && v.isConnected && !v.paused) {
-                                    try {
-                                        v.pause();
-                                    } catch (e) {}
+                                    bypassAndPause(v);
+                                }
+                            }
+                            const allAudios = document.querySelectorAll ? document.querySelectorAll("audio") : [];
+                            for (const a of allAudios) {
+                                if (a && a.isConnected && !a.paused) {
+                                    bypassAndPause(a);
                                 }
                             }
                         } catch (e) {}
@@ -2424,7 +2411,12 @@
                         }
                         currentConfig.excludedDomains = list;
                     }
-                    if (msg.enabled) {
+                    if (msg.clearTabPause) {
+                        isTabPaused = false;
+                    }
+                    const isExc = isDomainExcluded();
+                    const shouldPause = isExc || isTabPaused;
+                    if (!shouldPause) {
                         isGloballyPaused = false;
                         deactivatedWithoutReload = false;
                         scanVideos();
@@ -2442,6 +2434,41 @@
                     activeControllers.forEach(ctrl => ctrl.updateVisibility());
                     reportVideoPresence();
                     if (typeof syncWheelListener === "function") syncWheelListener();
+                    const isAct = !isGloballyPaused && !isExc;
+                    if (typeof sendResponse === "function") {
+                        sendResponse({
+                            enabled: isAct,
+                            isActive: isAct,
+                            isTabPaused: isTabPaused,
+                            isGloballyPaused: isGloballyPaused,
+                            isExcluded: isExc,
+                            videoCount: activeControllers.size,
+                            needsReload: !isAct && deactivatedWithoutReload
+                        });
+                    }
+                    return true;
+                } else if (msg.type === "setTabPauseState") {
+                    if (msg.sourceToken && msg.sourceToken === frameSessionToken) {
+                        if (typeof sendResponse === "function") {
+                            const isExc = isDomainExcluded();
+                            const isAct = !isGloballyPaused && !isExc;
+                            sendResponse({
+                                enabled: isAct,
+                                isActive: isAct,
+                                isGloballyPaused: isGloballyPaused,
+                                isExcluded: isExc,
+                                videoCount: activeControllers.size,
+                                needsReload: !isAct && deactivatedWithoutReload
+                            });
+                        }
+                        return true;
+                    }
+                    if (autoReactivateTimer) {
+                        clearTimeout(autoReactivateTimer);
+                        autoReactivateTimer = null;
+                        autoReactivateEndTime = 0;
+                    }
+                    applyTabPauseState(!!msg.paused);
                     const isExc = isDomainExcluded();
                     const isAct = !isGloballyPaused && !isExc;
                     if (typeof sendResponse === "function") {
@@ -2474,6 +2501,7 @@
                     sendResponse({
                         enabled: !isDeactivated,
                         isActive: !isDeactivated,
+                        isTabPaused: isTabPaused,
                         isExcluded: isExcluded,
                         domain: hostname,
                         videoCount: activeControllers.size,
@@ -2542,7 +2570,7 @@
     } catch (e) {}
     function setAllVideosSpeed(speed, isManual = true) {
         const rawVal = Number(speed);
-        const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
+        const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
         const val = !isNaN(rawVal) && rawVal > 0 ? Math.max(.05, Math.min(maxSpd, Math.round(rawVal * 100) / 100)) : 1;
         activeControllers.forEach((ctrl, video) => {
             if (isManual) {
@@ -2867,8 +2895,8 @@
             this.speedBar.innerHTML = `\n        <div class="omni-speed-presets">\n          <button type="button" class="omni-preset-btn omni-preset-normal" title="Normal Speed (1.0x)">1.0x</button>\n          <button type="button" class="omni-preset-btn omni-preset-fav" title="Favorite Speed">Fav</button>\n          <button type="button" class="omni-preset-btn omni-preset-super" title="Super Speed">Super</button>\n          <button type="button" class="omni-preset-btn omni-preset-boost" title="Speed Boost">Boost</button>\n        </div>\n        <input type="range" class="omni-speed-slider" min="0.1" max="16.0" step="0.05" value="1.0" title="Playback Speed" />\n        <span class="omni-speed-readout">1.00x</span>\n      `;
             this.speedSlider = this.speedBar.querySelector(".omni-speed-slider");
             if (this.speedSlider) {
-                const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
-                this.speedSlider.max = String(Math.min(5, maxSpd));
+                const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
+                this.speedSlider.max = String(Math.min(4, maxSpd));
                 if (this.video && !isGloballyPaused && !isDomainExcluded() && this.video.playbackRate > maxSpd + .01) {
                     this.setSpeed(maxSpd, false, false, false);
                 }
@@ -3149,7 +3177,7 @@
             };
             const onScrubPointerUp = e => {
                 if (!this._isScrubbing) return;
-                if (e) {
+                if (e && e.type !== "blur") {
                     e.stopPropagation();
                     if (e.cancelable) e.preventDefault();
                 }
@@ -3157,7 +3185,6 @@
                 this.cbarTimelineWrap.classList.remove("scrubbing");
                 if (this._cleanupScrubEvents) {
                     this._cleanupScrubEvents();
-                    this._cleanupScrubEvents = null;
                 }
                 const wasPlaying = !!this._wasPlayingBeforeScrub;
                 this._wasPlayingBeforeScrub = false;
@@ -3201,6 +3228,7 @@
                 window.removeEventListener("pointercancel", onScrubPointerUp, {
                     capture: true
                 });
+                window.removeEventListener("blur", onScrubPointerUp);
             };
             const onScrubStart = e => {
                 if (e.button !== undefined && e.button !== 0) return;
@@ -3228,6 +3256,7 @@
                 window.addEventListener("pointercancel", onScrubPointerUp, {
                     capture: true
                 });
+                window.addEventListener("blur", onScrubPointerUp);
             };
             this.cbarTimelineWrap.addEventListener("pointerdown", onScrubStart);
             this.cbarTimelineWrap.addEventListener("pointermove", e => {
@@ -4445,6 +4474,119 @@
         }
         initDragging() {
             let startX, startY, initX, initY;
+            let headX = 0, headY = 0;
+            let dragScale = 1;
+            let snakeSegments = [];
+            let snakeRafId = null;
+            let snakeSnapTimer = null;
+            let snakeActive = false;
+            let snakeLastTime = 0;
+            const clearSnakeImmediate = () => {
+                if (snakeRafId) {
+                    cancelAnimationFrame(snakeRafId);
+                    snakeRafId = null;
+                }
+                if (snakeSnapTimer) {
+                    clearTimeout(snakeSnapTimer);
+                    snakeSnapTimer = null;
+                }
+                snakeSegments.forEach(seg => {
+                    if (seg && seg.el) {
+                        seg.el.style.transition = "";
+                        seg.el.style.transform = "";
+                        seg.el.style.willChange = "";
+                    }
+                });
+                snakeSegments = [];
+                snakeActive = false;
+            };
+            const startSnakeTrail = () => {
+                if (snakeActive || !this.isSubControlsVisible || !this.subControlsContainer) return;
+                if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+                const children = Array.from(this.subControlsContainer.children || []);
+                if (children.length === 0) return;
+                if (snakeRafId) {
+                    cancelAnimationFrame(snakeRafId);
+                    snakeRafId = null;
+                }
+                const headRect = this.minBubble ? this.minBubble.getBoundingClientRect() : this.container.getBoundingClientRect();
+                const headCenterY = headRect.top + headRect.height / 2;
+                snakeSegments = [];
+                let prevRestY = 0;
+                for (let i = 0; i < children.length; i++) {
+                    const el = children[i];
+                    el.style.transition = "none";
+                    el.style.transform = "";
+                    el.style.willChange = "transform";
+                    const r = el.getBoundingClientRect();
+                    const restY = r.top + r.height / 2 - headCenterY;
+                    const chainLen = Math.max(18 * dragScale, i === 0 ? restY : restY - prevRestY);
+                    prevRestY = restY;
+                    snakeSegments.push({
+                        el: el,
+                        x: headX,
+                        y: headY + restY,
+                        vx: 0,
+                        vy: 0,
+                        restY: restY,
+                        chainLen: chainLen
+                    });
+                }
+                snakeActive = true;
+                snakeLastTime = performance.now();
+                const stepSnake = now => {
+                    if (!snakeActive || snakeSegments.length === 0) return;
+                    const dt = Math.min(.032, Math.max(.004, (now - snakeLastTime) / 1e3));
+                    snakeLastTime = now;
+                    let allSettled = !this.isDragging;
+                    for (let i = 0; i < snakeSegments.length; i++) {
+                        const seg = snakeSegments[i];
+                        const prevX = i === 0 ? headX : snakeSegments[i - 1].x;
+                        const prevY = i === 0 ? headY : snakeSegments[i - 1].y;
+                        const restTargetX = prevX;
+                        const restTargetY = prevY + seg.chainLen;
+                        const stiffness = Math.max(100, 185 - i * 13);
+                        const damping = this.isDragging ? 14 : 15.5;
+                        const ax = (restTargetX - seg.x) * stiffness - seg.vx * damping;
+                        const ay = (restTargetY - seg.y) * stiffness - seg.vy * damping;
+                        seg.vx += ax * dt;
+                        seg.vy += ay * dt;
+                        seg.x += seg.vx * dt;
+                        seg.y += seg.vy * dt;
+                        const dx = seg.x - prevX;
+                        const dy = seg.y - prevY;
+                        const dist = Math.hypot(dx, dy);
+                        const maxDist = seg.chainLen * 1.4;
+                        if (dist > maxDist && dist > .001) {
+                            const excess = (dist - maxDist) * .65;
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            seg.x -= nx * excess;
+                            seg.y -= ny * excess;
+                            const radialVel = seg.vx * nx + seg.vy * ny;
+                            if (radialVel > 0) {
+                                seg.vx -= nx * radialVel * .5;
+                                seg.vy -= ny * radialVel * .5;
+                            }
+                        }
+                        const ox = (seg.x - headX) / dragScale;
+                        const oy = (seg.y - (headY + seg.restY)) / dragScale;
+                        seg.el.style.transform = `translate3d(${ox.toFixed(2)}px, ${oy.toFixed(2)}px, 0)`;
+                        if (allSettled) {
+                            if (Math.abs(ox) > .35 || Math.abs(oy) > .35 || Math.abs(seg.vx) > 2.5 || Math.abs(seg.vy) > 2.5) {
+                                allSettled = false;
+                            }
+                        }
+                    }
+                    if (allSettled) {
+                        clearSnakeImmediate();
+                        return;
+                    }
+                    snakeRafId = requestAnimationFrame(stepSnake);
+                };
+                snakeRafId = requestAnimationFrame(stepSnake);
+            };
+            const snapSnakeBack = () => {};
             const onPointerMove = e => {
                 if (!this.isDragging) return;
                 const dx = e.clientX - startX;
@@ -4452,8 +4594,12 @@
                 if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
                     this.didDrag = true;
                     if (e.cancelable) e.preventDefault();
+                    if (!snakeActive) {
+                        startSnakeTrail();
+                    }
                 }
                 const scale = parseFloat(currentConfig.overlaySize) || 1;
+                dragScale = scale;
                 const pad = Math.round(40 * scale);
                 const ctrlSize = Math.round(32 * scale);
                 const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
@@ -4469,9 +4615,13 @@
                 let minY = 10;
                 let maxY = Math.max(minY, contH - pad);
                 const vRect = this.video ? getVisibleVideoRect(this.video) : null;
+                let hasVideoBounds = false;
+                let vLeft = 0;
+                let vTop = 0;
                 if (vRect && vRect.width > 0 && vRect.height > 0) {
-                    const vLeft = vRect.left - fsRect.left;
-                    const vTop = vRect.top - fsRect.top;
+                    hasVideoBounds = true;
+                    vLeft = vRect.left - fsRect.left;
+                    vTop = vRect.top - fsRect.top;
                     const vRight = vRect.right - fsRect.left;
                     const vBottom = vRect.bottom - fsRect.top;
                     minX = Math.max(0, vLeft);
@@ -4481,8 +4631,15 @@
                 }
                 const newX = Math.max(minX, Math.min(maxX, initX + dx));
                 const newY = Math.max(minY, Math.min(maxY, initY + dy));
+                headX = newX;
+                headY = newY;
                 this._customPositionWasSetInFs = isVideoInFullscreen(this.video, fsEl);
-                this.customPosition = {
+                this.customPosition = hasVideoBounds ? {
+                    x: newX,
+                    y: newY,
+                    relX: newX - vLeft,
+                    relY: newY - vTop
+                } : {
                     x: newX,
                     y: newY
                 };
@@ -4507,6 +4664,7 @@
                 if (this.container) {
                     this.container.classList.remove("dragging");
                 }
+                snapSnakeBack();
                 window.removeEventListener("pointermove", onPointerMove);
                 window.removeEventListener("pointerup", stopDrag);
                 window.removeEventListener("pointercancel", stopDrag);
@@ -4521,20 +4679,27 @@
             };
             const onPointerDown = e => {
                 if (e.target.closest(".omni-sub-btn") || e.target.closest(".omni-loop-input") || e.target.closest(".omni-loop-switch") || e.target.closest(".omni-loop-bar") || e.target.closest(".omni-speed-bar") || e.target.closest(".omni-volume-bar")) return;
+                if (snakeSnapTimer || snakeRafId) {
+                    clearSnakeImmediate();
+                }
                 this.didDrag = false;
                 this.isDragging = true;
                 this.container.classList.add("dragging");
                 startX = e.clientX;
                 startY = e.clientY;
+                dragScale = parseFloat(currentConfig.overlaySize) || 1;
                 const rect = this.container.getBoundingClientRect();
                 initX = rect.left;
                 initY = rect.top;
+                headX = initX;
+                headY = initY;
                 window.addEventListener("pointermove", onPointerMove);
                 window.addEventListener("pointerup", stopDrag);
                 window.addEventListener("pointercancel", stopDrag);
                 window.addEventListener("blur", stopDrag);
                 this._cleanupDragListeners = () => {
                     this.isDragging = false;
+                    clearSnakeImmediate();
                     if (this.container) {
                         this.container.classList.remove("dragging");
                     }
@@ -4652,19 +4817,35 @@
             const numSubBtns = this.subControlsContainer && this.isSubControlsVisible ? this.subControlsContainer.children.length : 0;
             const unscaledContainerHeight = this.isSubControlsVisible && numSubBtns > 0 ? 32 + numSubBtns * 34 + 6 : 32;
             if (this.customPosition && (!isFs || this._customPositionWasSetInFs)) {
-                mainLeft = this.customPosition.x;
-                mainTop = this.customPosition.y;
-                this.container.style.left = `${this.customPosition.x}px`;
-                this.container.style.top = `${this.customPosition.y}px`;
-                if (rect && rect.height > 0) {
+                if (!rect || rect.width < 50 || rect.height < 50 || !this.video.isConnected) {
+                    this.container.style.display = "none";
+                } else {
+                    this.container.style.display = "";
+                    const vLeft = rect.left - fsRect.left;
+                    const vTop = rect.top - fsRect.top;
+                    const vRight = rect.right - fsRect.left;
                     const vBottom = rect.bottom - fsRect.top;
+                    const ctrlSize = Math.round(32 * userScale);
+                    if (this.customPosition.relX !== undefined && this.customPosition.relY !== undefined) {
+                        const minX = vLeft;
+                        const maxX = Math.max(minX, vRight - ctrlSize);
+                        const minY = vTop;
+                        const maxY = Math.max(minY, vBottom - ctrlSize);
+                        mainLeft = Math.max(minX, Math.min(maxX, vLeft + this.customPosition.relX));
+                        mainTop = Math.max(minY, Math.min(maxY, vTop + this.customPosition.relY));
+                    } else {
+                        mainLeft = this.customPosition.x;
+                        mainTop = this.customPosition.y;
+                    }
+                    this.container.style.left = `${mainLeft}px`;
+                    this.container.style.top = `${mainTop}px`;
                     const overlayScale = parseFloat(currentConfig.overlaySize) || 1;
                     const activeControls = Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ];
                     const isBarActive = activeControls.includes("progressBar") || this.isControlsForced !== false && isControlsForcedGlobal !== false || this.controlsBar && !this.controlsBar.classList.contains("hidden");
                     const barActualHeight = (isFs ? 48 : 30) * overlayScale;
                     const barTop = vBottom - (isFs ? 18 : 10) - barActualHeight;
                     const bottomLimit = isBarActive ? barTop - 8 : vBottom - 8;
-                    const maxAvailHeight = Math.max(32, bottomLimit - this.customPosition.y);
+                    const maxAvailHeight = Math.max(32, bottomLimit - mainTop);
                     const neededHeight = unscaledContainerHeight * userScale;
                     let effectiveContainerScale = userScale;
                     if (neededHeight > maxAvailHeight && unscaledContainerHeight > 0) {
@@ -4913,8 +5094,8 @@
                 this.hud.removeAttribute("data-theme");
             }
             if (this.speedSlider) {
-                const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
-                this.speedSlider.max = String(Math.min(5, maxSpd));
+                const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
+                this.speedSlider.max = String(Math.min(4, maxSpd));
                 if (this.video && !isGloballyPaused && !isDomainExcluded() && this.video.playbackRate > maxSpd + .01) {
                     this.setSpeed(maxSpd, false, false, false);
                 }
@@ -5223,6 +5404,14 @@
                 clearTimeout(this._applyingVolumeTimeout);
                 this._applyingVolumeTimeout = null;
             }
+            if (this._internalMuteResetTimer) {
+                clearTimeout(this._internalMuteResetTimer);
+                this._internalMuteResetTimer = null;
+            }
+            if (this._speedVerifyTimer) {
+                clearTimeout(this._speedVerifyTimer);
+                this._speedVerifyTimer = null;
+            }
             this._isApplyingVolume = true;
             try {
                 if (isManual) {
@@ -5378,9 +5567,16 @@
                 } catch (e) {}
             }
             this.updateState();
-            setTimeout(() => {
+            this._scheduleInternalMuteReset(50);
+        }
+        _scheduleInternalMuteReset(delayMs = 50) {
+            if (this._internalMuteResetTimer) {
+                clearTimeout(this._internalMuteResetTimer);
+            }
+            this._internalMuteResetTimer = setTimeout(() => {
+                this._internalMuteResetTimer = null;
                 this._isInternalMuteChange = false;
-            }, 50);
+            }, delayMs);
         }
         applySiteMutePreference() {
             if (this._userToggledMuteOnThisVideo) return;
@@ -5492,7 +5688,7 @@
                     }
                 }
             } finally {
-                this._isInternalMuteChange = false;
+                this._scheduleInternalMuteReset(50);
             }
         }
         toggleMute() {
@@ -5547,19 +5743,21 @@
                     if (!targetMuted) {
                         this.video.defaultMuted = false;
                         this.video.removeAttribute("muted");
-                        if (this.video.volume === 0) {
+                        if (this.video.volume === 0 || this.effectiveVolume === 0) {
                             const audible = this._lastAudibleVolume || getSavedAudibleVolume() || 1;
+                            const nativeTarget = Math.min(1, audible);
                             try {
                                 const nativeVolSetter = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "volume")?.set;
                                 if (nativeVolSetter) {
-                                    nativeVolSetter.call(this.video, Math.min(1, audible));
+                                    nativeVolSetter.call(this.video, nativeTarget);
                                 } else {
-                                    this.video.volume = Math.min(1, audible);
+                                    this.video.volume = nativeTarget;
                                 }
                             } catch (e) {
-                                this.video.volume = Math.min(1, audible);
+                                this.video.volume = nativeTarget;
                             }
-                            this._lastAudibleVolume = Math.min(1, audible);
+                            this._lastAudibleVolume = nativeTarget;
+                            this.effectiveVolume = currentConfig.volumeBoostEnabled ? audible : nativeTarget;
                         }
                     } else {
                         this.video.defaultMuted = true;
@@ -5577,9 +5775,7 @@
                     }
                 }
             } finally {
-                setTimeout(() => {
-                    this._isInternalMuteChange = false;
-                }, 150);
+                this._scheduleInternalMuteReset(150);
             }
             setTimeout(() => {
                 if (this.video && this.video.isConnected) {
@@ -5593,11 +5789,13 @@
                                 this.video.muted = targetMuted;
                             }
                         } catch (e) {}
-                        if (!targetMuted && this.video.volume === 0) {
+                        if (!targetMuted && (this.video.volume === 0 || this.effectiveVolume === 0)) {
                             const audible = this._lastAudibleVolume || getSavedAudibleVolume() || 1;
+                            const nativeTarget = Math.min(1, audible);
                             try {
-                                this.video.volume = Math.min(1, audible);
+                                this.video.volume = nativeTarget;
                             } catch (e) {}
+                            this.effectiveVolume = currentConfig.volumeBoostEnabled ? audible : nativeTarget;
                         }
                         this.updateState();
                     }
@@ -5617,7 +5815,7 @@
             } else {
                 newSpeed = Math.round((currentRate + delta) * 100) / 100;
             }
-            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
+            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
             newSpeed = Math.max(.1, Math.min(maxSpd, newSpeed));
             this.setSpeed(newSpeed, true, delta < 0);
         }
@@ -5657,7 +5855,7 @@
                 targetSpeed = 1;
             }
             if (targetSpeed !== null && targetSpeed > 0) {
-                const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
+                const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
                 targetSpeed = Math.max(.1, Math.min(maxSpd, targetSpeed));
                 if (force || Math.abs(this.video.playbackRate - targetSpeed) > .01) {
                     this._isApplyingSpeed = true;
@@ -5707,7 +5905,7 @@
         }
         setSpeed(speed, isManual = true, isReverse = false, showHud = true, stopSpin = false) {
             const prevSpeed = this.video ? this.video.playbackRate || 1 : 1;
-            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
+            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
             const val = Math.max(.1, Math.min(maxSpd, Math.round(Number(speed) * 100) / 100));
             if (isManual) {
                 this._userConfiguredSpeed = val;
@@ -5752,7 +5950,7 @@
             return fallback;
         }
         showActualSpeedHUD(label, expectedSpeed, isReverse = false, stopSpin = false) {
-            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
+            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
             const clampedExpected = Math.max(.1, Math.min(maxSpd, Math.round(Number(expectedSpeed) * 100) / 100));
             const actual = this.getActualPlaybackRate(clampedExpected);
             const speedRejected = Math.abs(actual - clampedExpected) > .02;
@@ -5775,7 +5973,7 @@
             }, 120);
         }
         toggleSuperSpeed() {
-            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
+            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
             const rawTarget = currentConfig.superSpeed !== undefined && !isNaN(Number(currentConfig.superSpeed)) && Number(currentConfig.superSpeed) > 0 ? Number(currentConfig.superSpeed) : 2.5;
             const target = Math.max(.1, Math.min(maxSpd, rawTarget));
             if (Math.abs(this.video.playbackRate - target) < .05) {
@@ -5787,7 +5985,7 @@
             }
         }
         toggleFavoriteSpeed() {
-            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
+            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
             const rawTarget = currentConfig.favoriteSpeed !== undefined && !isNaN(Number(currentConfig.favoriteSpeed)) && Number(currentConfig.favoriteSpeed) > 0 ? Number(currentConfig.favoriteSpeed) : 1.5;
             const target = Math.max(.1, Math.min(maxSpd, rawTarget));
             if (Math.abs(this.video.playbackRate - target) < .05) {
@@ -6609,31 +6807,29 @@
                 this._wasControlsForcedBeforeFs = null;
                 this._wasGlobalForcedBeforeFs = null;
                 isControlsForcedGlobal = restoreGlobal;
-                activeControllers.forEach(ctrl => {
-                    ctrl.isControlsForced = restoreState;
-                    if (ctrl.controlsBar) {
-                        if (restoreState) {
-                            ctrl.controlsBar.classList.remove("hidden");
-                            ctrl.controlsBar.classList.remove("hover-hidden");
-                            ctrl.updatePosition();
-                            ctrl.invalidateFullscreenCache();
-                            ctrl.updateControlsBarState(true);
-                            if (currentConfig.autoHideButtons !== false) {
-                                ctrl.scheduleControlsBarAutoHide();
-                            }
-                        } else {
-                            ctrl.controlsBar.classList.add("hover-hidden");
-                            ctrl.controlsBar.classList.add("hidden");
-                            if (ctrl.controlsBarAutoHideTimer) {
-                                clearTimeout(ctrl.controlsBarAutoHideTimer);
-                                ctrl.controlsBarAutoHideTimer = null;
-                            }
+                this.isControlsForced = restoreState;
+                if (this.controlsBar) {
+                    if (restoreState) {
+                        this.controlsBar.classList.remove("hidden");
+                        this.controlsBar.classList.remove("hover-hidden");
+                        this.updatePosition();
+                        this.invalidateFullscreenCache();
+                        this.updateControlsBarState(true);
+                        if (currentConfig.autoHideButtons !== false) {
+                            this.scheduleControlsBarAutoHide();
+                        }
+                    } else {
+                        this.controlsBar.classList.add("hover-hidden");
+                        this.controlsBar.classList.add("hidden");
+                        if (this.controlsBarAutoHideTimer) {
+                            clearTimeout(this.controlsBarAutoHideTimer);
+                            this.controlsBarAutoHideTimer = null;
                         }
                     }
-                    if (typeof ctrl.updateProgressBarButtonState === "function") {
-                        ctrl.updateProgressBarButtonState();
-                    }
-                });
+                }
+                if (typeof this.updateProgressBarButtonState === "function") {
+                    this.updateProgressBarButtonState();
+                }
             }
         }
         ensureCleanViewStyles(rootNode) {
@@ -6727,11 +6923,17 @@
             const keptEls = [];
             const allowBodyContainer = isNestedFrame && container === document.body;
             if (container && (allowBodyContainer || container !== document.body && container !== document.documentElement)) {
-                let node = this.video.parentElement;
+                const getNextComposedParent = el => {
+                    if (!el) return null;
+                    if (el.parentElement) return el.parentElement;
+                    const root = typeof el.getRootNode === "function" ? el.getRootNode() : null;
+                    return root && root instanceof ShadowRoot && root.host ? root.host : null;
+                };
+                let node = getNextComposedParent(this.video);
                 while (node && node !== container && node !== document.documentElement) {
                     node.setAttribute("data-gvc-clean-keep", "1");
                     keptEls.push(node);
-                    node = node.parentElement;
+                    node = getNextComposedParent(node);
                 }
                 if (keepSubs) {
                     container.setAttribute("data-gvc-clean-keep-subs", "1");
@@ -7210,7 +7412,6 @@
                         if (media.tagName === "VIDEO" && !media.paused) {
                             try {
                                 media.pause();
-                                media._gvcPausedForFs = true;
                             } catch (e) {}
                         }
                         media.classList.add("gvc-page-fullscreen-suppressed");
@@ -7390,12 +7591,6 @@
                 this._fsResetAncestors = [];
                 this._fsResetInlineStyles = null;
             }
-            if (Array.isArray(this._fsResetStaticPositions)) {
-                this._fsResetStaticPositions.forEach(el => {
-                    if (el && el.style) el.style.removeProperty("position");
-                });
-                this._fsResetStaticPositions = [];
-            }
             if (this._fsSuppressedElements) {
                 this._fsSuppressedElements.forEach(el => {
                     try {
@@ -7450,6 +7645,7 @@
                     window.scrollTo(x, y);
                 }
             }
+            if (this._isDestroyed || isContextCleanedUp) return;
             this.attachHost();
             this.showHUD("Exit Fullscreen");
             this.updateControlsBarState();
@@ -7536,7 +7732,7 @@
             this._fsEnterTime = Date.now();
             this._fsInitialTime = this.video ? this.video.currentTime : 0;
             this._fsCollapsedCount = 0;
-            this._userExplicitlyToggledPlay = false;
+            this._fsEnteredWhilePaused = Boolean(this.video && this.video.paused);
             this._fsCorruptionWatchdog = setInterval(() => {
                 if (!this._isPageFullscreen && !document.fullscreenElement) {
                     this._stopCorruptionWatchdog();
@@ -7592,7 +7788,7 @@
                     const isFeedVideo = !!(this.video && typeof this.video.closest === "function" && this.video.closest('ytd-video-preview, ytd-rich-grid-media, ytd-rich-item-renderer, ytd-compact-video-renderer, shreddit-post, [data-testid*="tweet"], .video-card'));
                     const elapsed = Date.now() - (this._fsEnterTime || 0);
                     if (isFeedVideo && elapsed >= 450 && elapsed <= 3500) {
-                        if (this.video.paused && !this._userExplicitlyToggledPlay) {
+                        if (this.video.paused && !this._fsEnteredWhilePaused && !this._userExplicitlyToggledPlay) {
                             this.handlePlaybackCorruption("hover-to-play video quit playback");
                             return;
                         }
@@ -7637,7 +7833,7 @@
                 }
             }
             const currentRate = this.video.playbackRate;
-            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 16));
+            const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
             if (!isGloballyPaused && !isDomainExcluded() && typeof currentRate === "number" && !isNaN(currentRate) && currentRate > maxSpd + .01) {
                 this.setSpeed(maxSpd, false, false, false);
                 return;
@@ -7769,7 +7965,7 @@
                 }
                 return;
             }
-            if (window !== window.top && !document.fullscreenElement) {
+            if (window !== window.top && !document.fullscreenElement && !this._isPageFullscreen) {
                 if (window.innerWidth < 450 || window.innerHeight < 280) {
                     try {
                         const parentOrigin = window.location.ancestorOrigins && window.location.ancestorOrigins[0] ? window.location.ancestorOrigins[0] : "*";
@@ -7854,6 +8050,7 @@
             }
         }
         destroy() {
+            this._isDestroyed = true;
             cancelFollowVideo(this);
             cleanupAudioGraph(this.video);
             if (this._applyingVolumeTimeout) {
@@ -9773,52 +9970,9 @@
                 const timer = setTimeout(() => {
                     if (reactivateKeyHoldState) {
                         reactivateKeyHoldState.triggered = true;
-                        isGloballyPaused = false;
-                        deactivatedWithoutReload = false;
-                        const candidateSet = new Set(getDomainCandidates().map(c => c.toLowerCase()));
-                        let list = Array.from(currentConfig.excludedDomains || []);
-                        list = list.filter(d => {
-                            const norm = String(d).toLowerCase().replace(/^www\./, "");
-                            return !candidateSet.has(norm) && !candidateSet.has(String(d).toLowerCase());
-                        });
-                        currentConfig.excludedDomains = list;
-                        selfWriteInProgress = true;
-                        try {
-                            if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync && !cleanupIfInvalidated()) {
-                                chrome.storage.sync.get("config", data => {
-                                    if (cleanupIfInvalidated()) {
-                                        selfWriteInProgress = false;
-                                        return;
-                                    }
-                                    const cfg = data && data.config ? Object.assign({}, data.config) : Object.assign({}, currentConfig);
-                                    cfg.excludedDomains = list;
-                                    currentConfig.excludedDomains = list;
-                                    const onDone = () => {
-                                        selfWriteInProgress = false;
-                                    };
-                                    try {
-                                        const p = chrome.storage.sync.set({
-                                            config: cfg
-                                        }, onDone);
-                                        if (p && typeof p.finally === "function") {
-                                            p.finally(onDone);
-                                        }
-                                    } catch (err) {
-                                        selfWriteInProgress = false;
-                                    }
-                                });
-                            } else {
-                                selfWriteInProgress = false;
-                            }
-                        } catch (err) {
-                            selfWriteInProgress = false;
-                        }
-                        scanVideos();
-                        activeControllers.forEach(ctrl => ctrl.updateVisibility());
-                        reportVideoPresence();
-                        if (typeof syncWheelListener === "function") syncWheelListener();
-                        syncTabDomainStatus(true, list);
-                        ensureYouTubeSpeedmasterSuppressStyle();
+                        if (isDomainExcluded()) return;
+                        applyTabPauseState(false);
+                        syncTabPauseState(false);
                         const notify = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
                         if (notify && typeof notify.showHUD === "function") {
                             notify.showHUD("Extension Reactivated");
@@ -9843,17 +9997,8 @@
                 stopShortcutEvent(e);
                 activeInterceptedKeys.add(code);
                 if (e.repeat) return;
-                isGloballyPaused = true;
-                if (typeof syncWheelListener === "function") syncWheelListener();
-                if (activeHoveredCtrl) {
-                    activeHoveredCtrl.setHovered(false);
-                    activeHoveredCtrl = null;
-                }
-                releaseAllHoldStates();
-                restoreYouTubeSpeedmaster();
-                activeControllers.forEach(ctrl => ctrl.updateVisibility());
-                reportVideoPresence();
-                syncTabDomainStatus(false, currentConfig.excludedDomains);
+                applyTabPauseState(true);
+                syncTabPauseState(true);
                 const ctrlToNotify = targetController || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
                 if (ctrlToNotify && typeof ctrlToNotify.showHUD === "function") {
                     ctrlToNotify.showHUD(`Extension Deactivated (${delay}s)`);
@@ -9862,14 +10007,8 @@
                 autoReactivateTimer = setTimeout(() => {
                     autoReactivateTimer = null;
                     autoReactivateEndTime = 0;
-                    isGloballyPaused = false;
-                    if (typeof syncWheelListener === "function") syncWheelListener();
-                    deactivatedWithoutReload = false;
-                    scanVideos();
-                    activeControllers.forEach(ctrl => ctrl.updateVisibility());
-                    reportVideoPresence();
-                    syncTabDomainStatus(true, currentConfig.excludedDomains);
-                    ensureYouTubeSpeedmasterSuppressStyle();
+                    applyTabPauseState(false);
+                    syncTabPauseState(false);
                     const notify = activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
                     if (notify && typeof notify.showHUD === "function") {
                         notify.showHUD("Extension Reactivated");
@@ -9900,9 +10039,32 @@
                     });
                 }
             } catch (err) {}
+            const hudLabel = isMuteAll ? "Muted All Videos" : "Paused All Videos";
             const notifyCtrl = getActiveTargetController() || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-            if (notifyCtrl && typeof notifyCtrl.showHUD === "function") {
-                notifyCtrl.showHUD(isMuteAll ? "Muted All Videos" : "Paused All Videos", false, true);
+            const inFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || typeof isAnyFullscreenActive === "function" && isAnyFullscreenActive());
+            if (inFullscreen && notifyCtrl && typeof notifyCtrl.showHUD === "function") {
+                notifyCtrl.showHUD(hudLabel, false, true);
+            } else if (currentConfig.showHotkeyHUD !== false && document.body) {
+                try {
+                    let toast = document.getElementById("gvc-global-action-toast");
+                    if (!toast) {
+                        toast = document.createElement("div");
+                        toast.id = "gvc-global-action-toast";
+                        toast.style.cssText = "position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:2147483647;padding:8px 16px;border-radius:10px;background:rgba(24,25,38,0.92);color:#e2e8f0;border:1px solid rgba(56,189,248,0.35);font:600 13px/1.3 system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:none;transition:opacity 0.2s ease;opacity:0;";
+                        document.body.appendChild(toast);
+                    }
+                    toast.textContent = hudLabel;
+                    toast.style.opacity = "1";
+                    if (toast._gvcHideTimer) clearTimeout(toast._gvcHideTimer);
+                    toast._gvcHideTimer = setTimeout(() => {
+                        toast.style.opacity = "0";
+                        setTimeout(() => {
+                            try {
+                                toast.remove();
+                            } catch (_) {}
+                        }, 220);
+                    }, 1300);
+                } catch (_) {}
             }
             return;
         }
@@ -10884,7 +11046,6 @@
             capture: true,
             passive: false
         });
-        window.addEventListener("mouseup", onGlobalMouseUpCapture, true);
         window.addEventListener("click", onGlobalClickCapture, true);
         window.addEventListener("dblclick", onGlobalDblClickCapture, true);
         window.addEventListener("scroll", onGlobalScroll, {
@@ -10931,9 +11092,29 @@
         document.addEventListener("animationend", onGlobalLayoutTransition, {
             passive: true
         });
-        await Promise.all([ initKeyboardLayout(), loadConfig(), fetchTopFrameUrl() ]);
+        const fetchTabPauseState = () => new Promise(resolve => {
+            try {
+                if (!isExtensionValid() || !chrome.runtime || !chrome.runtime.sendMessage) {
+                    resolve(false);
+                    return;
+                }
+                chrome.runtime.sendMessage({
+                    type: "getTabPauseState"
+                }, res => {
+                    if (chrome.runtime && chrome.runtime.lastError) {
+                        resolve(false);
+                        return;
+                    }
+                    resolve(Boolean(res && res.paused));
+                });
+            } catch (e) {
+                resolve(false);
+            }
+        });
+        const [, , , initialTabPaused] = await Promise.all([ initKeyboardLayout(), loadConfig(), fetchTopFrameUrl(), fetchTabPauseState() ]);
         if (cleanupIfInvalidated()) return;
-        isGloballyPaused = isDomainExcluded();
+        isTabPaused = !!initialTabPaused;
+        isGloballyPaused = isDomainExcluded() || isTabPaused;
         syncWheelListener();
         if (currentConfig.defaultHidden) {
             isGloballyHidden = true;

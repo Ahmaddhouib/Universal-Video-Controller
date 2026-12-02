@@ -215,11 +215,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, {
         id: "toggleCleanView",
         title: "Clean Video Mode",
-        desc: "Hide all site overlays, native controls, and subtitles on the video"
+        desc: "Hide all overlays, native controls, and subtitles (optional) from the video"
     }, {
         id: "toggleDeactivate",
         title: "Deactivate Extension",
-        desc: "Disable or enable extension on current website"
+        desc: "Pause or resume extension on current tab (for this site)"
     } ];
     const ACTION_TO_CONTROL_MAP = {
         toggleVisibility: {
@@ -412,7 +412,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const speedJumpSelect = document.getElementById("speedJump");
     const volumeJumpSelect = document.getElementById("volumeJump");
     const maxSpeedInput = document.getElementById("maxSpeed");
-    let committedMaxSpeed = 16;
+    let committedMaxSpeed = 4;
     const favoriteSpeedInput = document.getElementById("favoriteSpeed");
     const superSpeedInput = document.getElementById("superSpeed");
     const holdSpaceSpeedSwitch = document.getElementById("holdSpaceSpeedEnabled");
@@ -1005,7 +1005,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             speedJumpSelect.value = sj === "1.0" || sj === "1.00" ? "1" : sj;
         }
         if (shouldUpdate(volumeJumpSelect)) volumeJumpSelect.value = cfg.volumeJump || "0.1";
-        committedMaxSpeed = cfg.maxSpeed !== undefined ? clampNumber(cfg.maxSpeed, 2, 16, 5) : 16;
+        committedMaxSpeed = cfg.maxSpeed !== undefined ? clampNumber(cfg.maxSpeed, 2, 16, 4) : 4;
         if (shouldUpdate(maxSpeedInput)) maxSpeedInput.value = committedMaxSpeed;
         if (shouldUpdate(favoriteSpeedInput)) favoriteSpeedInput.value = clampNumber(cfg.favoriteSpeed, .1, 16, 1.5);
         if (shouldUpdate(superSpeedInput)) superSpeedInput.value = clampNumber(cfg.superSpeed, .1, 16, 2.5);
@@ -1169,9 +1169,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         currentLayout = cfg.keyboardLayout || "qwerty";
         if (currentLayout === "custom" || !LAYOUT_PRESETS[currentLayout]) {
             const sc = cfg.keyboardShortcuts || {};
-            if (sc.toggleMute === "Semicolon" || sc.speedDown === "KeyA" || (navigator.language || "").toLowerCase().startsWith("fr")) {
+            const hasKey = (val, key) => val === key || Array.isArray(val) && val.includes(key);
+            if (hasKey(sc.toggleMute, "Semicolon") || hasKey(sc.muteAllVideos, "Shift+Semicolon") || (navigator.language || "").toLowerCase().startsWith("fr")) {
                 currentLayout = "azerty";
-            } else if (sc.longSkipBackward === "KeyY" || (navigator.language || "").toLowerCase().startsWith("de")) {
+            } else if (hasKey(sc.longSkipBackward, "KeyY") || hasKey(sc.toggleCleanView, "KeyZ") || (navigator.language || "").toLowerCase().startsWith("de")) {
                 currentLayout = "qwertz";
             } else {
                 currentLayout = "qwerty";
@@ -1200,75 +1201,80 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (currentShortcuts.toggleCleanView === undefined) {
             currentShortcuts.toggleCleanView = currentLayout === "qwertz" ? "KeyZ" : "KeyY";
         }
+        let shortcutMigrationNeedsSave = false;
         if (!cfg.shortcutsDefaultsUpdatedV2 && !isExternalSync) {
-            let needsSave = false;
             if (currentLayout !== "custom") {
                 const playKeys = getKeysForAction("togglePlay", currentShortcuts);
                 if (playKeys.length === 1 && playKeys[0] === "Space") {
                     currentShortcuts.togglePlay = [ "Space", "NumpadEnter" ];
-                    needsSave = true;
+                    shortcutMigrationNeedsSave = true;
                 }
                 const ensureDefaultKey = (actId, defaultKey, keyToAdd) => {
                     const keys = getKeysForAction(actId, currentShortcuts);
                     if (keys.length === 1 && keys[0] === defaultKey) {
                         currentShortcuts[actId] = [ defaultKey, keyToAdd ];
-                        needsSave = true;
+                        shortcutMigrationNeedsSave = true;
                     }
                 };
                 ensureDefaultKey("shortSkipForward", "KeyC", "ArrowRight");
                 ensureDefaultKey("shortSkipBackward", "KeyX", "ArrowLeft");
             }
             cfg.shortcutsDefaultsUpdatedV2 = true;
-            if (needsSave) {
-                cfg.keyboardShortcuts = currentShortcuts;
-                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-                    chrome.storage.sync.set({
-                        config: cfg
-                    }).catch(() => {});
-                }
-            }
         }
         if (!cfg.shortcutsDefaultsUpdatedV3 && !isExternalSync) {
-            let needsSave = false;
             if (currentLayout !== "custom") {
                 const removeDefaultKey = (actId, keyToRemove, defaultKeys) => {
                     let v = currentShortcuts[actId];
                     if (Array.isArray(v) && v.length === 2 && v.includes(keyToRemove) && defaultKeys.some(dk => v.includes(dk))) {
                         currentShortcuts[actId] = v.filter(k => k !== keyToRemove);
                         if (currentShortcuts[actId].length === 1) currentShortcuts[actId] = currentShortcuts[actId][0];
-                        needsSave = true;
+                        shortcutMigrationNeedsSave = true;
                     }
                 };
                 removeDefaultKey("volumeUp", "ArrowUp", [ "KeyW", "KeyZ" ]);
                 removeDefaultKey("volumeDown", "ArrowDown", [ "KeyS" ]);
             }
             cfg.shortcutsDefaultsUpdatedV3 = true;
-            if (needsSave) {
-                cfg.keyboardShortcuts = currentShortcuts;
-                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-                    chrome.storage.sync.set({
-                        config: cfg
-                    }).catch(() => {});
-                }
-            }
         }
         if (!cfg.shortcutsDefaultsUpdatedV4 && !isExternalSync) {
-            let needsSave = false;
             if (currentLayout !== "custom" && currentShortcuts && currentShortcuts.togglePlay) {
                 const tp = currentShortcuts.togglePlay;
                 if (Array.isArray(tp) && tp.length === 3 && tp.includes("Space") && tp.includes("Enter") && tp.includes("NumpadEnter")) {
                     currentShortcuts.togglePlay = [ "Space", "NumpadEnter" ];
-                    needsSave = true;
+                    shortcutMigrationNeedsSave = true;
                 }
             }
             cfg.shortcutsDefaultsUpdatedV4 = true;
-            if (needsSave) {
-                cfg.keyboardShortcuts = currentShortcuts;
-                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-                    chrome.storage.sync.set({
-                        config: cfg
-                    }).catch(() => {});
-                }
+        }
+        if (shortcutMigrationNeedsSave && typeof chrome !== "undefined" && chrome.storage) {
+            cfg.keyboardShortcuts = currentShortcuts;
+            const compactedMigration = compactConfig(cfg);
+            lastSavedConfigSnapshot = JSON.stringify(compactedMigration);
+            const migrationBytes = getConfigByteLength({
+                config: compactedMigration
+            });
+            if (migrationBytes <= 8100 && chrome.storage.sync) {
+                chrome.storage.sync.set({
+                    config: compactedMigration
+                }).then(() => {
+                    if (chrome.storage.local) {
+                        chrome.storage.local.remove("config").catch(() => {});
+                    }
+                }).catch(() => {
+                    if (chrome.storage.local) {
+                        chrome.storage.local.set({
+                            config: compactedMigration
+                        }).catch(() => {});
+                    }
+                });
+            } else if (chrome.storage.local) {
+                chrome.storage.local.set({
+                    config: compactedMigration
+                }).then(() => {
+                    if (chrome.storage.sync) {
+                        chrome.storage.sync.remove("config").catch(() => {});
+                    }
+                }).catch(() => {});
             }
         }
         if (!recordingActionId) {
@@ -1500,6 +1506,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const proceed = confirm("Disabling Volume Boost will reset all volume rules above 100% back to 100%. Would you like to proceed?");
                     if (!proceed) {
                         volumeBoostSwitch.checked = true;
+                        syncSwitchAria(volumeBoostSwitch);
                         return;
                     }
                 }
@@ -1963,7 +1970,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (rawVal > 100 && !isBoost) {
                     const proceed = confirm("Setting a volume rule above 100% requires Volume Boost. Would you like to enable Volume Boost now?");
                     if (proceed) {
-                        if (volumeBoostSwitch) volumeBoostSwitch.checked = true;
+                        if (volumeBoostSwitch) {
+                            volumeBoostSwitch.checked = true;
+                            syncSwitchAria(volumeBoostSwitch);
+                        }
                         if (defaultVolumeInput) defaultVolumeInput.max = "600";
                     } else {
                         return;
@@ -2229,7 +2239,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             maxSpeed: {
                 min: 2,
                 max: 16,
-                def: 5,
+                def: 4,
                 int: false
             },
             shortSkipDuration: {
@@ -2421,7 +2431,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             activeStateColor: activeStateColorInput ? activeStateColorInput.value : latestConfig.activeStateColor || "#a855f7",
             speedJump: speedJumpSelect ? clampNumber(speedJumpSelect.value, .05, 2, .25) : clampNumber(latestConfig.speedJump, .05, 2, .25),
             volumeJump: volumeJumpSelect ? clampNumber(volumeJumpSelect.value, .01, 1, .1) : clampNumber(latestConfig.volumeJump, .01, 1, .1),
-            maxSpeed: maxSpeedInput ? clampNumber(maxSpeedInput.value, 2, 16, 5) : clampNumber(latestConfig.maxSpeed, 2, 16, 16),
+            maxSpeed: maxSpeedInput ? clampNumber(maxSpeedInput.value, 2, 16, 4) : clampNumber(latestConfig.maxSpeed, 2, 16, 4),
             favoriteSpeed: favoriteSpeedInput ? clampNumber(favoriteSpeedInput.value, .1, 16, 1.5) : clampNumber(latestConfig.favoriteSpeed, .1, 16, 1.5),
             superSpeed: superSpeedInput ? clampNumber(superSpeedInput.value, .1, 16, 2.5) : clampNumber(latestConfig.superSpeed, .1, 16, 2.5),
             holdSpaceSpeedEnabled: holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true,
@@ -2568,7 +2578,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             saveSuccess = true;
                             savedToLocalFallback = true;
                             fallbackReason = isRateLimit ? "rateLimit" : "quota";
-                            if (chrome.storage.sync) {
+                            if (!isRateLimit && chrome.storage.sync) {
                                 chrome.storage.sync.remove("config").catch(() => {});
                             }
                             if (isRateLimit) {
@@ -2775,7 +2785,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const proceed = confirm("Setting Default Volume above 100% requires Volume Boost. Would you like to enable Volume Boost now?");
                 defaultVolumePrompting = false;
                 if (proceed) {
-                    if (volumeBoostSwitch) volumeBoostSwitch.checked = true;
+                    if (volumeBoostSwitch) {
+                        volumeBoostSwitch.checked = true;
+                        syncSwitchAria(volumeBoostSwitch);
+                    }
                     defaultVolumeInput.max = "600";
                     triggerAutoSave("Volume Boost enabled (up to 600%)");
                     return;
@@ -3266,8 +3279,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         const sc = shortcuts || currentShortcuts || {};
         let val = sc[actionId];
         if (val === undefined) {
-            if (typeof DEFAULT_CONFIG !== "undefined" && DEFAULT_CONFIG && DEFAULT_CONFIG.keyboardShortcuts) {
-                val = DEFAULT_CONFIG.keyboardShortcuts[actionId];
+            const fallbackPreset = LAYOUT_PRESETS[currentLayout] || LAYOUT_PRESETS.qwerty;
+            if (fallbackPreset) {
+                val = fallbackPreset[actionId];
             }
         }
         if (Array.isArray(val)) {

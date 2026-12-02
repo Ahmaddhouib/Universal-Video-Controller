@@ -3,7 +3,7 @@
     if (window.__GVC_BG_PLAY_INJECTED__) return;
     window.__GVC_BG_PLAY_INJECTED__ = true;
     let isEnabled = true;
-    let lastUserGesture = Date.now();
+    let lastUserGesture = 0;
     const onGesture = () => {
         lastUserGesture = Date.now();
     };
@@ -58,13 +58,10 @@
     }
     let bgPlayPort = null;
     const initHandler = e => {
+        if (bgPlayPort) return;
         if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_INIT" && e.ports && e.ports[0]) {
             e.stopImmediatePropagation();
-            if (bgPlayPort && bgPlayPort !== e.ports[0]) {
-                try {
-                    bgPlayPort.close();
-                } catch (_) {}
-            }
+            window.removeEventListener("message", initHandler, true);
             bgPlayPort = e.ports[0];
             bgPlayPort.onmessage = msgEvt => {
                 if (!msgEvt || !msgEvt.data) return;
