@@ -31,6 +31,7 @@ const DEFAULT_CONFIG = {
     hideControlsDuration: 0,
     volumeBoostEnabled: false,
     backgroundPlay: true,
+    cleanViewKeepSubtitles: true,
     excludedDomains: [],
     siteSpeeds: {},
     siteVolumes: {},
@@ -88,6 +89,7 @@ const DEFAULT_CONFIG = {
         toggleVisibility: "KeyH",
         toggleDeactivate: "KeyT",
         toggleVideoControls: "KeyO",
+        toggleCleanView: "KeyY",
         pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
         muteAllVideos: "Shift+KeyM"
     }
@@ -118,6 +120,7 @@ const LAYOUT_PRESETS = {
         toggleVisibility: "KeyH",
         toggleDeactivate: "KeyT",
         toggleVideoControls: "KeyO",
+        toggleCleanView: "KeyY",
         pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
         muteAllVideos: "Shift+KeyM"
     },
@@ -145,6 +148,7 @@ const LAYOUT_PRESETS = {
         toggleVisibility: "KeyH",
         toggleDeactivate: "KeyT",
         toggleVideoControls: "KeyO",
+        toggleCleanView: "KeyY",
         pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
         muteAllVideos: "Shift+Semicolon"
     },
@@ -172,6 +176,7 @@ const LAYOUT_PRESETS = {
         toggleVisibility: "KeyH",
         toggleDeactivate: "KeyT",
         toggleVideoControls: "KeyO",
+        toggleCleanView: "KeyZ",
         pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
         muteAllVideos: "Shift+KeyM"
     }
@@ -311,6 +316,9 @@ chrome.runtime.onInstalled.addListener(async details => {
         }
         if (!merged.keyboardShortcuts.toggleVideoControls) {
             merged.keyboardShortcuts.toggleVideoControls = "KeyO";
+        }
+        if (merged.keyboardShortcuts.toggleCleanView === undefined) {
+            merged.keyboardShortcuts.toggleCleanView = merged.keyboardLayout === "qwertz" ? "KeyZ" : "KeyY";
         }
         if (existing.config && !merged.shortcutsDefaultsUpdatedV2) {
             if (merged.keyboardLayout !== "custom") {

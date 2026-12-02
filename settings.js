@@ -213,6 +213,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         title: "Show / Hide Video Progress Bar",
         desc: "Hide or show modern floating video progress bar"
     }, {
+        id: "toggleCleanView",
+        title: "Clean Video Mode",
+        desc: "Hide all site overlays, native controls, and subtitles on the video"
+    }, {
         id: "toggleDeactivate",
         title: "Deactivate Extension",
         desc: "Disable or enable extension on current website"
@@ -292,6 +296,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
+            toggleCleanView: "KeyY",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+KeyM"
         },
@@ -319,6 +324,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
+            toggleCleanView: "KeyY",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+Semicolon"
         },
@@ -346,6 +352,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
+            toggleCleanView: "KeyZ",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+KeyM"
         }
@@ -568,6 +575,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const defaultProgressBarSwitch = document.getElementById("defaultProgressBar");
     const segmentControl1To9Select = document.getElementById("segmentControl1To9");
     const backgroundPlaySwitch = document.getElementById("backgroundPlay");
+    const cleanViewKeepSubtitlesSwitch = document.getElementById("cleanViewKeepSubtitles");
     const scrollWheelActionSelect = document.getElementById("scrollWheelAction");
     const holdClickActionSelect = document.getElementById("holdClickAction");
     const deactivateHotkeyModeSelect = document.getElementById("deactivateHotkeyMode");
@@ -1026,6 +1034,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         updatePersistentSpeedBoostHUDState();
         if (shouldUpdate(glowEnabledSwitch)) glowEnabledSwitch.checked = cfg.glowEnabled !== false;
         if (shouldUpdate(backgroundPlaySwitch)) backgroundPlaySwitch.checked = cfg.backgroundPlay !== false;
+        if (shouldUpdate(cleanViewKeepSubtitlesSwitch)) cleanViewKeepSubtitlesSwitch.checked = cfg.cleanViewKeepSubtitles !== false;
         if (shouldUpdate(defaultHiddenSwitch)) defaultHiddenSwitch.checked = !!cfg.defaultHidden;
         updateHideControlsDurationState();
         if (shouldUpdate(defaultSpeedEnabledSwitch)) {
@@ -1187,6 +1196,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (currentShortcuts.toggleVideoControls === undefined) {
             currentShortcuts.toggleVideoControls = "KeyO";
+        }
+        if (currentShortcuts.toggleCleanView === undefined) {
+            currentShortcuts.toggleCleanView = currentLayout === "qwertz" ? "KeyZ" : "KeyY";
         }
         if (!cfg.shortcutsDefaultsUpdatedV2 && !isExternalSync) {
             let needsSave = false;
@@ -2437,6 +2449,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             defaultProgressBar: defaultProgressBarSwitch ? defaultProgressBarSwitch.checked : false,
             volumeBoostEnabled: volumeBoostSwitch ? volumeBoostSwitch.checked : false,
             backgroundPlay: backgroundPlaySwitch ? backgroundPlaySwitch.checked : true,
+            cleanViewKeepSubtitles: cleanViewKeepSubtitlesSwitch ? cleanViewKeepSubtitlesSwitch.checked : true,
             opacity: opacityInput ? clampNumber(opacityInput.value, .3, 1, .9) : clampNumber(latestConfig.opacity, .3, 1, .9),
             overlaySize: overlaySizeInput ? clampNumber(overlaySizeInput.value, .6, 1.5, 1) : clampNumber(latestConfig.overlaySize, .6, 1.5, 1),
             glowEnabled: glowEnabledSwitch ? glowEnabledSwitch.checked : latestConfig.glowEnabled !== false,
@@ -3036,6 +3049,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (backgroundPlaySwitch) {
         backgroundPlaySwitch.addEventListener("change", () => {
             triggerAutoSave(backgroundPlaySwitch.checked ? "Background Playback enabled" : "Background Playback disabled");
+        });
+    }
+    if (cleanViewKeepSubtitlesSwitch) {
+        cleanViewKeepSubtitlesSwitch.addEventListener("change", () => {
+            triggerAutoSave(cleanViewKeepSubtitlesSwitch.checked ? "Clean Video will keep subtitles" : "Clean Video will hide subtitles");
         });
     }
     if (defaultHiddenSwitch) {

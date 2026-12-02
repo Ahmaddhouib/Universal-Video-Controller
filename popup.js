@@ -433,6 +433,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
+            toggleCleanView: "KeyY",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+KeyM"
         },
@@ -460,6 +461,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
+            toggleCleanView: "KeyY",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+Semicolon"
         },
@@ -487,6 +489,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleVisibility: "KeyH",
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
+            toggleCleanView: "KeyZ",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+KeyM"
         }
