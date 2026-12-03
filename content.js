@@ -4751,7 +4751,21 @@
                 this.restorePreFullscreenControlsState();
             } else {
                 this.savePreFullscreenControlsState();
-                if (!this._isPageFullscreen) {
+                const hasNativeControls = typeof this.hasNativePlayerControls === "function" && this.hasNativePlayerControls();
+                if (!hasNativeControls) {
+                    this.isControlsForced = true;
+                    if (this.controlsBar) {
+                        this.controlsBar.classList.remove("hidden");
+                        this.controlsBar.classList.remove("hover-hidden");
+                        this.updateControlsBarState();
+                        if (currentConfig.autoHideButtons !== false) {
+                            this.scheduleControlsBarAutoHide();
+                        }
+                    }
+                    if (typeof this.updateProgressBarButtonState === "function") {
+                        this.updateProgressBarButtonState();
+                    }
+                } else {
                     if (!this._wasControlsForcedBeforeFs) {
                         this.isControlsForced = false;
                         if (this.controlsBar) {
@@ -4761,31 +4775,6 @@
                         }
                         if (typeof this.updateProgressBarButtonState === "function") {
                             this.updateProgressBarButtonState();
-                        }
-                    }
-                } else {
-                    const hasNativeControls = typeof this.hasNativePlayerControls === "function" && this.hasNativePlayerControls();
-                    if (!hasNativeControls) {
-                        this.isControlsForced = true;
-                        if (this.controlsBar) {
-                            this.controlsBar.classList.remove("hidden");
-                            this.controlsBar.classList.remove("hover-hidden");
-                            this.updateControlsBarState();
-                            if (currentConfig.autoHideButtons !== false) {
-                                this.scheduleControlsBarAutoHide();
-                            }
-                        }
-                        if (typeof this.updateProgressBarButtonState === "function") {
-                            this.updateProgressBarButtonState();
-                        }
-                    } else {
-                        if (!this._wasControlsForcedBeforeFs) {
-                            this.isControlsForced = false;
-                            if (this.controlsBar) {
-                                this.controlsBar.classList.add("hidden");
-                                this.controlsBar.classList.add("hover-hidden");
-                                this.updateControlsBarState();
-                            }
                         }
                     }
                 }
@@ -6743,41 +6732,66 @@
                 } catch (e2) {}
             }
         }
+        _isControlElementRendered(el) {
+            if (!el || !el.isConnected) return false;
+            try {
+                if (el.hasAttribute && el.hasAttribute("hidden")) return false;
+                const style = window.getComputedStyle(el);
+                if (!style || style.display === "none" || style.visibility === "hidden") return false;
+                const rect = el.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+            } catch (e) {
+                return false;
+            }
+        }
+        _isInlinePreviewVideo() {
+            if (!this.video || typeof this.video.closest !== "function") return false;
+            try {
+                if (this.video.closest('ytd-video-preview, .ytp-inline-preview-mode, [class*="inline-preview" i]')) {
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        }
         findNativeFullscreenButton() {
             if (!this.video) return null;
             const isTikTok = (window.location.hostname || "").includes("tiktok.com");
             if (isTikTok) return null;
+            if (this._isInlinePreviewVideo()) return null;
             const fsSelectors = '.ytp-fullscreen-button, button[data-title-no-tooltip="Full screen"], button[aria-label*="Fullscreen" i], button[aria-label*="Full screen" i], button[title*="Fullscreen" i], button[title*="Full screen" i], [data-testid*="fullscreen" i], button[name*="fullscreen" i], .vjs-fullscreen-control, .plyr__control--fullscreen, .jw-icon-fullscreen, shreddit-fullscreen-button, .xgplayer-fullscreen, xg-icon.xgplayer-fullscreen, [data-e2e*="fullscreen" i], [class*="xgplayer-fullscreen" i], [class*="fullscreenBtn" i], .xg-icon-fullscreen, div.xgplayer-icon-fullscreen, button[class*="fullscreen" i]';
-            try {
-                const playerContainer = this.video && typeof this.video.closest === "function" ? this.video.closest('.html5-video-player, [data-player], .player-container, .video-js, .jwplayer, .plyr, shreddit-player, shreddit-player-2, .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]') : null;
-                if (playerContainer && typeof playerContainer.querySelector === "function") {
-                    const btn = playerContainer.querySelector(fsSelectors);
-                    if (btn) return btn;
-                }
-                const rootNode = this.video && typeof this.video.getRootNode === "function" ? this.video.getRootNode() : null;
-                if (rootNode && rootNode !== document && typeof rootNode.querySelector === "function") {
-                    const btn = rootNode.querySelector(fsSelectors);
-                    if (btn) return btn;
-                }
-                const hostEl = rootNode && rootNode.host ? rootNode.host : null;
-                if (hostEl && typeof hostEl.querySelector === "function") {
-                    const btn = hostEl.querySelector(fsSelectors);
-                    if (btn) return btn;
-                    if (typeof hostEl.closest === "function") {
-                        const parentPlayer = hostEl.closest('.html5-video-player, [data-player], .player-container, shreddit-player, shreddit-player-2, .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]');
-                        if (parentPlayer && typeof parentPlayer.querySelector === "function") {
-                            const btn = parentPlayer.querySelector(fsSelectors);
-                            if (btn) return btn;
-                        }
+            const findVisibleIn = scope => {
+                if (!scope || typeof scope.querySelectorAll !== "function") return null;
+                const matches = scope.querySelectorAll(fsSelectors);
+                for (let i = 0; i < matches.length; i++) {
+                    const btn = matches[i];
+                    if (btn && !btn.closest(".omni-shadow-host") && this._isControlElementRendered(btn)) {
+                        return btn;
                     }
                 }
-                if (this.video && this.video.parentElement && typeof this.video.parentElement.querySelector === "function") {
-                    const btn = this.video.parentElement.querySelector(fsSelectors);
-                    if (btn) return btn;
+                return null;
+            };
+            try {
+                const playerContainer = this.video && typeof this.video.closest === "function" ? this.video.closest('.html5-video-player, [data-player], .player-container, .video-js, .jwplayer, .plyr, shreddit-player, shreddit-player-2, .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]') : null;
+                const fromContainer = findVisibleIn(playerContainer);
+                if (fromContainer) return fromContainer;
+                const rootNode = this.video && typeof this.video.getRootNode === "function" ? this.video.getRootNode() : null;
+                if (rootNode && rootNode !== document) {
+                    const fromShadow = findVisibleIn(rootNode);
+                    if (fromShadow) return fromShadow;
                 }
-            } catch (err) {
-                console.warn("findNativeFullscreenButton error:", err);
-            }
+                const hostEl = rootNode && rootNode.host ? rootNode.host : null;
+                if (hostEl) {
+                    const fromHost = findVisibleIn(hostEl);
+                    if (fromHost) return fromHost;
+                    if (typeof hostEl.closest === "function") {
+                        const parentPlayer = hostEl.closest('.html5-video-player, [data-player], .player-container, shreddit-player, shreddit-player-2, .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]');
+                        const fromParentPlayer = findVisibleIn(parentPlayer);
+                        if (fromParentPlayer) return fromParentPlayer;
+                    }
+                }
+                const fromParent = findVisibleIn(this.video && this.video.parentElement);
+                if (fromParent) return fromParent;
+            } catch (e) {}
             return null;
         }
         hasNativePlayerControls() {
@@ -6789,6 +6803,13 @@
             if (isTikTok) {
                 return false;
             }
+            if (this._isInlinePreviewVideo()) {
+                return false;
+            }
+            const activeFsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            if (activeFsEl === this.video) {
+                return Boolean(this.video.hasAttribute("controls") || this.video.controls === true);
+            }
             try {
                 const fsBtn = this.findNativeFullscreenButton();
                 if (fsBtn && fsBtn.isConnected) {
@@ -6798,19 +6819,31 @@
             try {
                 const player = this.video && typeof this.video.closest === "function" ? this.video.closest('.html5-video-player, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, [class*="player-container" i], [class*="video-player" i], .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]') : this.video ? this.video.parentElement : null;
                 if (player && player !== document.body && player !== document.documentElement) {
-                    if (player.classList && player.classList.contains("video-card")) {
+                    if (player.classList && (player.classList.contains("video-card") || player.classList.contains("ytp-inline-preview-mode"))) {
                         return false;
                     }
-                    const controlsEl = player.querySelector('.ytp-chrome-bottom, .ytp-progress-bar, .vjs-control-bar, .plyr__controls, .jw-controls, .jw-controlbar, .vp-controls, [class*="control-bar" i]:not([class*="omni-"]), [class*="controls-bar" i]:not([class*="omni-"]), [class*="player-controls" i]:not([class*="omni-"])');
-                    if (controlsEl && controlsEl.isConnected) {
-                        return true;
+                    const controlsEls = player.querySelectorAll('.ytp-chrome-bottom, .ytp-progress-bar, .vjs-control-bar, .plyr__controls, .jw-controls, .jw-controlbar, .vp-controls, [class*="control-bar" i]:not([class*="omni-"]), [class*="controls-bar" i]:not([class*="omni-"]), [class*="player-controls" i]:not([class*="omni-"])');
+                    for (let i = 0; i < controlsEls.length; i++) {
+                        if (this._isControlElementRendered(controlsEls[i])) {
+                            return true;
+                        }
                     }
                     if (player.classList && (player.classList.contains("ytp-fullscreen") || player.classList.contains("vjs-fullscreen") || player.classList.contains("jw-flag-fullscreen") || player.classList.contains("plyr--fullscreen-active") || player.classList.contains("is-fullscreen") || player.classList.contains("fullscreen"))) {
                         return true;
                     }
-                    const controlButtons = player.querySelectorAll('button:not([class*="omni-"]), [role="button"]:not([class*="omni-"]), input[type="range"]:not([class*="omni-"])');
-                    if (controlButtons && controlButtons.length >= 2) {
-                        return true;
+                    const sliders = player.querySelectorAll('input[type="range"]:not([class*="omni-"]), [role="slider"]:not([class*="omni-"])');
+                    for (let i = 0; i < sliders.length; i++) {
+                        if (this._isControlElementRendered(sliders[i])) {
+                            return true;
+                        }
+                    }
+                    const controlButtons = player.querySelectorAll('button:not([class*="omni-"]), [role="button"]:not([class*="omni-"])');
+                    let renderedBtnCount = 0;
+                    for (let i = 0; i < controlButtons.length; i++) {
+                        if (this._isControlElementRendered(controlButtons[i])) {
+                            renderedBtnCount++;
+                            if (renderedBtnCount >= 3) return true;
+                        }
                     }
                 }
             } catch (e) {}
