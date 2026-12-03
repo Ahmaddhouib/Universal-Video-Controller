@@ -545,7 +545,7 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Scroll Wheel Video Control</span>
+              <span class="setting-label">Scroll Wheel Action</span>
               <span class="setting-desc"
                 >Action when scrolling the mouse wheel anywhere over the
                 video</span
@@ -554,7 +554,26 @@
             <select
               id="scrollWheelAction"
               class="input-select"
-              aria-label="Scroll Wheel Video Control"
+              aria-label="Scroll Wheel Action"
+            >
+              <option value="doNothing" selected>Default</option>
+              <option value="volume">Adjust Volume</option>
+              <option value="speed">Adjust Speed</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Shift + Scroll Wheel Action</span>
+              <span class="setting-desc"
+                >Action when holding Shift and scrolling the mouse wheel over
+                the video</span
+              >
+            </div>
+            <select
+              id="shiftScrollWheelAction"
+              class="input-select"
+              aria-label="Shift + Scroll Wheel Action"
             >
               <option value="doNothing" selected>Default</option>
               <option value="volume">Adjust Volume</option>
@@ -598,6 +617,45 @@
               />
               <span class="slider"></span>
             </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Focus Mode</span>
+              <span class="setting-desc"
+                >Automatically pause other playing videos when you start playing
+                an audible video</span
+              >
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                id="singleVideoFocusMode"
+                checked
+                aria-label="Focus Mode"
+                role="switch"
+                aria-checked="true"
+              />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row" id="focusModeScopeRow">
+            <div class="setting-info">
+              <span class="setting-label">Focus Scope</span>
+              <span class="setting-desc"
+                >Choose whether Focus Mode pauses other videos on the same page
+                or across all tabs</span
+              >
+            </div>
+            <select
+              id="focusModeScope"
+              class="input-select"
+              aria-label="Focus Scope"
+            >
+              <option value="samePage" selected>Same Page Only</option>
+              <option value="allTabs">All Browser Tabs</option>
+            </select>
           </div>
 
           <div class="setting-row">
@@ -1354,6 +1412,27 @@
 
           <div class="setting-row">
             <div class="setting-info">
+              <span class="setting-label">Auto-Reset Controller Position</span>
+              <span class="setting-desc"
+                >Return a dragged controller back to its default corner after it
+                fades out</span
+              >
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                id="resetPositionOnHide"
+                checked
+                aria-label="Auto-Reset Controller Position"
+                role="switch"
+                aria-checked="true"
+              />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
               <span class="setting-label">Controls Trigger</span>
               <span class="setting-desc"
                 >Choose whether sub-controls appear when hovering or clicking
@@ -1703,6 +1782,42 @@
               Reset to Default Settings
             </button>
           </div>
+          <div class="bottom-actions-backup">
+            <button
+              type="button"
+              id="exportSettingsBtn"
+              class="btn btn-secondary bottom-backup-btn"
+              title="Export all settings, shortcuts, site rules, and themes as JSON"
+            >
+              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
+                <path
+                  d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>Export Settings</span>
+            </button>
+            <button
+              type="button"
+              id="importSettingsBtn"
+              class="btn btn-secondary bottom-backup-btn"
+              title="Import settings from a previously exported JSON backup"
+            >
+              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
+                <path
+                  d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>Import Settings</span>
+            </button>
+            <input
+              type="file"
+              id="importSettingsInput"
+              accept=".json,application/json"
+              hidden
+            />
+          </div>
           <button
             type="button"
             id="openTipModalBottomBtn"
@@ -1768,6 +1883,40 @@
         </div>
 
         
+        <div class="config-card keyboard-map-card" id="keyboardMapSection">
+          <div class="keyboard-map-header">
+            <div>
+              <h2 class="card-title">Shortcut Keyboard Map</h2>
+              <p class="section-desc keyboard-map-subtitle">
+                Active hotkeys highlighted on your keyboard layout
+              </p>
+            </div>
+            <span class="keyboard-map-layout-badge" id="keyboardMapLayoutBadge"
+              >QWERTY</span
+            >
+          </div>
+          <div
+            class="keyboard-map-board"
+            id="keyboardMapBoard"
+            role="img"
+            aria-label="Visual keyboard map showing active shortcuts"
+          ></div>
+          <div class="keyboard-map-footer">
+            <div class="keyboard-map-readout" id="keyboardMapReadout">
+              Hover a highlighted key to see its shortcut
+            </div>
+            <div class="keyboard-map-legend">
+              <span class="km-legend-item"
+                ><span class="km-dot km-dot-primary"></span>Active</span
+              >
+              <span class="km-legend-item" id="kmShiftLegend"
+                ><span class="km-dot km-dot-shift"></span>Shift</span
+              >
+            </div>
+          </div>
+        </div>
+
+        
         <div class="shortcuts-card" id="shortcutsSection">
           <div class="card-intro">
             <h2>Keyboard Shortcuts</h2>
@@ -1791,6 +1940,8 @@
                 <option value="qwerty">QWERTY (Standard)</option>
                 <option value="azerty">AZERTY (French)</option>
                 <option value="qwertz">QWERTZ (German)</option>
+                <option value="cyrillic">Cyrillic (ЙЦУКЕН)</option>
+                <option value="arabic">Arabic (العربية)</option>
               </select>
             </div>
             <button

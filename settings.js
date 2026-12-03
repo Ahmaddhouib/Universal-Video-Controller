@@ -217,60 +217,18 @@ document.addEventListener("DOMContentLoaded", async () => {
         title: "Clean Video Mode",
         desc: "Hide all overlays, native controls, and subtitles (optional) from the video"
     }, {
+        id: "toggleMirror",
+        title: "Mirror Video",
+        desc: "Flip the video horizontally (left to right)"
+    }, {
+        id: "toggleFill",
+        title: "Fill Video",
+        desc: "Cycle video fit mode: Normal → Stretch (Fill) → Cover (Crop)"
+    }, {
         id: "toggleDeactivate",
         title: "Deactivate Extension",
         desc: "Pause or resume extension on current tab (for this site)"
     } ];
-    const ACTION_TO_CONTROL_MAP = {
-        toggleVisibility: {
-            control: "hide",
-            label: "Hide"
-        },
-        toggleRepeat: {
-            control: "loop",
-            label: "Loop"
-        },
-        popoutVideo: {
-            control: "pip",
-            label: "Pop Out"
-        },
-        speedUp: {
-            control: "speed",
-            label: "Speed"
-        },
-        speedDown: {
-            control: "speed",
-            label: "Speed"
-        },
-        resetSpeed: {
-            control: "speed",
-            label: "Speed"
-        },
-        toggleFavoriteSpeed: {
-            control: "speed",
-            label: "Speed"
-        },
-        toggleSuperSpeed: {
-            control: "speed",
-            label: "Speed"
-        },
-        volumeUp: {
-            control: "volume",
-            label: "Volume"
-        },
-        volumeDown: {
-            control: "volume",
-            label: "Volume"
-        },
-        toggleMute: {
-            control: "volume",
-            label: "Volume"
-        },
-        toggleVideoControls: {
-            control: "progressBar",
-            label: "Progress Bar"
-        }
-    };
     const LAYOUT_PRESETS = {
         qwerty: {
             togglePlay: [ "Space", "NumpadEnter" ],
@@ -297,6 +255,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
             toggleCleanView: "KeyY",
+            toggleMirror: "KeyU",
+            toggleFill: "KeyI",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+KeyM"
         },
@@ -325,6 +285,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
             toggleCleanView: "KeyY",
+            toggleMirror: "KeyU",
+            toggleFill: "KeyI",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+Semicolon"
         },
@@ -353,10 +315,438 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
             toggleCleanView: "KeyZ",
+            toggleMirror: "KeyU",
+            toggleFill: "KeyI",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+KeyM"
         }
     };
+    LAYOUT_PRESETS.cyrillic = Object.assign({}, LAYOUT_PRESETS.qwerty);
+    LAYOUT_PRESETS.arabic = Object.assign({}, LAYOUT_PRESETS.qwerty);
+    const CYRILLIC_KEY_LABELS = {
+        Backquote: "Ё",
+        KeyQ: "Й",
+        KeyW: "Ц",
+        KeyE: "У",
+        KeyR: "К",
+        KeyT: "Е",
+        KeyY: "Н",
+        KeyU: "Г",
+        KeyI: "Ш",
+        KeyO: "Щ",
+        KeyP: "З",
+        BracketLeft: "Х",
+        BracketRight: "Ъ",
+        KeyA: "Ф",
+        KeyS: "Ы",
+        KeyD: "В",
+        KeyF: "А",
+        KeyG: "П",
+        KeyH: "Р",
+        KeyJ: "О",
+        KeyK: "Л",
+        KeyL: "Д",
+        Semicolon: "Ж",
+        Quote: "Э",
+        KeyZ: "Я",
+        KeyX: "Ч",
+        KeyC: "С",
+        KeyV: "М",
+        KeyB: "И",
+        KeyN: "Т",
+        KeyM: "Ь",
+        Comma: "Б",
+        Period: "Ю",
+        Slash: "."
+    };
+    const ARABIC_KEY_LABELS = {
+        Backquote: "ذ",
+        KeyQ: "ض",
+        KeyW: "ص",
+        KeyE: "ث",
+        KeyR: "ق",
+        KeyT: "ف",
+        KeyY: "غ",
+        KeyU: "ع",
+        KeyI: "ه",
+        KeyO: "خ",
+        KeyP: "ح",
+        BracketLeft: "ج",
+        BracketRight: "د",
+        KeyA: "ش",
+        KeyS: "س",
+        KeyD: "ي",
+        KeyF: "ب",
+        KeyG: "ل",
+        KeyH: "ا",
+        KeyJ: "ت",
+        KeyK: "ن",
+        KeyL: "م",
+        Semicolon: "ك",
+        Quote: "ط",
+        KeyZ: "ئ",
+        KeyX: "ء",
+        KeyC: "ؤ",
+        KeyV: "ر",
+        KeyB: "لا",
+        KeyN: "ى",
+        KeyM: "ة",
+        Comma: "و",
+        Period: "ز",
+        Slash: "ظ"
+    };
+    function getKeyboardMapRows(layout) {
+        const isISO = layout === "azerty" || layout === "qwertz";
+        const row1 = [ {
+            code: "Backquote",
+            span: 4
+        }, {
+            code: "Digit1",
+            span: 4
+        }, {
+            code: "Digit2",
+            span: 4
+        }, {
+            code: "Digit3",
+            span: 4
+        }, {
+            code: "Digit4",
+            span: 4
+        }, {
+            code: "Digit5",
+            span: 4
+        }, {
+            code: "Digit6",
+            span: 4
+        }, {
+            code: "Digit7",
+            span: 4
+        }, {
+            code: "Digit8",
+            span: 4
+        }, {
+            code: "Digit9",
+            span: 4
+        }, {
+            code: "Digit0",
+            span: 4
+        }, {
+            code: "Minus",
+            span: 4
+        }, {
+            code: "Equal",
+            span: 4
+        }, {
+            code: "Backspace",
+            label: "⌫",
+            span: 8,
+            mod: true
+        } ];
+        const row2 = isISO ? [ {
+            code: "Tab",
+            label: "Tab",
+            span: 6,
+            mod: true
+        }, {
+            code: "KeyQ",
+            span: 4
+        }, {
+            code: "KeyW",
+            span: 4
+        }, {
+            code: "KeyE",
+            span: 4
+        }, {
+            code: "KeyR",
+            span: 4
+        }, {
+            code: "KeyT",
+            span: 4
+        }, {
+            code: "KeyY",
+            span: 4
+        }, {
+            code: "KeyU",
+            span: 4
+        }, {
+            code: "KeyI",
+            span: 4
+        }, {
+            code: "KeyO",
+            span: 4
+        }, {
+            code: "KeyP",
+            span: 4
+        }, {
+            code: "BracketLeft",
+            span: 4
+        }, {
+            code: "BracketRight",
+            span: 4
+        }, {
+            code: "Enter",
+            label: "↵",
+            isoEnter: true,
+            mod: true
+        } ] : [ {
+            code: "Tab",
+            label: "Tab",
+            span: 6,
+            mod: true
+        }, {
+            code: "KeyQ",
+            span: 4
+        }, {
+            code: "KeyW",
+            span: 4
+        }, {
+            code: "KeyE",
+            span: 4
+        }, {
+            code: "KeyR",
+            span: 4
+        }, {
+            code: "KeyT",
+            span: 4
+        }, {
+            code: "KeyY",
+            span: 4
+        }, {
+            code: "KeyU",
+            span: 4
+        }, {
+            code: "KeyI",
+            span: 4
+        }, {
+            code: "KeyO",
+            span: 4
+        }, {
+            code: "KeyP",
+            span: 4
+        }, {
+            code: "BracketLeft",
+            span: 4
+        }, {
+            code: "BracketRight",
+            span: 4
+        }, {
+            code: "Backslash",
+            span: 6
+        } ];
+        const row3 = isISO ? [ {
+            code: "CapsLock",
+            label: "Caps",
+            span: 8,
+            mod: true
+        }, {
+            code: "KeyA",
+            span: 4
+        }, {
+            code: "KeyS",
+            span: 4
+        }, {
+            code: "KeyD",
+            span: 4
+        }, {
+            code: "KeyF",
+            span: 4
+        }, {
+            code: "KeyG",
+            span: 4
+        }, {
+            code: "KeyH",
+            span: 4
+        }, {
+            code: "KeyJ",
+            span: 4
+        }, {
+            code: "KeyK",
+            span: 4
+        }, {
+            code: "KeyL",
+            span: 4
+        }, {
+            code: "Semicolon",
+            span: 4
+        }, {
+            code: "Quote",
+            span: 4
+        }, {
+            code: "Backslash",
+            span: 4,
+            colStart: 53,
+            row: 3
+        } ] : [ {
+            code: "CapsLock",
+            label: "Caps",
+            span: 7,
+            mod: true
+        }, {
+            code: "KeyA",
+            span: 4
+        }, {
+            code: "KeyS",
+            span: 4
+        }, {
+            code: "KeyD",
+            span: 4
+        }, {
+            code: "KeyF",
+            span: 4
+        }, {
+            code: "KeyG",
+            span: 4
+        }, {
+            code: "KeyH",
+            span: 4
+        }, {
+            code: "KeyJ",
+            span: 4
+        }, {
+            code: "KeyK",
+            span: 4
+        }, {
+            code: "KeyL",
+            span: 4
+        }, {
+            code: "Semicolon",
+            span: 4
+        }, {
+            code: "Quote",
+            span: 4
+        }, {
+            code: "Enter",
+            label: "↵",
+            span: 9,
+            mod: true
+        } ];
+        const row4 = [ {
+            code: "ShiftLeft",
+            label: "Shift",
+            span: 8,
+            mod: true
+        }, {
+            code: "KeyZ",
+            span: 4
+        }, {
+            code: "KeyX",
+            span: 4
+        }, {
+            code: "KeyC",
+            span: 4
+        }, {
+            code: "KeyV",
+            span: 4
+        }, {
+            code: "KeyB",
+            span: 4
+        }, {
+            code: "KeyN",
+            span: 4
+        }, {
+            code: "KeyM",
+            span: 4
+        }, {
+            code: "Comma",
+            span: 4
+        }, {
+            code: "Period",
+            span: 4
+        }, {
+            code: "Slash",
+            span: 4
+        }, {
+            code: "ShiftRight",
+            label: "Shift",
+            span: 12,
+            mod: true
+        } ];
+        const isMacOS = navigator.userAgentData && /mac/i.test(navigator.userAgentData.platform || "") || /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "") || /Macintosh|Mac OS X/i.test(navigator.userAgent || "");
+        const row5 = isMacOS ? [ {
+            code: "ControlLeft",
+            label: "⌃",
+            span: 4,
+            mod: true
+        }, {
+            code: "AltLeft",
+            label: "⌥",
+            span: 4,
+            mod: true
+        }, {
+            code: "MetaLeft",
+            label: "⌘",
+            span: 6,
+            mod: true
+        }, {
+            code: "Space",
+            label: "Space",
+            span: 24
+        }, {
+            code: "MetaRight",
+            label: "⌘",
+            span: 6,
+            mod: true
+        }, {
+            code: "AltRight",
+            label: "⌥",
+            span: 4,
+            mod: true
+        }, {
+            code: "ArrowLeft",
+            label: "←",
+            span: 4
+        }, {
+            stack: [ {
+                code: "ArrowUp",
+                label: "↑"
+            }, {
+                code: "ArrowDown",
+                label: "↓"
+            } ],
+            span: 4
+        }, {
+            code: "ArrowRight",
+            label: "→",
+            span: 4
+        } ] : [ {
+            code: "ControlLeft",
+            label: "Ctrl",
+            span: 6,
+            mod: true
+        }, {
+            code: "AltLeft",
+            label: "Alt",
+            span: 6,
+            mod: true
+        }, {
+            code: "Space",
+            label: "Space",
+            span: 30
+        }, {
+            code: "AltRight",
+            label: "Alt",
+            span: 6,
+            mod: true
+        }, {
+            code: "ArrowLeft",
+            label: "←",
+            span: 4
+        }, {
+            stack: [ {
+                code: "ArrowUp",
+                label: "↑"
+            }, {
+                code: "ArrowDown",
+                label: "↓"
+            } ],
+            span: 4
+        }, {
+            code: "ArrowRight",
+            label: "→",
+            span: 4
+        } ];
+        return [ row1, row2, row3, row4, row5 ];
+    }
     const RESERVED_CODES = [ "Escape", "Tab", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "ShiftLeft", "ShiftRight", "CapsLock", "MediaTrackPrevious", "MediaTrackNext", "MediaPlayPause", "MediaStop", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" ];
     const CONTROLS_META = {
         loop: {
@@ -377,11 +767,29 @@ document.addEventListener("DOMContentLoaded", async () => {
             desc: "Audio level slider, boost, and mute toggle",
             icon: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>'
         },
+        contrast: {
+            id: "contrast",
+            name: "Contrast",
+            desc: "Video contrast slider with quick on/off toggle",
+            icon: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18V4a8 8 0 0 1 0 16z"/></svg>'
+        },
+        brightness: {
+            id: "brightness",
+            name: "Brightness",
+            desc: "Video brightness slider with quick on/off toggle",
+            icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="4.8"/><line x1="12" y1="19.2" x2="12" y2="22"/><line x1="2" y1="12" x2="4.8" y2="12"/><line x1="19.2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="4.93" x2="6.91" y2="6.91"/><line x1="17.09" y1="17.09" x2="19.07" y2="19.07"/><line x1="19.07" y1="4.93" x2="17.09" y2="6.91"/><line x1="6.91" y1="17.09" x2="4.93" y2="19.07"/></g></svg>'
+        },
         pip: {
             id: "pip",
             name: "Pop Out",
             desc: "Instant Pop Out mode for the active video",
             icon: '<svg viewBox="0 0 24 24"><path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/></svg>'
+        },
+        cinema: {
+            id: "cinema",
+            name: "Cinema Mode",
+            desc: "Dim the page around the video with an adjustable backdrop slider",
+            icon: '<svg viewBox="0 0 24 24"><path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V4h-4z"/></svg>'
         },
         settings: {
             id: "settings",
@@ -402,7 +810,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             icon: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="11" width="20" height="2" rx="1"/><circle cx="9" cy="12" r="3.5"/></svg>'
         }
     };
-    const ALL_CONTROLS_KEYS = [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ];
+    const ALL_CONTROLS_KEYS = [ "loop", "speed", "volume", "contrast", "brightness", "pip", "cinema", "progressBar", "hide", "settings" ];
     const themeCards = document.querySelectorAll(".theme-card");
     const customColorsWrap = document.getElementById("customColorsWrap");
     const buttonBgColorInput = document.getElementById("buttonBgColor");
@@ -441,6 +849,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const defaultVolumeInput = document.getElementById("defaultVolume");
     const videoControlsListEl = document.getElementById("videoControlsList");
     const controllerPositionSelect = document.getElementById("controllerPosition");
+    const resetPositionOnHideSwitch = document.getElementById("resetPositionOnHide");
     const controlsTriggerSelect = document.getElementById("controlsTrigger");
     const controlsFadeInDelayRow = document.getElementById("controlsFadeInDelayRow");
     const controlsFadeInDelayInput = document.getElementById("controlsFadeInDelay");
@@ -575,8 +984,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     const defaultProgressBarSwitch = document.getElementById("defaultProgressBar");
     const segmentControl1To9Select = document.getElementById("segmentControl1To9");
     const backgroundPlaySwitch = document.getElementById("backgroundPlay");
+    const singleVideoFocusModeSwitch = document.getElementById("singleVideoFocusMode");
+    const focusModeScopeSelect = document.getElementById("focusModeScope");
+    const focusModeScopeRow = document.getElementById("focusModeScopeRow");
+    function updateFocusModeScopeState() {
+        if (singleVideoFocusModeSwitch) {
+            syncSwitchAria(singleVideoFocusModeSwitch);
+        }
+        const isEnabled = singleVideoFocusModeSwitch ? singleVideoFocusModeSwitch.checked : true;
+        if (focusModeScopeRow) {
+            focusModeScopeRow.classList.toggle("is-disabled", !isEnabled);
+        }
+        if (focusModeScopeSelect) {
+            focusModeScopeSelect.disabled = !isEnabled;
+        }
+    }
     const cleanViewKeepSubtitlesSwitch = document.getElementById("cleanViewKeepSubtitles");
     const scrollWheelActionSelect = document.getElementById("scrollWheelAction");
+    const shiftScrollWheelActionSelect = document.getElementById("shiftScrollWheelAction");
     const holdClickActionSelect = document.getElementById("holdClickAction");
     const deactivateHotkeyModeSelect = document.getElementById("deactivateHotkeyMode");
     const autoReactivateRow = document.getElementById("autoReactivateRow");
@@ -856,7 +1281,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     let currentTheme = "cyberNeon";
     let excludedDomains = [];
     let siteControlsRules = [];
-    let videoControlsOrder = [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ];
+    let videoControlsOrder = [ "brightness", "contrast", "loop", "cinema" ];
     const BLOCKED_PROTOTYPE_KEYS = new Set([ "__proto__", "constructor", "prototype", "toString", "valueOf", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString" ]);
     function toSafeDomainDict(dict) {
         const clean = Object.create(null);
@@ -878,6 +1303,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     let currentShortcuts = {};
     let currentLayout = "qwerty";
     let recordingActionId = null;
+    let recordingSaveTimer = null;
     let recordingPreviousFocus = null;
     let tipModalPreviousFocus = null;
     let hardwareLayoutMap = null;
@@ -885,7 +1311,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!loadSettingsPromise) {
         loadSettingsPromise = loadSettings();
     }
-    await loadSettingsPromise;
     async function loadSettings() {
         return new Promise(resolve => {
             const finish = () => {
@@ -895,7 +1320,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.sync) {
                 currentConfig = {
                     theme: "cyberNeon",
-                    videoControls: [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ],
+                    videoControls: [ "brightness", "contrast", "loop", "cinema" ],
                     controllerPosition: "topLeft",
                     controlsTrigger: "hover",
                     controlsFadeInDelay: .2,
@@ -932,15 +1357,15 @@ document.addEventListener("DOMContentLoaded", async () => {
                     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
                         try {
                             const localRes = await chrome.storage.local.get("config");
-                            if (chrome.runtime.lastError) {
-                                console.warn("Failed to retrieve local storage config on load:", chrome.runtime.lastError);
-                            } else if (localRes && localRes.config) {
+                            if (localRes && localRes.config) {
                                 loaded = {
                                     ...loaded,
                                     ...localRes.config
                                 };
                             }
-                        } catch (e) {}
+                        } catch (e) {
+                            console.warn("Failed to retrieve local storage config on load:", e);
+                        }
                     }
                     currentConfig = loaded;
                     if (!currentConfig.layoutDetected) {
@@ -1034,6 +1459,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         updatePersistentSpeedBoostHUDState();
         if (shouldUpdate(glowEnabledSwitch)) glowEnabledSwitch.checked = cfg.glowEnabled !== false;
         if (shouldUpdate(backgroundPlaySwitch)) backgroundPlaySwitch.checked = cfg.backgroundPlay !== false;
+        if (shouldUpdate(singleVideoFocusModeSwitch)) singleVideoFocusModeSwitch.checked = cfg.singleVideoFocusMode !== false;
+        if (shouldUpdate(focusModeScopeSelect)) focusModeScopeSelect.value = cfg.focusModeScope === "allTabs" ? "allTabs" : "samePage";
+        updateFocusModeScopeState();
         if (shouldUpdate(cleanViewKeepSubtitlesSwitch)) cleanViewKeepSubtitlesSwitch.checked = cfg.cleanViewKeepSubtitles !== false;
         if (shouldUpdate(defaultHiddenSwitch)) defaultHiddenSwitch.checked = !!cfg.defaultHidden;
         updateHideControlsDurationState();
@@ -1064,6 +1492,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (shouldUpdate(controllerPositionSelect)) {
             controllerPositionSelect.value = cfg.controllerPosition === "topRight" ? "topRight" : "topLeft";
         }
+        if (shouldUpdate(resetPositionOnHideSwitch)) {
+            resetPositionOnHideSwitch.checked = cfg.resetPositionOnHide !== false;
+        }
         if (shouldUpdate(controlsTriggerSelect)) {
             controlsTriggerSelect.value = cfg.controlsTrigger === "click" ? "click" : "hover";
         }
@@ -1077,7 +1508,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (Array.isArray(cfg.videoControls)) {
             videoControlsOrder = [ ...cfg.videoControls ];
         } else {
-            videoControlsOrder = [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ];
+            videoControlsOrder = [ "brightness", "contrast", "loop", "cinema" ];
         }
         renderVideoControlsList();
         const safeOpacity = clampNumber(cfg.opacity, .3, 1, .9);
@@ -1151,6 +1582,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (shouldUpdate(scrollWheelActionSelect)) {
             scrollWheelActionSelect.value = cfg.scrollWheelAction || "doNothing";
         }
+        if (shouldUpdate(shiftScrollWheelActionSelect)) {
+            shiftScrollWheelActionSelect.value = cfg.shiftScrollWheelAction || "doNothing";
+        }
         if (shouldUpdate(holdClickActionSelect)) {
             holdClickActionSelect.value = cfg.holdClickAction || "boost";
             updateHoldSpaceSpeedState(true);
@@ -1200,6 +1634,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (currentShortcuts.toggleCleanView === undefined) {
             currentShortcuts.toggleCleanView = currentLayout === "qwertz" ? "KeyZ" : "KeyY";
+        }
+        if (currentShortcuts.toggleMirror === undefined) {
+            currentShortcuts.toggleMirror = "KeyU";
+        }
+        if (currentShortcuts.toggleFill === undefined) {
+            currentShortcuts.toggleFill = "KeyI";
         }
         let shortcutMigrationNeedsSave = false;
         if (!cfg.shortcutsDefaultsUpdatedV2 && !isExternalSync) {
@@ -1329,7 +1769,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             overlaySize: overlaySizeInput ? clampNumber(overlaySizeInput.value, .6, 1.5, 1) : 1,
             glowEnabled: glowEnabledSwitch ? glowEnabledSwitch.checked : currentConfig.glowEnabled !== false,
             showHotkeyHUD: showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : true,
-            videoControls: Array.isArray(videoControlsOrder) ? [ ...videoControlsOrder ] : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ],
+            videoControls: Array.isArray(videoControlsOrder) ? [ ...videoControlsOrder ] : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar" ],
             controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : currentConfig.controllerPosition || "topLeft",
             controlsTrigger: controlsTriggerSelect ? controlsTriggerSelect.value : currentConfig.controlsTrigger || "hover",
             controlsFadeInDelay: controlsFadeInDelayInput ? clampNumber(controlsFadeInDelayInput.value, 0, 2, .2) : currentConfig.controlsFadeInDelay !== undefined ? clampNumber(currentConfig.controlsFadeInDelay, 0, 2, .2) : .2,
@@ -1415,6 +1855,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         controllerPositionSelect.addEventListener("change", () => {
             notifyLiveTheme();
             triggerAutoSave(`Controller Position set to: ${controllerPositionSelect.options[controllerPositionSelect.selectedIndex].text}`);
+        });
+    }
+    if (resetPositionOnHideSwitch) {
+        resetPositionOnHideSwitch.addEventListener("change", () => {
+            syncSwitchAria(resetPositionOnHideSwitch);
+            triggerAutoSave(resetPositionOnHideSwitch.checked ? "Auto-Reset Controller Position enabled" : "Auto-Reset Controller Position disabled");
         });
     }
     if (controlsTriggerSelect) {
@@ -1651,7 +2097,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     let draggedControlIdx = null;
     function getOrderedControlsList() {
-        const active = Array.isArray(videoControlsOrder) ? videoControlsOrder : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ];
+        const active = Array.isArray(videoControlsOrder) ? videoControlsOrder : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "brightness", "contrast", "loop", "cinema" ];
         const activeSet = new Set(active);
         const result = [];
         active.forEach(id => {
@@ -1768,7 +2214,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                 videoControlsOrder = list.filter(c => c.enabled).map(c => c.id);
                 currentConfig.videoControls = [ ...videoControlsOrder ];
                 renderVideoControlsList();
-                updateShortcutControlDisabledStates();
                 notifyLiveTheme();
                 const meta = CONTROLS_META[id];
                 scheduleAutoSave(300, toggle.checked ? `${meta ? meta.name : id} added to Video Controls` : `${meta ? meta.name : id} removed from Video Controls`);
@@ -2453,12 +2898,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             defaultVolume: defaultVolumeInput ? clampNumber(defaultVolumeInput.value, 0, volumeBoostSwitch && volumeBoostSwitch.checked ? 600 : 100, 100) / 100 : clampNumber(latestConfig.defaultVolume !== undefined ? latestConfig.defaultVolume * 100 : 100, 0, 600, 100) / 100,
             videoControls: [ ...videoControlsOrder ],
             controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : latestConfig.controllerPosition || "topLeft",
+            resetPositionOnHide: resetPositionOnHideSwitch ? resetPositionOnHideSwitch.checked : true,
             controlsTrigger: controlsTriggerSelect ? controlsTriggerSelect.value : latestConfig.controlsTrigger || "hover",
             controlsFadeInDelay: controlsFadeInDelayInput ? clampNumber(controlsFadeInDelayInput.value, 0, 2, .2) : clampNumber(latestConfig.controlsFadeInDelay, 0, 2, .2),
             hideControlsDuration: hideControlsDurationInput ? clampNumber(hideControlsDurationInput.value, 0, 60, 0) : clampNumber(latestConfig.hideControlsDuration, 0, 60, 0),
             defaultProgressBar: defaultProgressBarSwitch ? defaultProgressBarSwitch.checked : false,
             volumeBoostEnabled: volumeBoostSwitch ? volumeBoostSwitch.checked : false,
             backgroundPlay: backgroundPlaySwitch ? backgroundPlaySwitch.checked : true,
+            singleVideoFocusMode: singleVideoFocusModeSwitch ? singleVideoFocusModeSwitch.checked : true,
+            focusModeScope: focusModeScopeSelect ? focusModeScopeSelect.value === "allTabs" ? "allTabs" : "samePage" : "samePage",
             cleanViewKeepSubtitles: cleanViewKeepSubtitlesSwitch ? cleanViewKeepSubtitlesSwitch.checked : true,
             opacity: opacityInput ? clampNumber(opacityInput.value, .3, 1, .9) : clampNumber(latestConfig.opacity, .3, 1, .9),
             overlaySize: overlaySizeInput ? clampNumber(overlaySizeInput.value, .6, 1.5, 1) : clampNumber(latestConfig.overlaySize, .6, 1.5, 1),
@@ -2478,6 +2926,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             autoScrollShortsCustom: autoScrollShortsCustom,
             segmentControl1To9: segmentControl1To9Select ? segmentControl1To9Select.value : "force",
             scrollWheelAction: scrollWheelActionSelect ? scrollWheelActionSelect.value : "doNothing",
+            shiftScrollWheelAction: shiftScrollWheelActionSelect ? shiftScrollWheelActionSelect.value : "doNothing",
             holdClickAction: holdClickActionSelect ? holdClickActionSelect.value : "boost",
             deactivateHotkeyMode: deactivateHotkeyModeSelect ? deactivateHotkeyModeSelect.value : latestConfig.deactivateHotkeyMode || "deactivateOnly",
             autoReactivateDelay: autoReactivateDelayInput ? clampNumber(autoReactivateDelayInput.value, 0, 60, 0) : clampNumber(latestConfig.autoReactivateDelay, 0, 60, 0),
@@ -2845,6 +3294,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave(`Scroll Wheel Action set to: ${label}`);
         });
     }
+    if (shiftScrollWheelActionSelect) {
+        shiftScrollWheelActionSelect.addEventListener("change", () => {
+            const label = shiftScrollWheelActionSelect.options[shiftScrollWheelActionSelect.selectedIndex].text;
+            triggerAutoSave(`Shift + Scroll Wheel Action set to: ${label}`);
+        });
+    }
     if (holdClickActionSelect) {
         holdClickActionSelect.addEventListener("change", () => {
             const label = holdClickActionSelect.options[holdClickActionSelect.selectedIndex].text;
@@ -3064,6 +3519,17 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave(backgroundPlaySwitch.checked ? "Background Playback enabled" : "Background Playback disabled");
         });
     }
+    if (singleVideoFocusModeSwitch) {
+        singleVideoFocusModeSwitch.addEventListener("change", () => {
+            updateFocusModeScopeState();
+            triggerAutoSave(singleVideoFocusModeSwitch.checked ? "Focus Mode enabled" : "Focus Mode disabled");
+        });
+    }
+    if (focusModeScopeSelect) {
+        focusModeScopeSelect.addEventListener("change", () => {
+            triggerAutoSave(focusModeScopeSelect.value === "allTabs" ? "Focus Scope: All Browser Tabs" : "Focus Scope: Same Page Only");
+        });
+    }
     if (cleanViewKeepSubtitlesSwitch) {
         cleanViewKeepSubtitlesSwitch.addEventListener("change", () => {
             triggerAutoSave(cleanViewKeepSubtitlesSwitch.checked ? "Clean Video will keep subtitles" : "Clean Video will hide subtitles");
@@ -3202,6 +3668,25 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const qVal = (map.get("KeyQ") || "").toLowerCase();
                 const wVal = (map.get("KeyW") || "").toLowerCase();
                 const zVal = (map.get("KeyZ") || "").toLowerCase();
+                let hasArabic = false;
+                let hasCyrillic = false;
+                for (const val of map.values()) {
+                    if (!val) continue;
+                    if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(val)) {
+                        hasArabic = true;
+                        break;
+                    }
+                    if (/[\u0400-\u04FF]/.test(val)) {
+                        hasCyrillic = true;
+                        break;
+                    }
+                }
+                if (hasArabic) {
+                    return "arabic";
+                }
+                if (hasCyrillic) {
+                    return "cyrillic";
+                }
                 if (qVal === "a" || wVal === "z") {
                     return "azerty";
                 }
@@ -3216,6 +3701,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         const lang = (navigator.language || "").toLowerCase();
         if (lang.startsWith("fr")) return "azerty";
         if (lang.startsWith("de")) return "qwertz";
+        if (lang.startsWith("ru") || lang.startsWith("uk") || lang.startsWith("bg") || lang.startsWith("be") || lang.startsWith("sr")) return "cyrillic";
+        if (lang.startsWith("ar")) return "arabic";
         return "qwerty";
     }
     function formatKeyCode(code, layout = currentLayout) {
@@ -3242,9 +3729,33 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (code === "Minus") return ")";
             if (code === "Equal") return "=";
         } else if (l === "qwertz") {
+            if (code === "Backquote") return "^";
             if (code === "KeyZ") return "Y";
             if (code === "KeyY") return "Z";
             if (code === "Minus") return "ß";
+            if (code === "Equal") return "´";
+            if (code === "BracketLeft") return "Ü";
+            if (code === "BracketRight") return "+";
+            if (code === "Backslash") return "#";
+            if (code === "Semicolon") return "Ö";
+            if (code === "Quote") return "Ä";
+            if (code === "Slash") return "-";
+        } else if (l === "cyrillic") {
+            try {
+                if (hardwareLayoutMap && typeof hardwareLayoutMap.get === "function") {
+                    const mapped = hardwareLayoutMap.get(code);
+                    if (mapped && /[\u0400-\u04FF]/.test(mapped)) return mapped.toUpperCase();
+                }
+            } catch (e) {}
+            if (CYRILLIC_KEY_LABELS[code]) return CYRILLIC_KEY_LABELS[code];
+        } else if (l === "arabic") {
+            try {
+                if (hardwareLayoutMap && typeof hardwareLayoutMap.get === "function") {
+                    const mapped = hardwareLayoutMap.get(code);
+                    if (mapped && /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(mapped)) return mapped;
+                }
+            } catch (e) {}
+            if (ARABIC_KEY_LABELS[code]) return ARABIC_KEY_LABELS[code];
         } else {
             try {
                 if (hardwareLayoutMap && typeof hardwareLayoutMap.get === "function") {
@@ -3337,56 +3848,138 @@ document.addEventListener("DOMContentLoaded", async () => {
         const descLoopEl = document.getElementById("autoScrollLoopKeyDesc");
         if (descLoopEl) descLoopEl.textContent = displayLoopKey;
     }
-    function updateShortcutControlDisabledStates() {
-        if (!shortcutsGrid) return;
-        const rows = shortcutsGrid.querySelectorAll(".shortcut-row");
-        if (!rows || rows.length === 0) {
-            renderShortcuts();
-            return;
+    function renderKeyboardMap() {
+        const board = document.getElementById("keyboardMapBoard");
+        const badge = document.getElementById("keyboardMapLayoutBadge");
+        const readout = document.getElementById("keyboardMapReadout");
+        if (!board) return;
+        const layout = (currentLayout || "qwerty").toLowerCase();
+        const layoutBadgeNames = {
+            qwerty: "QWERTY",
+            azerty: "AZERTY",
+            qwertz: "QWERTZ",
+            cyrillic: "ЙЦУКЕН",
+            arabic: "العربية"
+        };
+        if (badge) {
+            badge.textContent = layoutBadgeNames[layout] || layout.toUpperCase();
         }
-        const activeControls = Array.isArray(videoControlsOrder) ? videoControlsOrder : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ];
-        rows.forEach(row => {
-            const actionId = row.dataset.actionId;
-            if (!actionId) return;
-            const controlMeta = ACTION_TO_CONTROL_MAP[actionId];
-            if (!controlMeta) return;
-            const isControlDisabled = !activeControls.includes(controlMeta.control);
-            const wasDisabled = row.classList.contains("control-disabled");
-            if (isControlDisabled === wasDisabled) return;
-            row.classList.toggle("control-disabled", isControlDisabled);
-            const actionTitleWrap = row.querySelector(".action-title-wrap");
-            if (actionTitleWrap) {
-                let disabledBadge = actionTitleWrap.querySelector(".control-disabled-badge");
-                if (isControlDisabled) {
-                    if (!disabledBadge) {
-                        disabledBadge = document.createElement("span");
-                        disabledBadge.className = "control-disabled-badge";
-                        disabledBadge.title = "This control is currently disabled in Video Controls";
-                        disabledBadge.textContent = "Disabled in Video Controls";
-                        actionTitleWrap.appendChild(disabledBadge);
-                    }
-                } else if (disabledBadge) {
-                    disabledBadge.remove();
+        const baseBindings = new Map;
+        const shiftBindings = new Map;
+        let hasAnyShiftShortcut = false;
+        ACTIONS.forEach(act => {
+            const keys = getKeysForAction(act.id, currentShortcuts);
+            keys.forEach(rawKey => {
+                if (!rawKey || typeof rawKey !== "string") return;
+                const isShift = rawKey.startsWith("Shift+");
+                const baseCode = isShift ? rawKey.slice(6) : rawKey;
+                const targetMap = isShift ? shiftBindings : baseBindings;
+                if (isShift) hasAnyShiftShortcut = true;
+                if (!targetMap.has(baseCode)) targetMap.set(baseCode, []);
+                targetMap.get(baseCode).push(act.title);
+            });
+        });
+        const defaultReadout = "Hover a highlighted key to see its shortcut";
+        if (readout) readout.textContent = defaultReadout;
+        const shiftLegend = document.getElementById("kmShiftLegend");
+        if (shiftLegend) {
+            shiftLegend.style.display = hasAnyShiftShortcut ? "" : "none";
+        }
+        board.innerHTML = "";
+        const frag = document.createDocumentFragment();
+        const buildKeyEl = (keyDef, applySpan = true) => {
+            const keyEl = document.createElement("div");
+            keyEl.className = "km-key" + (keyDef.mod ? " km-mod" : "") + (keyDef.isoEnter ? " km-iso-enter" : "");
+            if (applySpan && !keyDef.isoEnter) {
+                if (keyDef.colStart) {
+                    keyEl.style.gridColumn = `${keyDef.colStart} / span ${keyDef.span || 4}`;
+                } else {
+                    keyEl.style.setProperty("--km-span", String(keyDef.span || 4));
+                }
+                if (keyDef.row) {
+                    keyEl.style.gridRow = String(keyDef.row);
+                } else if (keyDef.rowSpan) {
+                    keyEl.style.setProperty("--km-row-span", String(keyDef.rowSpan));
                 }
             }
+            const legend = keyDef.label || formatKeyCode(keyDef.code, layout);
+            if (keyDef.isoEnter) {
+                keyEl.innerHTML = '<svg class="km-iso-enter-svg" viewBox="0 0 60 63" preserveAspectRatio="none" aria-hidden="true">' + '<path class="km-iso-enter-path" d="M 5,1 H 55 Q 59,1 59,5 V 58 Q 59,62 55,62 H 26 Q 22,62 22,58 V 34 Q 22,30 18,30 H 5 Q 1,30 1,26 V 5 Q 1,1 5,1 Z"/>' + '</svg><span class="km-iso-enter-label">' + legend + "</span>";
+            } else {
+                keyEl.textContent = legend;
+            }
+            const isShiftKey = keyDef.code === "ShiftLeft" || keyDef.code === "ShiftRight";
+            const baseActs = baseBindings.get(keyDef.code) || [];
+            const shiftActs = shiftBindings.get(keyDef.code) || [];
+            if (baseActs.length > 0) {
+                keyEl.classList.add("km-active");
+                if (shiftActs.length > 0) {
+                    keyEl.classList.add("km-has-shift");
+                }
+            } else if (shiftActs.length > 0 || isShiftKey && hasAnyShiftShortcut) {
+                keyEl.classList.add("km-shift-only");
+            }
+            const hasInfo = baseActs.length > 0 || shiftActs.length > 0 || isShiftKey && hasAnyShiftShortcut;
+            if (hasInfo) {
+                const parts = [];
+                if (baseActs.length > 0) parts.push(baseActs.join(" / "));
+                if (shiftActs.length > 0) parts.push(`Shift: ${shiftActs.join(" / ")}`);
+                if (isShiftKey && hasAnyShiftShortcut && parts.length === 0) {
+                    parts.push("Modifier for Shift + Key shortcuts");
+                }
+                const summary = parts.join("  •  ");
+                keyEl.title = `${legend} — ${summary}`;
+                keyEl.addEventListener("mouseenter", () => {
+                    if (readout) {
+                        readout.innerHTML = "";
+                        const strong = document.createElement("strong");
+                        strong.textContent = legend;
+                        readout.appendChild(strong);
+                        readout.appendChild(document.createTextNode(`  →  ${summary}`));
+                    }
+                });
+                keyEl.addEventListener("mouseleave", () => {
+                    if (readout) readout.textContent = defaultReadout;
+                });
+            }
+            return keyEl;
+        };
+        getKeyboardMapRows(layout).forEach(rowDef => {
+            rowDef.forEach(keyDef => {
+                if (keyDef.spacer) {
+                    const spacerEl = document.createElement("div");
+                    spacerEl.className = "km-key km-spacer";
+                    spacerEl.style.setProperty("--km-span", String(keyDef.span || 4));
+                    frag.appendChild(spacerEl);
+                    return;
+                }
+                if (Array.isArray(keyDef.stack)) {
+                    const stackEl = document.createElement("div");
+                    stackEl.className = "km-arrow-stack";
+                    stackEl.style.setProperty("--km-span", String(keyDef.span || 4));
+                    keyDef.stack.forEach(subKey => stackEl.appendChild(buildKeyEl(subKey, false)));
+                    frag.appendChild(stackEl);
+                    return;
+                }
+                frag.appendChild(buildKeyEl(keyDef, true));
+            });
         });
+        board.appendChild(frag);
     }
     function renderShortcuts() {
+        renderKeyboardMap();
         if (!shortcutsGrid) return;
-        const activeControls = Array.isArray(videoControlsOrder) ? videoControlsOrder : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ];
         const fragment = document.createDocumentFragment();
         ACTIONS.forEach(act => {
             const keys = getKeysForAction(act.id, currentShortcuts);
             const isNone = keys.length === 0;
-            const controlMeta = ACTION_TO_CONTROL_MAP[act.id];
-            const isControlDisabled = controlMeta && !activeControls.includes(controlMeta.control);
             let playKeyLabel = "Space";
             if (keys.length > 0) {
                 playKeyLabel = keys.map(k => formatKeyCode(k, currentLayout)).join(" / ");
             }
             const actDesc = act.id === "togglePlay" ? `Toggle video playback or hold ${playKeyLabel} for speed boost` : act.desc;
             const row = document.createElement("div");
-            row.className = `shortcut-row${isControlDisabled ? " control-disabled" : ""}`;
+            row.className = "shortcut-row";
             row.dataset.actionId = act.id;
             const actionInfo = document.createElement("div");
             actionInfo.className = "action-info";
@@ -3396,13 +3989,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             actionTitle.className = "action-title";
             actionTitle.textContent = act.title;
             actionTitleWrap.appendChild(actionTitle);
-            if (isControlDisabled) {
-                const disabledBadge = document.createElement("span");
-                disabledBadge.className = "control-disabled-badge";
-                disabledBadge.title = "This control is currently disabled in Video Controls";
-                disabledBadge.textContent = "Disabled in Video Controls";
-                actionTitleWrap.appendChild(disabledBadge);
-            }
             const actionDesc = document.createElement("span");
             actionDesc.className = "action-desc";
             actionDesc.textContent = actDesc;
@@ -3589,7 +4175,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         currentShortcuts[targetActionId] = [];
         if (keyPreview) keyPreview.textContent = "CLEARED";
         if (keyPreviewHint) keyPreviewHint.textContent = "All keys cleared";
-        setTimeout(() => {
+        if (recordingSaveTimer) clearTimeout(recordingSaveTimer);
+        recordingSaveTimer = setTimeout(() => {
+            recordingSaveTimer = null;
             renderShortcuts();
             if (shortcutsGrid && targetActionId) {
                 const refreshedBtn = shortcutsGrid.querySelector(`.add-key-btn[data-id="${targetActionId}"]`) || shortcutsGrid.querySelector(`[data-id="${targetActionId}"]`);
@@ -3810,7 +4398,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
         currentShortcuts[targetActionId] = [ ...currentKeys, newCode ];
-        setTimeout(() => {
+        if (recordingSaveTimer) clearTimeout(recordingSaveTimer);
+        recordingSaveTimer = setTimeout(() => {
+            recordingSaveTimer = null;
             renderShortcuts();
             if (shortcutsGrid && targetActionId) {
                 const refreshedBtn = shortcutsGrid.querySelector(`.add-key-btn[data-id="${targetActionId}"]`) || shortcutsGrid.querySelector(`[data-id="${targetActionId}"]`);
@@ -3823,6 +4413,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         }, 200);
     }
     function closeModal() {
+        if (recordingSaveTimer) {
+            clearTimeout(recordingSaveTimer);
+            recordingSaveTimer = null;
+        }
         if (recordingModal) {
             recordingModal.classList.remove("active");
             recordingModal.setAttribute("aria-hidden", "true");
@@ -4421,5 +5015,131 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
     });
+    const exportSettingsBtn = document.getElementById("exportSettingsBtn");
+    const importSettingsBtn = document.getElementById("importSettingsBtn");
+    const importSettingsInput = document.getElementById("importSettingsInput");
+    if (exportSettingsBtn) {
+        exportSettingsBtn.addEventListener("click", async () => {
+            try {
+                let merged = Object.assign({}, currentConfig || {});
+                if (typeof chrome !== "undefined" && chrome.storage) {
+                    if (chrome.storage.sync) {
+                        const syncRes = await chrome.storage.sync.get("config");
+                        if (syncRes && syncRes.config) merged = {
+                            ...merged,
+                            ...syncRes.config
+                        };
+                    }
+                    if (chrome.storage.local) {
+                        const localRes = await chrome.storage.local.get("config");
+                        if (localRes && localRes.config) merged = {
+                            ...merged,
+                            ...localRes.config
+                        };
+                    }
+                }
+                const liveCfg = typeof buildConfigFromUI === "function" ? buildConfigFromUI(merged) : merged;
+                const manifestVersion = typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function" ? chrome.runtime.getManifest().version : "";
+                const payload = {
+                    _uvcBackup: true,
+                    version: manifestVersion,
+                    exportedAt: (new Date).toISOString(),
+                    config: liveCfg
+                };
+                const blob = new Blob([ JSON.stringify(payload, null, 2) ], {
+                    type: "application/json"
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                const dateStamp = (new Date).toISOString().slice(0, 10);
+                a.href = url;
+                a.download = `uvc-settings-backup-${dateStamp}.json`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1e3);
+                showToast("Settings exported as JSON!");
+            } catch (err) {
+                console.error("Failed to export settings:", err);
+                showToast("Failed to export settings");
+            }
+        });
+    }
+    if (importSettingsBtn && importSettingsInput) {
+        importSettingsBtn.addEventListener("click", () => {
+            importSettingsInput.value = "";
+            importSettingsInput.click();
+        });
+        importSettingsInput.addEventListener("change", async () => {
+            const file = importSettingsInput.files && importSettingsInput.files[0];
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const parsed = JSON.parse(text);
+                const importedCfg = parsed && typeof parsed === "object" && parsed.config && typeof parsed.config === "object" && !Array.isArray(parsed.config) ? parsed.config : parsed;
+                const knownKeys = [ "keyboardShortcuts", "keyboardLayout", "videoControls", "theme", "uiTheme", "defaultSpeed", "maxSpeed", "excludedDomains", "siteSpeeds", "siteVolumes", "singleVideoFocusMode", "scrollWheelAction", "overlaySize", "controllerPosition" ];
+                const isValid = importedCfg && typeof importedCfg === "object" && !Array.isArray(importedCfg) && knownKeys.some(k => Object.prototype.hasOwnProperty.call(importedCfg, k));
+                if (!isValid) {
+                    showToast("Invalid backup file — no Universal Video Controller settings found.");
+                    return;
+                }
+                const proceed = confirm(`Import settings from "${file.name}"?\n\nThis will replace your current settings, shortcuts, site rules, and themes.`);
+                if (!proceed) return;
+                const stripDangerousKeys = val => {
+                    if (Array.isArray(val)) return val.map(stripDangerousKeys);
+                    if (val && typeof val === "object") {
+                        const out = {};
+                        for (const [k, v] of Object.entries(val)) {
+                            if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+                            out[k] = stripDangerousKeys(v);
+                        }
+                        return out;
+                    }
+                    return val;
+                };
+                const sanitizedImported = stripDangerousKeys(importedCfg);
+                const cleanImported = typeof compactConfig === "function" ? compactConfig(sanitizedImported) : sanitizedImported;
+                lastSavedConfigSnapshot = JSON.stringify(cleanImported);
+                if (typeof chrome !== "undefined" && chrome.storage) {
+                    const byteLen = typeof getConfigByteLength === "function" ? getConfigByteLength({
+                        config: cleanImported
+                    }) : 0;
+                    if (byteLen <= 8100 && chrome.storage.sync) {
+                        try {
+                            await chrome.storage.sync.set({
+                                config: cleanImported
+                            });
+                            if (chrome.storage.local) {
+                                chrome.storage.local.remove("config").catch(() => {});
+                            }
+                        } catch (syncErr) {
+                            if (chrome.storage.local) {
+                                await chrome.storage.local.set({
+                                    config: cleanImported
+                                });
+                                chrome.storage.sync.remove("config").catch(() => {});
+                            }
+                        }
+                    } else if (chrome.storage.local) {
+                        await chrome.storage.local.set({
+                            config: cleanImported
+                        });
+                        if (chrome.storage.sync) {
+                            chrome.storage.sync.remove("config").catch(() => {});
+                        }
+                    }
+                }
+                if (typeof loadSettings === "function") {
+                    await loadSettings();
+                }
+                showToast("Settings imported successfully!");
+            } catch (err) {
+                console.error("Failed to import settings:", err);
+                showToast("Failed to import — please select a valid JSON backup file.");
+            } finally {
+                importSettingsInput.value = "";
+            }
+        });
+    }
     syncAllSwitchesAria();
 });

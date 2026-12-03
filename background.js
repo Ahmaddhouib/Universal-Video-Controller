@@ -24,13 +24,16 @@ const DEFAULT_CONFIG = {
     autoHideButtonsTimeout: 2500,
     controlsBarPinned: false,
     defaultHidden: false,
-    videoControls: [ "loop", "speed", "volume", "pip", "progressBar", "hide", "settings" ],
+    videoControls: [ "brightness", "contrast", "loop", "cinema" ],
     controllerPosition: "topLeft",
+    resetPositionOnHide: true,
     controlsTrigger: "hover",
     controlsFadeInDelay: .2,
     hideControlsDuration: 0,
     volumeBoostEnabled: false,
     backgroundPlay: true,
+    singleVideoFocusMode: true,
+    focusModeScope: "samePage",
     cleanViewKeepSubtitles: true,
     excludedDomains: [],
     siteSpeeds: {},
@@ -49,6 +52,7 @@ const DEFAULT_CONFIG = {
     sitePlayRules: {},
     segmentControl1To9: "force",
     scrollWheelAction: "doNothing",
+    shiftScrollWheelAction: "doNothing",
     holdClickAction: "boost",
     deactivateHotkeyMode: "deactivateOnly",
     autoReactivateDelay: 0,
@@ -90,6 +94,8 @@ const DEFAULT_CONFIG = {
         toggleDeactivate: "KeyT",
         toggleVideoControls: "KeyO",
         toggleCleanView: "KeyY",
+        toggleMirror: "KeyU",
+        toggleFill: "KeyI",
         pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
         muteAllVideos: "Shift+KeyM"
     }
@@ -121,6 +127,8 @@ const LAYOUT_PRESETS = {
         toggleDeactivate: "KeyT",
         toggleVideoControls: "KeyO",
         toggleCleanView: "KeyY",
+        toggleMirror: "KeyU",
+        toggleFill: "KeyI",
         pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
         muteAllVideos: "Shift+KeyM"
     },
@@ -149,6 +157,8 @@ const LAYOUT_PRESETS = {
         toggleDeactivate: "KeyT",
         toggleVideoControls: "KeyO",
         toggleCleanView: "KeyY",
+        toggleMirror: "KeyU",
+        toggleFill: "KeyI",
         pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
         muteAllVideos: "Shift+Semicolon"
     },
@@ -177,10 +187,16 @@ const LAYOUT_PRESETS = {
         toggleDeactivate: "KeyT",
         toggleVideoControls: "KeyO",
         toggleCleanView: "KeyZ",
+        toggleMirror: "KeyU",
+        toggleFill: "KeyI",
         pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
         muteAllVideos: "Shift+KeyM"
     }
 };
+
+LAYOUT_PRESETS.cyrillic = Object.assign({}, LAYOUT_PRESETS.qwerty);
+
+LAYOUT_PRESETS.arabic = Object.assign({}, LAYOUT_PRESETS.qwerty);
 
 chrome.runtime.onInstalled.addListener(async details => {
     try {
@@ -214,6 +230,12 @@ chrome.runtime.onInstalled.addListener(async details => {
             } else if (lang.startsWith("de")) {
                 initCfg.keyboardLayout = "qwertz";
                 initCfg.keyboardShortcuts = Object.assign({}, LAYOUT_PRESETS.qwertz);
+            } else if (lang.startsWith("ru") || lang.startsWith("uk") || lang.startsWith("bg") || lang.startsWith("be") || lang.startsWith("sr")) {
+                initCfg.keyboardLayout = "cyrillic";
+                initCfg.keyboardShortcuts = Object.assign({}, LAYOUT_PRESETS.cyrillic);
+            } else if (lang.startsWith("ar")) {
+                initCfg.keyboardLayout = "arabic";
+                initCfg.keyboardShortcuts = Object.assign({}, LAYOUT_PRESETS.arabic);
             }
             initCfg.layoutDetected = true;
         }
@@ -222,20 +244,7 @@ chrome.runtime.onInstalled.addListener(async details => {
         if (!Array.isArray(merged.videoControls) || merged.videoControls.length === 0) {
             merged.videoControls = [ ...DEFAULT_CONFIG.videoControls ];
         } else {
-            if (!merged.videoControls.includes("progressBar")) {
-                const pipIdx = merged.videoControls.indexOf("pip");
-                if (pipIdx !== -1) {
-                    merged.videoControls.splice(pipIdx + 1, 0, "progressBar");
-                } else {
-                    merged.videoControls.push("progressBar");
-                }
-            }
-            const settingsIdx = merged.videoControls.indexOf("settings");
-            const hideIdx = merged.videoControls.indexOf("hide");
-            if (settingsIdx !== -1 && hideIdx !== -1 && settingsIdx < hideIdx) {
-                merged.videoControls.splice(settingsIdx, 1);
-                merged.videoControls.push("settings");
-            }
+            merged.videoControls = [ ...merged.videoControls ];
         }
         if (merged.controllerPosition !== "topLeft" && merged.controllerPosition !== "topRight") {
             merged.controllerPosition = DEFAULT_CONFIG.controllerPosition;
@@ -335,6 +344,12 @@ chrome.runtime.onInstalled.addListener(async details => {
         }
         if (merged.keyboardShortcuts.toggleCleanView === undefined) {
             merged.keyboardShortcuts.toggleCleanView = merged.keyboardLayout === "qwertz" ? "KeyZ" : "KeyY";
+        }
+        if (merged.keyboardShortcuts.toggleMirror === undefined) {
+            merged.keyboardShortcuts.toggleMirror = "KeyU";
+        }
+        if (merged.keyboardShortcuts.toggleFill === undefined) {
+            merged.keyboardShortcuts.toggleFill = "KeyI";
         }
         if (hasExistingConfig && !merged.shortcutsDefaultsUpdatedV2) {
             if (merged.keyboardLayout !== "custom") {
@@ -805,7 +820,7 @@ function broadcastToContentTabs(messagePayload) {
     };
     try {
         chrome.tabs.query({
-            url: [ "http:/*" ]
+            url: [ "http://*/*", "https://*/*" ]
         }, tabs => {
             if (chrome.runtime && chrome.runtime.lastError) {
                 chrome.tabs.query({}, allTabs => {
@@ -922,11 +937,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     }
                     domainSet.add(domain);
                     setTabVideoIcon(targetTabId, false);
-                } else if (domainSet) {
-                    domainSet.delete(domain);
-                    if (domainSet.size === 0) {
-                        pausedTabDomains.delete(targetTabId);
+                } else {
+                    if (domainSet) {
+                        domainSet.delete(domain);
+                        if (domainSet.size === 0) {
+                            pausedTabDomains.delete(targetTabId);
+                        }
                     }
+                    const frameMap = tabVideoCounts.get(targetTabId);
+                    let totalVideos = 0;
+                    if (frameMap) {
+                        for (const c of frameMap.values()) totalVideos += c;
+                    }
+                    setTabVideoIcon(targetTabId, totalVideos > 0);
                 }
                 persistPausedTabDomains();
                 if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.sendMessage) {
@@ -986,6 +1009,45 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return true;
         }
 
+      case "pauseOtherTabsVideos":
+        {
+            const senderTabId = sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && sender.tab.id ? Number(sender.tab.id) : 0;
+            if (!senderTabId) {
+                try {
+                    if (typeof sendResponse === "function") {
+                        sendResponse({
+                            status: "error",
+                            error: "Unauthorized sender"
+                        });
+                    }
+                } catch (e) {}
+                return false;
+            }
+            if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.query && chrome.tabs.sendMessage) {
+                try {
+                    chrome.tabs.query({}, tabs => {
+                        if (chrome.runtime && chrome.runtime.lastError) return;
+                        if (!Array.isArray(tabs)) return;
+                        for (const t of tabs) {
+                            if (t && t.id && t.id !== senderTabId && isInjectableTab(t)) {
+                                try {
+                                    chrome.tabs.sendMessage(t.id, {
+                                        type: "pauseAllVideosInFrame"
+                                    }, () => {
+                                        if (chrome.runtime && chrome.runtime.lastError) {}
+                                    });
+                                } catch (e) {}
+                            }
+                        }
+                    });
+                } catch (e) {}
+            }
+            sendResponse({
+                status: "ok"
+            });
+            break;
+        }
+
       case "pauseAllTabsVideos":
       case "muteAllTabsVideos":
         {
@@ -1009,7 +1071,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         if (chrome.runtime && chrome.runtime.lastError) return;
                         if (!Array.isArray(tabs)) return;
                         for (const t of tabs) {
-                            if (t && t.id) {
+                            if (t && t.id && isInjectableTab(t)) {
                                 try {
                                     chrome.tabs.sendMessage(t.id, {
                                         type: frameMsgType

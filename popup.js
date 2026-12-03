@@ -434,6 +434,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
             toggleCleanView: "KeyY",
+            toggleMirror: "KeyU",
+            toggleFill: "KeyI",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+KeyM"
         },
@@ -462,6 +464,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
             toggleCleanView: "KeyY",
+            toggleMirror: "KeyU",
+            toggleFill: "KeyI",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+Semicolon"
         },
@@ -490,17 +494,34 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleDeactivate: "KeyT",
             toggleVideoControls: "KeyO",
             toggleCleanView: "KeyZ",
+            toggleMirror: "KeyU",
+            toggleFill: "KeyI",
             pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
             muteAllVideos: "Shift+KeyM"
         }
     };
+    LAYOUT_PRESETS.cyrillic = Object.assign({}, LAYOUT_PRESETS.qwerty);
+    LAYOUT_PRESETS.arabic = Object.assign({}, LAYOUT_PRESETS.qwerty);
     if (!currentConfig.layoutDetected && navigator.keyboard && typeof navigator.keyboard.getLayoutMap === "function") {
         navigator.keyboard.getLayoutMap().then(async map => {
             const qVal = (map.get("KeyQ") || "").toLowerCase();
             const wVal = (map.get("KeyW") || "").toLowerCase();
             const zVal = (map.get("KeyZ") || "").toLowerCase();
             let detected = "qwerty";
-            if (qVal === "a" || wVal === "z") detected = "azerty"; else if (zVal === "y") detected = "qwertz"; else {
+            let hasArabic = false;
+            let hasCyrillic = false;
+            for (const val of map.values()) {
+                if (!val) continue;
+                if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(val)) {
+                    hasArabic = true;
+                    break;
+                }
+                if (/[\u0400-\u04FF]/.test(val)) {
+                    hasCyrillic = true;
+                    break;
+                }
+            }
+            if (hasArabic) detected = "arabic"; else if (hasCyrillic) detected = "cyrillic"; else if (qVal === "a" || wVal === "z") detected = "azerty"; else if (zVal === "y") detected = "qwertz"; else {
                 const lang = (navigator.language || "").toLowerCase();
                 if (lang.startsWith("fr")) detected = "azerty"; else if (lang.startsWith("de")) detected = "qwertz";
             }
@@ -957,6 +978,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 enabled: !willBeExcluded,
                 excludedDomains: finalList,
                 clearTabPause: clearTabPause
+            }, {
+                frameId: 0
             }, res => {
                 if (chrome.runtime.lastError || !res) return;
                 if (res.isTabPaused !== undefined) {
