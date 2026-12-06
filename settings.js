@@ -779,6 +779,36 @@ document.addEventListener("DOMContentLoaded", async () => {
             desc: "Video brightness slider with quick on/off toggle",
             icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="4.8"/><line x1="12" y1="19.2" x2="12" y2="22"/><line x1="2" y1="12" x2="4.8" y2="12"/><line x1="19.2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="4.93" x2="6.91" y2="6.91"/><line x1="17.09" y1="17.09" x2="19.07" y2="19.07"/><line x1="19.07" y1="4.93" x2="17.09" y2="6.91"/><line x1="6.91" y1="17.09" x2="4.93" y2="19.07"/></g></svg>'
         },
+        saturate: {
+            id: "saturate",
+            name: "Saturation",
+            desc: "Video color saturation slider with quick on/off toggle",
+            icon: '<svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0L12 2.69zm0 2.83L7.76 9.76a6 6 0 0 0 4.24 10.24V5.52z"/></svg>'
+        },
+        sepia: {
+            id: "sepia",
+            name: "Sepia",
+            desc: "Warm night tint slider with quick on/off toggle",
+            icon: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>'
+        },
+        grayscale: {
+            id: "grayscale",
+            name: "Grayscale",
+            desc: "Black-and-white filter slider with quick on/off toggle",
+            icon: '<svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H5V5l14 14z"/></svg>'
+        },
+        blur: {
+            id: "blur",
+            name: "Blur",
+            desc: "Video blur slider with quick on/off toggle",
+            icon: '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="1.2"/><circle cx="10" cy="6" r="1.5"/><circle cx="14" cy="6" r="1.5"/><circle cx="18" cy="6" r="1.2"/><circle cx="6" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.9"/><circle cx="14" cy="10" r="1.9"/><circle cx="18" cy="10" r="1.5"/><circle cx="6" cy="14" r="1.5"/><circle cx="10" cy="14" r="1.9"/><circle cx="14" cy="14" r="1.9"/><circle cx="18" cy="14" r="1.5"/><circle cx="6" cy="18" r="1.2"/><circle cx="10" cy="18" r="1.5"/><circle cx="14" cy="18" r="1.5"/><circle cx="18" cy="18" r="1.2"/></svg>'
+        },
+        hueRotate: {
+            id: "hueRotate",
+            name: "Hue Rotate",
+            desc: "Color hue rotation slider with quick on/off toggle",
+            icon: '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8.5" r="4.8"/><circle cx="8.7" cy="14.2" r="4.8"/><circle cx="15.3" cy="14.2" r="4.8"/></g></svg>'
+        },
         pip: {
             id: "pip",
             name: "Pop Out",
@@ -810,7 +840,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             icon: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="11" width="20" height="2" rx="1"/><circle cx="9" cy="12" r="3.5"/></svg>'
         }
     };
-    const ALL_CONTROLS_KEYS = [ "loop", "speed", "volume", "contrast", "brightness", "pip", "cinema", "progressBar", "hide", "settings" ];
+    const ALL_CONTROLS_KEYS = [ "loop", "speed", "volume", "contrast", "brightness", "saturate", "sepia", "grayscale", "blur", "hueRotate", "pip", "cinema", "progressBar", "hide", "settings" ];
     const themeCards = document.querySelectorAll(".theme-card");
     const customColorsWrap = document.getElementById("customColorsWrap");
     const buttonBgColorInput = document.getElementById("buttonBgColor");
@@ -984,21 +1014,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const defaultProgressBarSwitch = document.getElementById("defaultProgressBar");
     const segmentControl1To9Select = document.getElementById("segmentControl1To9");
     const backgroundPlaySwitch = document.getElementById("backgroundPlay");
-    const singleVideoFocusModeSwitch = document.getElementById("singleVideoFocusMode");
     const focusModeScopeSelect = document.getElementById("focusModeScope");
-    const focusModeScopeRow = document.getElementById("focusModeScopeRow");
-    function updateFocusModeScopeState() {
-        if (singleVideoFocusModeSwitch) {
-            syncSwitchAria(singleVideoFocusModeSwitch);
-        }
-        const isEnabled = singleVideoFocusModeSwitch ? singleVideoFocusModeSwitch.checked : true;
-        if (focusModeScopeRow) {
-            focusModeScopeRow.classList.toggle("is-disabled", !isEnabled);
-        }
-        if (focusModeScopeSelect) {
-            focusModeScopeSelect.disabled = !isEnabled;
-        }
-    }
     const cleanViewKeepSubtitlesSwitch = document.getElementById("cleanViewKeepSubtitles");
     const scrollWheelActionSelect = document.getElementById("scrollWheelAction");
     const shiftScrollWheelActionSelect = document.getElementById("shiftScrollWheelAction");
@@ -1459,9 +1475,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         updatePersistentSpeedBoostHUDState();
         if (shouldUpdate(glowEnabledSwitch)) glowEnabledSwitch.checked = cfg.glowEnabled !== false;
         if (shouldUpdate(backgroundPlaySwitch)) backgroundPlaySwitch.checked = cfg.backgroundPlay !== false;
-        if (shouldUpdate(singleVideoFocusModeSwitch)) singleVideoFocusModeSwitch.checked = cfg.singleVideoFocusMode !== false;
-        if (shouldUpdate(focusModeScopeSelect)) focusModeScopeSelect.value = cfg.focusModeScope === "allTabs" ? "allTabs" : "samePage";
-        updateFocusModeScopeState();
+        if (shouldUpdate(focusModeScopeSelect)) {
+            const isFocusOn = !!cfg.singleVideoFocusMode && cfg.focusModeScope !== "off";
+            focusModeScopeSelect.value = !isFocusOn ? "off" : cfg.focusModeScope === "allTabs" ? "allTabs" : "samePage";
+        }
         if (shouldUpdate(cleanViewKeepSubtitlesSwitch)) cleanViewKeepSubtitlesSwitch.checked = cfg.cleanViewKeepSubtitles !== false;
         if (shouldUpdate(defaultHiddenSwitch)) defaultHiddenSwitch.checked = !!cfg.defaultHidden;
         updateHideControlsDurationState();
@@ -2905,8 +2922,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             defaultProgressBar: defaultProgressBarSwitch ? defaultProgressBarSwitch.checked : false,
             volumeBoostEnabled: volumeBoostSwitch ? volumeBoostSwitch.checked : false,
             backgroundPlay: backgroundPlaySwitch ? backgroundPlaySwitch.checked : true,
-            singleVideoFocusMode: singleVideoFocusModeSwitch ? singleVideoFocusModeSwitch.checked : true,
-            focusModeScope: focusModeScopeSelect ? focusModeScopeSelect.value === "allTabs" ? "allTabs" : "samePage" : "samePage",
+            singleVideoFocusMode: focusModeScopeSelect ? focusModeScopeSelect.value !== "off" : false,
+            focusModeScope: focusModeScopeSelect ? focusModeScopeSelect.value === "allTabs" ? "allTabs" : focusModeScopeSelect.value === "samePage" ? "samePage" : "off" : "off",
             cleanViewKeepSubtitles: cleanViewKeepSubtitlesSwitch ? cleanViewKeepSubtitlesSwitch.checked : true,
             opacity: opacityInput ? clampNumber(opacityInput.value, .3, 1, .9) : clampNumber(latestConfig.opacity, .3, 1, .9),
             overlaySize: overlaySizeInput ? clampNumber(overlaySizeInput.value, .6, 1.5, 1) : clampNumber(latestConfig.overlaySize, .6, 1.5, 1),
@@ -3519,15 +3536,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave(backgroundPlaySwitch.checked ? "Background Playback enabled" : "Background Playback disabled");
         });
     }
-    if (singleVideoFocusModeSwitch) {
-        singleVideoFocusModeSwitch.addEventListener("change", () => {
-            updateFocusModeScopeState();
-            triggerAutoSave(singleVideoFocusModeSwitch.checked ? "Focus Mode enabled" : "Focus Mode disabled");
-        });
-    }
     if (focusModeScopeSelect) {
         focusModeScopeSelect.addEventListener("change", () => {
-            triggerAutoSave(focusModeScopeSelect.value === "allTabs" ? "Focus Scope: All Browser Tabs" : "Focus Scope: Same Page Only");
+            const v = focusModeScopeSelect.value;
+            triggerAutoSave(v === "allTabs" ? "Focus Mode: All Browser Tabs" : v === "samePage" ? "Focus Mode: Same Page Only" : "Focus Mode: Default");
         });
     }
     if (cleanViewKeepSubtitlesSwitch) {
@@ -3946,13 +3958,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         };
         getKeyboardMapRows(layout).forEach(rowDef => {
             rowDef.forEach(keyDef => {
-                if (keyDef.spacer) {
-                    const spacerEl = document.createElement("div");
-                    spacerEl.className = "km-key km-spacer";
-                    spacerEl.style.setProperty("--km-span", String(keyDef.span || 4));
-                    frag.appendChild(spacerEl);
-                    return;
-                }
                 if (Array.isArray(keyDef.stack)) {
                     const stackEl = document.createElement("div");
                     stackEl.className = "km-arrow-stack";
@@ -5079,8 +5084,31 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const importedCfg = parsed && typeof parsed === "object" && parsed.config && typeof parsed.config === "object" && !Array.isArray(parsed.config) ? parsed.config : parsed;
                 const knownKeys = [ "keyboardShortcuts", "keyboardLayout", "videoControls", "theme", "uiTheme", "defaultSpeed", "maxSpeed", "excludedDomains", "siteSpeeds", "siteVolumes", "singleVideoFocusMode", "scrollWheelAction", "overlaySize", "controllerPosition" ];
                 const isValid = importedCfg && typeof importedCfg === "object" && !Array.isArray(importedCfg) && knownKeys.some(k => Object.prototype.hasOwnProperty.call(importedCfg, k));
-                if (!isValid) {
-                    showToast("Invalid backup file — no Universal Video Controller settings found.");
+                const isPlainObject = v => Boolean(v && typeof v === "object" && !Array.isArray(v));
+                const hasValidTypes = (() => {
+                    const arrayFields = [ "videoControls", "excludedDomains", "autoScrollShortsCustom" ];
+                    for (const key of arrayFields) {
+                        if (Object.prototype.hasOwnProperty.call(importedCfg, key) && !Array.isArray(importedCfg[key])) {
+                            return false;
+                        }
+                    }
+                    const objectFields = [ "keyboardShortcuts", "siteSpeeds", "siteVolumes", "siteControlsRules", "siteAutoPauseRules", "siteFocusRules", "siteCleanViewRules", "siteLoopRules", "siteCustomThemes", "customThemes" ];
+                    for (const key of objectFields) {
+                        if (Object.prototype.hasOwnProperty.call(importedCfg, key) && !isPlainObject(importedCfg[key])) {
+                            return false;
+                        }
+                    }
+                    const numFields = [ "defaultSpeed", "maxSpeed" ];
+                    for (const key of numFields) {
+                        if (Object.prototype.hasOwnProperty.call(importedCfg, key)) {
+                            const n = importedCfg[key];
+                            if (typeof n !== "number" || !Number.isFinite(n) || n <= 0) return false;
+                        }
+                    }
+                    return true;
+                })();
+                if (!isValid || !hasValidTypes) {
+                    showToast(!isValid ? "Invalid backup file — no Universal Video Controller settings found." : "Invalid backup file — corrupted setting types detected.");
                     return;
                 }
                 const proceed = confirm(`Import settings from "${file.name}"?\n\nThis will replace your current settings, shortcuts, site rules, and themes.`);
@@ -5098,6 +5126,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                     return val;
                 };
                 const sanitizedImported = stripDangerousKeys(importedCfg);
+                [ "videoControls", "excludedDomains", "autoScrollShortsCustom" ].forEach(key => {
+                    if (Array.isArray(sanitizedImported[key])) {
+                        sanitizedImported[key] = sanitizedImported[key].filter(item => typeof item === "string");
+                    }
+                });
                 const cleanImported = typeof compactConfig === "function" ? compactConfig(sanitizedImported) : sanitizedImported;
                 lastSavedConfigSnapshot = JSON.stringify(cleanImported);
                 if (typeof chrome !== "undefined" && chrome.storage) {
@@ -5140,6 +5173,67 @@ document.addEventListener("DOMContentLoaded", async () => {
                 importSettingsInput.value = "";
             }
         });
+    }
+    const openExtAccessBtn = document.getElementById("openExtAccessBtn");
+    const incognitoAccessBadge = document.getElementById("incognitoAccessBadge");
+    const fileAccessBadge = document.getElementById("fileAccessBadge");
+    const fileAccessRow = document.getElementById("fileAccessRow");
+    const firefoxAccessNote = document.getElementById("firefoxAccessNote");
+    const isFirefoxBrowser = /Firefox\//i.test(navigator.userAgent || "");
+    function refreshBrowserAccessStatus() {
+        if (isFirefoxBrowser && fileAccessRow) {
+            fileAccessRow.hidden = true;
+        }
+        const setBadge = (el, allowed) => {
+            if (!el) return;
+            el.textContent = allowed ? "Enabled" : "Not Enabled";
+            el.classList.toggle("is-enabled", !!allowed);
+        };
+        if (typeof chrome !== "undefined" && chrome.extension) {
+            try {
+                if (typeof chrome.extension.isAllowedIncognitoAccess === "function") {
+                    chrome.extension.isAllowedIncognitoAccess(allowed => {
+                        setBadge(incognitoAccessBadge, !!allowed);
+                    });
+                }
+            } catch (e) {}
+            if (!isFirefoxBrowser) {
+                try {
+                    if (typeof chrome.extension.isAllowedFileSchemeAccess === "function") {
+                        chrome.extension.isAllowedFileSchemeAccess(allowed => {
+                            setBadge(fileAccessBadge, !!allowed);
+                        });
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+    refreshBrowserAccessStatus();
+    window.addEventListener("focus", refreshBrowserAccessStatus);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) refreshBrowserAccessStatus();
+    });
+    if (openExtAccessBtn) {
+        if (isFirefoxBrowser) {
+            openExtAccessBtn.hidden = true;
+            if (firefoxAccessNote) firefoxAccessNote.hidden = false;
+        } else {
+            openExtAccessBtn.addEventListener("click", () => {
+                try {
+                    const extId = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id ? chrome.runtime.id : "";
+                    const url = extId ? `chrome://extensions/?id=${extId}` : "chrome://extensions/";
+                    if (typeof chrome !== "undefined" && chrome.tabs && typeof chrome.tabs.create === "function") {
+                        chrome.tabs.create({
+                            url: url
+                        });
+                    } else {
+                        window.open(url, "_blank");
+                    }
+                } catch (e) {
+                    showToast("Open chrome://extensions to enable Incognito & Local Files");
+                }
+            });
+        }
     }
     syncAllSwitchesAria();
 });

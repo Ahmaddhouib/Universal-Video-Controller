@@ -523,7 +523,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             if (hasArabic) detected = "arabic"; else if (hasCyrillic) detected = "cyrillic"; else if (qVal === "a" || wVal === "z") detected = "azerty"; else if (zVal === "y") detected = "qwertz"; else {
                 const lang = (navigator.language || "").toLowerCase();
-                if (lang.startsWith("fr")) detected = "azerty"; else if (lang.startsWith("de")) detected = "qwertz";
+                if (lang.startsWith("fr")) detected = "azerty"; else if (lang.startsWith("de")) detected = "qwertz"; else if (lang.startsWith("ru") || lang.startsWith("uk") || lang.startsWith("bg") || lang.startsWith("be") || lang.startsWith("sr")) detected = "cyrillic"; else if (lang.startsWith("ar")) detected = "arabic";
             }
             const detectedLayout = detected;
             await savePopupConfig(cfg => {
@@ -1104,10 +1104,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                 clearTimeout(speedHoldFlushTimer);
                 speedHoldFlushTimer = null;
             }
-            if (!currentHostname) return;
+            if (!currentHostname || speedPromptActive) return;
             const raw = parseFloat(siteSpeedInput.value);
             if (isNaN(raw) || raw <= 0) return;
-            const speed = Math.max(.1, Math.min(getPopupMaxSpeed(), Math.round(raw * 100) / 100));
+            const rounded = Math.round(raw * 100) / 100;
+            const maxSpd = getPopupMaxSpeed();
+            if (rounded > maxSpd) return;
+            const speed = Math.max(.1, rounded);
             if (hadTimers || lastCommittedSpeed !== speed) {
                 lastCommittedSpeed = speed;
                 saveSiteSpeed(speed, true);
@@ -1380,8 +1383,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             const raw = parseFloat(siteVolumeInput.value);
             if (isNaN(raw) || raw < 0) return;
             const isBoost = currentConfig.volumeBoostEnabled === true;
+            const pct = Math.round(raw);
+            if (pct > 100 && !isBoost) return;
             const maxPct = isBoost ? 600 : 100;
-            const currentPct = Math.max(0, Math.min(maxPct, Math.round(raw)));
+            const currentPct = Math.max(0, Math.min(maxPct, pct));
             if (hadTimers || lastCommittedVolume !== currentPct) {
                 lastCommittedVolume = currentPct;
                 saveSiteVolume(currentPct / 100, false, true);

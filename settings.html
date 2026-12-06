@@ -619,7 +619,7 @@
             </label>
           </div>
 
-          <div class="setting-row">
+          <div class="setting-row" id="focusModeScopeRow">
             <div class="setting-info">
               <span class="setting-label">Focus Mode</span>
               <span class="setting-desc"
@@ -627,33 +627,13 @@
                 an audible video</span
               >
             </div>
-            <label class="switch">
-              <input
-                type="checkbox"
-                id="singleVideoFocusMode"
-                checked
-                aria-label="Focus Mode"
-                role="switch"
-                aria-checked="true"
-              />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="setting-row" id="focusModeScopeRow">
-            <div class="setting-info">
-              <span class="setting-label">Focus Scope</span>
-              <span class="setting-desc"
-                >Choose whether Focus Mode pauses other videos on the same page
-                or across all tabs</span
-              >
-            </div>
             <select
               id="focusModeScope"
               class="input-select"
-              aria-label="Focus Scope"
+              aria-label="Focus Mode"
             >
-              <option value="samePage" selected>Same Page Only</option>
+              <option value="off" selected>Default</option>
+              <option value="samePage">Same Page Only</option>
               <option value="allTabs">All Browser Tabs</option>
             </select>
           </div>
@@ -2047,6 +2027,39 @@
           <ul class="auto-scroll-custom-list" id="autoScrollCustomList">
             
           </ul>
+        </div>
+
+        
+        <div class="config-card browser-access-card" id="browserAccessSection">
+          <div class="browser-access-header">
+            <div>
+              <h2 class="card-title">Browser Access</h2>
+              <p class="section-desc browser-access-subtitle">
+                Enable in Incognito windows and on local video files
+              </p>
+            </div>
+            <button
+              type="button"
+              id="openExtAccessBtn"
+              class="btn btn-secondary btn-sm browser-access-btn"
+              title="Open browser extension settings"
+            >
+              Manage Access
+            </button>
+          </div>
+          <div class="browser-access-rows">
+            <div class="browser-access-row">
+              <span class="browser-access-label">Incognito / Private Windows</span>
+              <span class="browser-access-badge" id="incognitoAccessBadge">Checking...</span>
+            </div>
+            <div class="browser-access-row" id="fileAccessRow">
+              <span class="browser-access-label">Local Video Files (file://)</span>
+              <span class="browser-access-badge" id="fileAccessBadge">Checking...</span>
+            </div>
+          </div>
+          <p class="section-desc browser-access-ff-note" id="firefoxAccessNote" hidden>
+            In Firefox, open <strong>about:addons</strong> → Universal Video Controller → set <strong>Run in Private Windows</strong> to <strong>Allow</strong>.
+          </p>
         </div>
 
         

@@ -32,8 +32,8 @@ const DEFAULT_CONFIG = {
     hideControlsDuration: 0,
     volumeBoostEnabled: false,
     backgroundPlay: true,
-    singleVideoFocusMode: true,
-    focusModeScope: "samePage",
+    singleVideoFocusMode: false,
+    focusModeScope: "off",
     cleanViewKeepSubtitles: true,
     excludedDomains: [],
     siteSpeeds: {},
@@ -420,6 +420,11 @@ chrome.runtime.onInstalled.addListener(async details => {
                     await chrome.storage.local.set({
                         config: merged
                     });
+                    const errMsg = String(syncErr && syncErr.message || syncErr || "");
+                    const isRateLimit = /MAX_WRITE_OPERATIONS/i.test(errMsg);
+                    if (!isRateLimit && chrome.storage.sync) {
+                        chrome.storage.sync.remove("config").catch(() => {});
+                    }
                 } else {
                     throw syncErr;
                 }
