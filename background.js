@@ -237,10 +237,12 @@ chrome.runtime.onInstalled.addListener(async details => {
                 initCfg.keyboardLayout = "arabic";
                 initCfg.keyboardShortcuts = Object.assign({}, LAYOUT_PRESETS.arabic);
             }
-            initCfg.layoutDetected = true;
+            if (hasExistingConfig) {
+                initCfg.layoutDetected = true;
+            }
         }
         const merged = Object.assign({}, DEFAULT_CONFIG, initCfg);
-        merged.layoutDetected = true;
+        merged.layoutDetected = hasExistingConfig ? true : Boolean(initCfg.layoutDetected);
         if (!Array.isArray(merged.videoControls) || merged.videoControls.length === 0) {
             merged.videoControls = [ ...DEFAULT_CONFIG.videoControls ];
         } else {
@@ -399,7 +401,6 @@ chrome.runtime.onInstalled.addListener(async details => {
             }
             merged.shortcutsDefaultsUpdatedV4 = true;
         }
-        merged.layoutDetected = true;
         merged.shortcutsDefaultsUpdatedV2 = true;
         merged.shortcutsDefaultsUpdatedV3 = true;
         merged.shortcutsDefaultsUpdatedV4 = true;
@@ -825,7 +826,7 @@ function broadcastToContentTabs(messagePayload) {
     };
     try {
         chrome.tabs.query({
-            url: [ "http://*/*", "https://*/*" ]
+            url: [ "http://*/*", "https://*/*", "file:///*" ]
         }, tabs => {
             if (chrome.runtime && chrome.runtime.lastError) {
                 chrome.tabs.query({}, allTabs => {

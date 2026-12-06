@@ -56,10 +56,24 @@
             };
         } catch (e) {}
     }
+    const targetOrigin = window.location && window.location.origin && window.location.origin !== "null" ? window.location.origin : "*";
+    const handshakeNonce = (() => {
+        try {
+            const buf = new Uint32Array(4);
+            crypto.getRandomValues(buf);
+            return Array.from(buf, n => n.toString(36)).join("-");
+        } catch (_) {
+            return String(Math.random()).slice(2) + "-" + String(Date.now());
+        }
+    })();
     let bgPlayPort = null;
     const initHandler = e => {
         if (bgPlayPort) return;
+        if (targetOrigin !== "*" && e.origin !== targetOrigin) return;
         if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_INIT" && e.ports && e.ports[0]) {
+            const nonceValid = typeof e.data.nonce === "string" && e.data.nonce === handshakeNonce;
+            const isEarlyDocStart = document.readyState === "loading";
+            if (!nonceValid && !isEarlyDocStart) return;
             e.stopImmediatePropagation();
             window.removeEventListener("message", initHandler, true);
             bgPlayPort = e.ports[0];
@@ -83,8 +97,9 @@
     window.addEventListener("message", initHandler, true);
     try {
         window.postMessage({
-            type: "GVC_BG_PLAY_READY"
-        }, "*");
+            type: "GVC_BG_PLAY_READY",
+            nonce: handshakeNonce
+        }, targetOrigin);
     } catch (_) {}
     const nativeVisibilityStateDesc = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
     const nativeHiddenDesc = Object.getOwnPropertyDescriptor(Document.prototype, "hidden");

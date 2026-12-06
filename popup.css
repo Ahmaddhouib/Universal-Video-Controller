@@ -594,6 +594,12 @@ body:focus,
   transform: scale(0.97);
 }
 
+.site-status-badge:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .site-status-badge.is-not-excluded {
   background: rgba(244, 63, 94, 0.12);
   border: 1px solid rgba(244, 63, 94, 0.25);

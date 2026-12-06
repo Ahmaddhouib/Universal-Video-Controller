@@ -1515,6 +1515,7 @@ input:checked + .slider:before {
 
 .toast.warning {
   background: rgba(245, 158, 11, 0.95);
+  color: #111827;
 }
 
 .toast.error {

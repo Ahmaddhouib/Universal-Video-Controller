@@ -1140,7 +1140,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             try {
                 await ensureSettingsLoaded();
             } catch (err) {}
-            const syncPayload = {
+            const flagPayload = {
                 dismissedReviewBanner: true,
                 dismissedSettingsReview: true,
                 dismissedPopupReview: true
@@ -1149,13 +1149,40 @@ document.addEventListener("DOMContentLoaded", async () => {
                 currentConfig.dismissedReviewBanner = true;
                 currentConfig.dismissedSettingsReview = true;
                 currentConfig.dismissedPopupReview = true;
-                syncPayload.config = currentConfig;
             }
-            try {
-                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-                    await chrome.storage.sync.set(syncPayload);
+            if (typeof chrome !== "undefined" && chrome.storage) {
+                if (chrome.storage.sync) {
+                    try {
+                        await chrome.storage.sync.set(flagPayload);
+                    } catch (err) {}
                 }
-            } catch (err) {}
+                if (isSettingsLoaded && currentConfig && Object.keys(currentConfig).length > 0) {
+                    const byteLen = typeof getConfigByteLength === "function" ? getConfigByteLength({
+                        config: currentConfig
+                    }) : 0;
+                    if (byteLen <= 8100 && chrome.storage.sync) {
+                        try {
+                            await chrome.storage.sync.set({
+                                config: currentConfig
+                            });
+                        } catch (err) {
+                            if (chrome.storage.local) {
+                                try {
+                                    await chrome.storage.local.set({
+                                        config: currentConfig
+                                    });
+                                } catch (e2) {}
+                            }
+                        }
+                    } else if (chrome.storage.local) {
+                        try {
+                            await chrome.storage.local.set({
+                                config: currentConfig
+                            });
+                        } catch (err) {}
+                    }
+                }
+            }
         });
     }
     if (settingsReloadTip) {
@@ -1179,18 +1206,45 @@ document.addEventListener("DOMContentLoaded", async () => {
             try {
                 await ensureSettingsLoaded();
             } catch (e) {}
-            const syncPayload = {
+            const flagPayload = {
                 dismissedSettingsReloadTip: true
             };
             if (isSettingsLoaded && currentConfig && Object.keys(currentConfig).length > 0) {
                 currentConfig.dismissedSettingsReloadTip = true;
-                syncPayload.config = currentConfig;
             }
-            try {
-                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-                    await chrome.storage.sync.set(syncPayload);
+            if (typeof chrome !== "undefined" && chrome.storage) {
+                if (chrome.storage.sync) {
+                    try {
+                        await chrome.storage.sync.set(flagPayload);
+                    } catch (err) {}
                 }
-            } catch (e) {}
+                if (isSettingsLoaded && currentConfig && Object.keys(currentConfig).length > 0) {
+                    const byteLen = typeof getConfigByteLength === "function" ? getConfigByteLength({
+                        config: currentConfig
+                    }) : 0;
+                    if (byteLen <= 8100 && chrome.storage.sync) {
+                        try {
+                            await chrome.storage.sync.set({
+                                config: currentConfig
+                            });
+                        } catch (err) {
+                            if (chrome.storage.local) {
+                                try {
+                                    await chrome.storage.local.set({
+                                        config: currentConfig
+                                    });
+                                } catch (e2) {}
+                            }
+                        }
+                    } else if (chrome.storage.local) {
+                        try {
+                            await chrome.storage.local.set({
+                                config: currentConfig
+                            });
+                        } catch (err) {}
+                    }
+                }
+            }
         });
     }
     const resetDefaultsBtn = document.getElementById("resetDefaultsBtn");
@@ -1556,11 +1610,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             defaultVolumeInput.value = "0";
         }
         siteMuteRules = toSafeDomainDict(cfg.siteMuteRules);
-        Object.entries(siteMuteRules).forEach(([domain, mode]) => {
-            if (mode === "mute" || mode === "muted") {
-                siteVolumes[domain] = 0;
-            }
-        });
         renderSiteVolumes();
         if (shouldUpdate(defaultLoopStateSelect)) {
             defaultLoopStateSelect.value = cfg.defaultLoopState || "doNothing";
@@ -2351,22 +2400,36 @@ document.addEventListener("DOMContentLoaded", async () => {
     function renderSiteVolumes() {
         if (!siteVolumeListEl) return;
         siteVolumeListEl.innerHTML = "";
-        const entries = Object.entries(siteVolumes);
-        if (entries.length === 0) {
+        const displayEntries = [];
+        const seenDomains = new Set;
+        Object.entries(siteVolumes).forEach(([domain, volume]) => {
+            seenDomains.add(domain);
+            displayEntries.push([ domain, volume ]);
+        });
+        if (siteMuteRules) {
+            Object.entries(siteMuteRules).forEach(([domain, mode]) => {
+                if ((mode === "mute" || mode === "muted") && !seenDomains.has(domain)) {
+                    seenDomains.add(domain);
+                    displayEntries.push([ domain, 0 ]);
+                }
+            });
+        }
+        if (displayEntries.length === 0) {
             siteVolumeListEl.innerHTML = '<li style="font-size:12px;color:var(--text-dim);font-style:italic;">No custom websites configured.</li>';
             return;
         }
-        entries.forEach(([domain, volume]) => {
+        displayEntries.forEach(([domain, volume]) => {
             const li = document.createElement("li");
             li.className = "site-volume-item";
             const pct = Math.round(Number(volume) * 100);
             const isBoost = pct > 100;
-            const isMuted = pct === 0 || siteMuteRules && (siteMuteRules[domain] === "mute" || siteMuteRules[domain] === "muted");
+            const hasMuteRule = Boolean(siteMuteRules && (siteMuteRules[domain] === "mute" || siteMuteRules[domain] === "muted"));
+            const isMuted = pct === 0 || hasMuteRule;
             let badgeClass = "normal";
             let badgeLabel = `${pct}%`;
             if (isMuted) {
                 badgeClass = "muted";
-                badgeLabel = "Muted (0%)";
+                badgeLabel = hasMuteRule && pct > 0 ? `Muted (${pct}%)` : "Muted (0%)";
             } else if (isBoost) {
                 badgeClass = "boost";
                 badgeLabel = `${pct}% (Boost)`;
@@ -5086,13 +5149,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const isValid = importedCfg && typeof importedCfg === "object" && !Array.isArray(importedCfg) && knownKeys.some(k => Object.prototype.hasOwnProperty.call(importedCfg, k));
                 const isPlainObject = v => Boolean(v && typeof v === "object" && !Array.isArray(v));
                 const hasValidTypes = (() => {
-                    const arrayFields = [ "videoControls", "excludedDomains", "autoScrollShortsCustom" ];
+                    const arrayFields = [ "videoControls", "excludedDomains", "autoScrollShortsCustom", "siteControlsRules" ];
                     for (const key of arrayFields) {
                         if (Object.prototype.hasOwnProperty.call(importedCfg, key) && !Array.isArray(importedCfg[key])) {
                             return false;
                         }
                     }
-                    const objectFields = [ "keyboardShortcuts", "siteSpeeds", "siteVolumes", "siteControlsRules", "siteAutoPauseRules", "siteFocusRules", "siteCleanViewRules", "siteLoopRules", "siteCustomThemes", "customThemes" ];
+                    const objectFields = [ "keyboardShortcuts", "siteSpeeds", "siteVolumes", "siteMuteRules", "siteLoopRules", "sitePlayRules", "siteCustomThemes", "customThemes" ];
                     for (const key of objectFields) {
                         if (Object.prototype.hasOwnProperty.call(importedCfg, key) && !isPlainObject(importedCfg[key])) {
                             return false;
@@ -5126,7 +5189,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     return val;
                 };
                 const sanitizedImported = stripDangerousKeys(importedCfg);
-                [ "videoControls", "excludedDomains", "autoScrollShortsCustom" ].forEach(key => {
+                [ "videoControls", "excludedDomains", "autoScrollShortsCustom", "siteControlsRules" ].forEach(key => {
                     if (Array.isArray(sanitizedImported[key])) {
                         sanitizedImported[key] = sanitizedImported[key].filter(item => typeof item === "string");
                     }

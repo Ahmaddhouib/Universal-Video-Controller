@@ -145,6 +145,8 @@
     let bgPlayRetryAttempts = 0;
     const MAX_BG_PLAY_RETRIES = 25;
     let lastSyncedBgPlayEnabled = true;
+    let bgPlayHandshakeNonce = null;
+    const bgPlayTargetOrigin = window.location && window.location.origin && window.location.origin !== "null" ? window.location.origin : "*";
     function initBgPlayConnection() {
         if (bgPlayConnected) return;
         try {
@@ -176,9 +178,13 @@
                     }
                 }
             };
-            window.postMessage({
+            const initMsg = bgPlayHandshakeNonce ? {
+                type: "GVC_BG_PLAY_INIT",
+                nonce: bgPlayHandshakeNonce
+            } : {
                 type: "GVC_BG_PLAY_INIT"
-            }, "*", [ channel.port2 ]);
+            };
+            window.postMessage(initMsg, bgPlayTargetOrigin, [ channel.port2 ]);
         } catch (e) {}
     }
     function startBgPlayHandshake() {
@@ -198,7 +204,11 @@
         }
     }
     const onBgPlayReadyMessage = e => {
+        if (bgPlayTargetOrigin !== "*" && e.origin !== bgPlayTargetOrigin) return;
         if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_READY") {
+            if (typeof e.data.nonce === "string" && e.data.nonce) {
+                bgPlayHandshakeNonce = e.data.nonce;
+            }
             if (!bgPlayConnected) {
                 bgPlayRetryAttempts = 0;
                 initBgPlayConnection();
@@ -816,7 +826,7 @@
     function onUserInteraction(e) {
         if (e && (e.isTrusted === false || e._gvcSynthetic || e._omniSynthetic)) return;
         if (typeof unhideCursor === "function") unhideCursor();
-        if (typeof scheduleCursorInactivityTimer === "function" && activeHoveredCtrl) {
+        if (typeof scheduleCursorInactivityTimer === "function" && (activeHoveredCtrl || isAnyFullscreenForCursor())) {
             scheduleCursorInactivityTimer();
         }
         lastUserInteractionTime = Date.now();
@@ -1573,6 +1583,34 @@
                     cinemaBackdropHost = null;
                     cinemaPanels = null;
                 }
+                try {
+                    if (topHUDTimer) {
+                        clearTimeout(topHUDTimer);
+                        topHUDTimer = null;
+                    }
+                } catch (e) {}
+                try {
+                    if (topHUDHost && topHUDHost.parentNode) topHUDHost.remove();
+                    topHUDHost = null;
+                } catch (e) {}
+                try {
+                    if (hideRestoreTimer) {
+                        clearTimeout(hideRestoreTimer);
+                        hideRestoreTimer = null;
+                    }
+                } catch (e) {}
+                try {
+                    if (supportRestoreTimer) {
+                        clearTimeout(supportRestoreTimer);
+                        supportRestoreTimer = null;
+                    }
+                } catch (e) {}
+                try {
+                    if (pointerMoveRaf) {
+                        cancelAnimationFrame(pointerMoveRaf);
+                        pointerMoveRaf = null;
+                    }
+                } catch (e) {}
                 closeSharedAudioContext();
             } catch (e) {}
             return true;
@@ -1739,7 +1777,8 @@
         });
     }
     function isDomainControlsForced() {
-        if (getEffectivePageLocation().protocol !== "chrome-extension:") {
+        const _proto = getEffectivePageLocation().protocol;
+        if (_proto !== "chrome-extension:" && _proto !== "moz-extension:") {
             const rules = currentConfig.siteControlsRules;
             if (rules && matchesDomainRuleList(rules)) {
                 return true;
@@ -1751,7 +1790,8 @@
         return false;
     }
     function isDomainExcluded() {
-        if (getEffectivePageLocation().protocol === "chrome-extension:") return false;
+        const _proto = getEffectivePageLocation().protocol;
+        if (_proto === "chrome-extension:" || _proto === "moz-extension:") return false;
         if (!currentConfig.excludedDomains || !Array.isArray(currentConfig.excludedDomains)) return false;
         return matchesDomainRuleList(currentConfig.excludedDomains);
     }
@@ -2519,7 +2559,8 @@
             autoReactivateTimer = null;
             autoReactivateEndTime = 0;
         }
-        if (getEffectivePageLocation().protocol === "chrome-extension:") return false;
+        const _proto = getEffectivePageLocation().protocol;
+        if (_proto === "chrome-extension:" || _proto === "moz-extension:") return false;
         if (isDomainExcluded()) return false;
         const nextPaused = !isGloballyPaused;
         const nowActive = !nextPaused;
@@ -6237,6 +6278,14 @@
                 this.isLoopHovering = false;
                 this.isSpeedHovering = false;
                 this.isVolumeHovering = false;
+                this.isContrastHovering = false;
+                this.isBrightnessHovering = false;
+                this.isCinemaHovering = false;
+                if (this.extraFilters) {
+                    Object.values(this.extraFilters).forEach(st => {
+                        if (st) st.isHovering = false;
+                    });
+                }
                 this.isBridgeHovered = false;
                 this.clearSubControlsHoverTimers();
                 this._hoverDismissed = false;
@@ -7663,7 +7712,7 @@
             }
             if (this.volumeBtn) {
                 this.volumeBtn.innerHTML = isMuted ? ICONS.unmute : ICONS.volume;
-                this.volumeBtn.title = isMuted ? "Unmute (M)" : "Volume (M)";
+                this.volumeBtn.title = isMuted ? "Volume (Muted)" : "Volume";
                 this.volumeBtn.classList.toggle("is-muted", isMuted);
             }
         }
@@ -8105,13 +8154,19 @@
                 vRect = this.video.getBoundingClientRect();
             } catch (e) {}
             const hasRect = !!(vRect && vRect.width > 0 && vRect.height > 0);
-            let cur = this.video.parentElement;
+            const getParentOrHost = node => {
+                if (!node) return null;
+                if (node.parentElement) return node.parentElement;
+                const root = typeof node.getRootNode === "function" ? node.getRootNode() : null;
+                return root && root !== document && root.host ? root.host : null;
+            };
+            let cur = getParentOrHost(this.video);
             let depth = 0;
             while (cur && depth < maxDepth && cur !== document.body && cur !== document.documentElement) {
                 try {
                     if (cur.querySelectorAll && cur.querySelectorAll("video").length > 1) break;
                     if (cur.classList && (cur.classList.contains("video-card") || cur.classList.contains("ytp-inline-preview-mode"))) {
-                        cur = cur.parentElement;
+                        cur = getParentOrHost(cur);
                         depth++;
                         continue;
                     }
@@ -8125,7 +8180,7 @@
                 } catch (e) {
                     break;
                 }
-                cur = cur.parentElement;
+                cur = getParentOrHost(cur);
                 depth++;
             }
             return result;
@@ -8133,7 +8188,9 @@
         _isSingleVideoEmbedFrame() {
             if (!this.video || typeof window === "undefined" || window === window.top) return false;
             try {
-                if (document.querySelectorAll("video").length !== 1) return false;
+                const lightCount = document.querySelectorAll("video").length;
+                const totalVideos = lightCount > 0 ? lightCount : typeof activeControllers !== "undefined" ? activeControllers.size : 0;
+                if (totalVideos !== 1) return false;
                 const vRect = this.video.getBoundingClientRect();
                 return vRect.width >= window.innerWidth * .5 && vRect.height >= window.innerHeight * .5;
             } catch (e) {
@@ -9723,6 +9780,23 @@
             if (clickHoldState && clickHoldState.controller === this) {
                 if (clickHoldState.timer) clearTimeout(clickHoldState.timer);
                 clickHoldState = null;
+            }
+            if (superSpeedHoldState && superSpeedHoldState.controller === this) {
+                if (superSpeedHoldState.timer) clearTimeout(superSpeedHoldState.timer);
+                superSpeedHoldState = null;
+            }
+            if (favoriteSpeedHoldState && favoriteSpeedHoldState.controller === this) {
+                if (favoriteSpeedHoldState.timer) clearTimeout(favoriteSpeedHoldState.timer);
+                favoriteSpeedHoldState = null;
+            }
+            if (frameHoldState && frameHoldState.controller === this) {
+                if (frameHoldState.interval) clearInterval(frameHoldState.interval);
+                frameHoldState = null;
+            }
+            if (typeof this.restoreCleanView === "function") {
+                try {
+                    this.restoreCleanView();
+                } catch (e) {}
             }
             if (this.autoMinimizeTimer) {
                 clearTimeout(this.autoMinimizeTimer);
@@ -11473,7 +11547,7 @@
         }
         if (isSettingsRecordingModalActive()) return;
         if (typeof unhideCursor === "function") unhideCursor();
-        if (typeof scheduleCursorInactivityTimer === "function" && activeHoveredCtrl) {
+        if (typeof scheduleCursorInactivityTimer === "function" && (activeHoveredCtrl || isAnyFullscreenForCursor())) {
             scheduleCursorInactivityTimer();
         }
         if (isInteractiveInputElement(e)) {
@@ -11768,9 +11842,6 @@
                     } catch (err) {}
                     return;
                 }
-            }
-            if (isSpaceKey(code, e)) {
-                stopShortcutEvent(e);
             }
             return;
         }
@@ -12727,6 +12798,9 @@
             const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
             if (fsEl) {
                 scanVideos();
+                if (typeof scheduleCursorInactivityTimer === "function") {
+                    scheduleCursorInactivityTimer();
+                }
                 if (document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA" || document.activeElement.isContentEditable || document.activeElement.tagName === "BUTTON" || document.activeElement.getAttribute && document.activeElement.getAttribute("role") === "button")) {
                     if (!fsEl.contains(document.activeElement) || document.activeElement.offsetParent === null || document.activeElement.tagName === "BUTTON" || document.activeElement.getAttribute && document.activeElement.getAttribute("role") === "button") {
                         try {
@@ -12751,7 +12825,8 @@
                                 preventScroll: true
                             });
                         } catch (e) {}
-                        if (!ctrl._isPageFullscreen && !ctrl._wasControlsForcedBeforeFs) {
+                        const hasNative = typeof ctrl.hasNativePlayerControls === "function" && ctrl.hasNativePlayerControls();
+                        if (!ctrl._isPageFullscreen && !ctrl._wasControlsForcedBeforeFs && hasNative) {
                             ctrl.isControlsForced = false;
                             if (ctrl.controlsBar) {
                                 ctrl.controlsBar.classList.add("hidden");

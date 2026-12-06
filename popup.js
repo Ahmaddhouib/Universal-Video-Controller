@@ -305,14 +305,16 @@ document.addEventListener("DOMContentLoaded", async () => {
                             chrome.storage.local.remove("config").catch(() => {});
                         }
                     } catch (syncErr) {
-                        const isQuota = syncErr && (syncErr.name === "QuotaExceededError" || syncErr.message && /quota/i.test(syncErr.message));
+                        const errMsg = String(syncErr && syncErr.message || syncErr || "");
+                        const isRateLimit = /MAX_WRITE_OPERATIONS/i.test(errMsg);
+                        const isQuota = syncErr && (syncErr.name === "QuotaExceededError" || /quota/i.test(errMsg));
                         if (isQuota && chrome.storage.local) {
                             await chrome.storage.local.set({
                                 config: clean
                             });
                             saveSuccess = true;
                             savedToLocalFallback = true;
-                            if (chrome.storage.sync) {
+                            if (!isRateLimit && chrome.storage.sync) {
                                 chrome.storage.sync.remove("config").catch(() => {});
                             }
                         } else {
@@ -382,6 +384,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (siteMuteSelect) siteMuteSelect.disabled = disabled;
         if (siteLoopSelect) siteLoopSelect.disabled = disabled;
         if (sitePlaySelect) sitePlaySelect.disabled = disabled;
+        if (siteStatusBadge) siteStatusBadge.disabled = disabled;
     }
     let isBrowserInternalPage = false;
     if (tab && tab.url && (tab.url.startsWith("http:") || tab.url.startsWith("https:") || tab.url.startsWith("file:"))) {
