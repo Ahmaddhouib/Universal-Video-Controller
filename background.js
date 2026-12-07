@@ -24,6 +24,7 @@ const DEFAULT_CONFIG = {
     autoHideButtonsTimeout: 2500,
     controlsBarPinned: false,
     defaultHidden: false,
+    showTooltips: true,
     videoControls: [ "brightness", "contrast", "loop", "cinema" ],
     controllerPosition: "topLeft",
     resetPositionOnHide: true,
@@ -1090,6 +1091,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     });
                 } catch (e) {}
             }
+            try {
+                if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
+                    chrome.runtime.sendMessage({
+                        type: frameMsgType
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                }
+            } catch (e) {}
             sendResponse({
                 status: "ok"
             });

@@ -825,6 +825,13 @@ html.hide-popup-review-banner .rate-prompt {
 }
 
 
+.popup-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .popup-theme-btn {
   display: inline-flex;
   align-items: center;
@@ -835,6 +842,7 @@ html.hide-popup-review-banner .rate-prompt {
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 50%;
   color: #f8fafc;
+  text-decoration: none;
   cursor: pointer;
   transition: all 0.2s ease;
   padding: 0;

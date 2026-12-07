@@ -622,7 +622,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         } ];
         const row4 = [ {
             code: "ShiftLeft",
-            label: "Shift",
+            label: "⇧ Shift",
             span: 8,
             mod: true
         }, {
@@ -657,7 +657,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             span: 4
         }, {
             code: "ShiftRight",
-            label: "Shift",
+            label: "⇧ Shift",
             span: 12,
             mod: true
         } ];
@@ -1030,6 +1030,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const opacityVal = document.getElementById("opacityVal");
     const overlaySizeInput = document.getElementById("overlaySize");
     const glowEnabledSwitch = document.getElementById("glowEnabled");
+    const showTooltipsSwitch = document.getElementById("showTooltips");
     const overlaySizeVal = document.getElementById("overlaySizeVal");
     const domainListEl = document.getElementById("domainList");
     const newDomainInput = document.getElementById("newDomainInput");
@@ -1398,6 +1399,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     opacity: .9,
                     overlaySize: 1,
                     glowEnabled: true,
+                    showTooltips: true,
                     showHotkeyHUD: true,
                     autoMinimize: true,
                     autoMinimizeTimeout: 2500,
@@ -1528,6 +1530,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (shouldUpdate(showHotkeyHUDSwitch)) showHotkeyHUDSwitch.checked = cfg.showHotkeyHUD !== false;
         updatePersistentSpeedBoostHUDState();
         if (shouldUpdate(glowEnabledSwitch)) glowEnabledSwitch.checked = cfg.glowEnabled !== false;
+        if (shouldUpdate(showTooltipsSwitch)) showTooltipsSwitch.checked = cfg.showTooltips !== false;
         if (shouldUpdate(backgroundPlaySwitch)) backgroundPlaySwitch.checked = cfg.backgroundPlay !== false;
         if (shouldUpdate(focusModeScopeSelect)) {
             const isFocusOn = !!cfg.singleVideoFocusMode && cfg.focusModeScope !== "off";
@@ -1834,8 +1837,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             opacity: opacityInput ? clampNumber(opacityInput.value, .3, 1, .9) : .9,
             overlaySize: overlaySizeInput ? clampNumber(overlaySizeInput.value, .6, 1.5, 1) : 1,
             glowEnabled: glowEnabledSwitch ? glowEnabledSwitch.checked : currentConfig.glowEnabled !== false,
+            showTooltips: showTooltipsSwitch ? showTooltipsSwitch.checked : currentConfig.showTooltips !== false,
             showHotkeyHUD: showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : true,
-            videoControls: Array.isArray(videoControlsOrder) ? [ ...videoControlsOrder ] : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "loop", "speed", "volume", "pip", "progressBar" ],
+            videoControls: Array.isArray(videoControlsOrder) ? [ ...videoControlsOrder ] : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "brightness", "contrast", "loop", "cinema" ],
             controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : currentConfig.controllerPosition || "topLeft",
             controlsTrigger: controlsTriggerSelect ? controlsTriggerSelect.value : currentConfig.controlsTrigger || "hover",
             controlsFadeInDelay: controlsFadeInDelayInput ? clampNumber(controlsFadeInDelayInput.value, 0, 2, .2) : currentConfig.controlsFadeInDelay !== undefined ? clampNumber(currentConfig.controlsFadeInDelay, 0, 2, .2) : .2,
@@ -2991,6 +2995,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             opacity: opacityInput ? clampNumber(opacityInput.value, .3, 1, .9) : clampNumber(latestConfig.opacity, .3, 1, .9),
             overlaySize: overlaySizeInput ? clampNumber(overlaySizeInput.value, .6, 1.5, 1) : clampNumber(latestConfig.overlaySize, .6, 1.5, 1),
             glowEnabled: glowEnabledSwitch ? glowEnabledSwitch.checked : latestConfig.glowEnabled !== false,
+            showTooltips: showTooltipsSwitch ? showTooltipsSwitch.checked : latestConfig.showTooltips !== false,
             excludedDomains: mergedExcludedDomains,
             siteControlsRules: mergedSiteControlsRules,
             siteSpeeds: mergedSiteSpeeds,
@@ -3591,7 +3596,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (glowEnabledSwitch) {
         glowEnabledSwitch.addEventListener("change", () => {
             notifyLiveTheme();
-            triggerAutoSave(glowEnabledSwitch.checked ? "Controller & Controls & Hotkey HUD Notifications Glow enabled" : "Controller & Controls & Hotkey HUD Notifications Glow disabled");
+            triggerAutoSave(glowEnabledSwitch.checked ? "Controller, Controls & Hotkey HUD Glow enabled" : "Controller, Controls & Hotkey HUD Glow disabled");
+        });
+    }
+    if (showTooltipsSwitch) {
+        showTooltipsSwitch.addEventListener("change", () => {
+            notifyLiveTheme();
+            triggerAutoSave(showTooltipsSwitch.checked ? "Hover tooltips enabled" : "Hover tooltips disabled");
         });
     }
     if (backgroundPlaySwitch) {
@@ -4674,7 +4685,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const isFirefoxEnv = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getURL && chrome.runtime.getURL("").startsWith("moz-extension://") || navigator.userAgent && navigator.userAgent.toLowerCase().includes("firefox");
     const STORE_REVIEW_URL = isFirefoxEnv ? "https://addons.mozilla.org/en-US/firefox/addon/universal-video-controller-ff/" : "https://chromewebstore.google.com/detail/universal-video-controlle/dmepibiilnbbpgchbjdfegbibklhmgdi";
     const STORE_NAME = isFirefoxEnv ? "Firefox Add-ons" : "Chrome Web Store";
-    const storeReviewLinks = document.querySelectorAll('a[href*="chromewebstore.google.com"], a[href*="addons.mozilla.org"]');
+    const storeReviewLinks = document.querySelectorAll('a[href*="chromewebstore.google.com"]:not([data-keep-store-href]), a[href*="addons.mozilla.org"]:not([data-keep-store-href])');
     storeReviewLinks.forEach(link => {
         link.href = STORE_REVIEW_URL;
         if (link.title && link.title.includes("Chrome Web Store")) {
@@ -4996,6 +5007,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     function openIssuesDropdown() {
         if (!headerIssuesWrap) return;
+        if (typeof closeAboutIssuesDropdown === "function") closeAboutIssuesDropdown();
         issuesDropdownPreviousFocus = document.activeElement;
         headerIssuesWrap.classList.add("is-open");
         if (headerIssuesBtn) headerIssuesBtn.setAttribute("aria-expanded", "true");
@@ -5027,6 +5039,69 @@ document.addEventListener("DOMContentLoaded", async () => {
             e.stopPropagation();
             toggleIssuesDropdown();
         });
+    }
+    const aboutIssuesWrap = document.getElementById("aboutIssuesWrap");
+    const aboutIssuesBtn = document.getElementById("aboutIssuesBtn");
+    const aboutIssuesDropdown = document.getElementById("aboutIssuesDropdown");
+    const closeAboutIssuesBtn = document.getElementById("closeAboutIssuesBtn");
+    const copyAboutIssuesEmailBtn = document.getElementById("copyAboutIssuesEmailBtn");
+    const copyAboutIssuesBtnText = document.getElementById("copyAboutIssuesBtnText");
+    const aboutIssuesEmailLink = document.getElementById("aboutIssuesEmailLink");
+    function closeAboutIssuesDropdown() {
+        if (!aboutIssuesWrap) return;
+        aboutIssuesWrap.classList.remove("is-open");
+        if (aboutIssuesBtn) aboutIssuesBtn.setAttribute("aria-expanded", "false");
+    }
+    if (aboutIssuesBtn && aboutIssuesWrap) {
+        aboutIssuesBtn.addEventListener("click", e => {
+            e.stopPropagation();
+            const willOpen = !aboutIssuesWrap.classList.contains("is-open");
+            if (willOpen) {
+                closeIssuesDropdown();
+                aboutIssuesWrap.classList.add("is-open");
+                aboutIssuesBtn.setAttribute("aria-expanded", "true");
+                if (closeAboutIssuesBtn) setTimeout(() => closeAboutIssuesBtn.focus(), 50);
+            } else {
+                closeAboutIssuesDropdown();
+            }
+        });
+    }
+    if (aboutIssuesDropdown) {
+        aboutIssuesDropdown.addEventListener("click", e => e.stopPropagation());
+    }
+    if (closeAboutIssuesBtn) {
+        closeAboutIssuesBtn.addEventListener("click", e => {
+            e.stopPropagation();
+            closeAboutIssuesDropdown();
+        });
+    }
+    document.addEventListener("click", () => closeAboutIssuesDropdown());
+    window.addEventListener("keydown", e => {
+        if (e.key === "Escape" && aboutIssuesWrap && aboutIssuesWrap.classList.contains("is-open")) {
+            closeAboutIssuesDropdown();
+        }
+    });
+    const copyAboutEmail = () => {
+        const email = "UniversalVideoController@gmail.com";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(email).catch(() => {});
+        }
+        if (copyAboutIssuesBtnText) {
+            copyAboutIssuesBtnText.textContent = "Copied!";
+            setTimeout(() => {
+                copyAboutIssuesBtnText.textContent = "Copy";
+            }, 1800);
+        }
+        showToast("Email copied to clipboard!");
+    };
+    if (copyAboutIssuesEmailBtn) {
+        copyAboutIssuesEmailBtn.addEventListener("click", e => {
+            e.stopPropagation();
+            copyAboutEmail();
+        });
+    }
+    if (aboutIssuesEmailLink) {
+        aboutIssuesEmailLink.addEventListener("click", () => copyAboutEmail());
     }
     if (headerIssuesDropdown) {
         headerIssuesDropdown.addEventListener("click", e => {
@@ -5297,6 +5372,19 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
             });
         }
+    }
+    const aboutVersionTag = document.getElementById("aboutVersionTag");
+    if (aboutVersionTag && typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function") {
+        try {
+            const ver = chrome.runtime.getManifest().version;
+            if (ver) aboutVersionTag.textContent = `v${ver}`;
+        } catch (e) {}
+    }
+    const aboutChromeStoreLink = document.getElementById("aboutChromeStoreLink");
+    const aboutFirefoxStoreLink = document.getElementById("aboutFirefoxStoreLink");
+    if (aboutChromeStoreLink && aboutFirefoxStoreLink) {
+        aboutChromeStoreLink.hidden = !isFirefoxEnv;
+        aboutFirefoxStoreLink.hidden = isFirefoxEnv;
     }
     syncAllSwitchesAria();
 });
