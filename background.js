@@ -6,6 +6,7 @@ const DEFAULT_CONFIG = {
     superSpeed: 2.5,
     holdSpaceSpeedEnabled: true,
     holdSpaceSpeed: 2,
+    doubleTapPlayPauseFullscreen: false,
     persistentSpeedBoostHUD: true,
     shortSkipDuration: 5,
     longSkipDuration: 10,
@@ -25,7 +26,7 @@ const DEFAULT_CONFIG = {
     controlsBarPinned: false,
     defaultHidden: false,
     showTooltips: true,
-    videoControls: [ "brightness", "contrast", "loop", "cinema" ],
+    videoControls: [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ],
     controllerPosition: "topLeft",
     resetPositionOnHide: true,
     controlsTrigger: "hover",
@@ -35,6 +36,8 @@ const DEFAULT_CONFIG = {
     backgroundPlay: true,
     singleVideoFocusMode: false,
     focusModeScope: "off",
+    pauseAllIncludeExcluded: false,
+    muteAllIncludeExcluded: false,
     cleanViewKeepSubtitles: true,
     excludedDomains: [],
     siteSpeeds: {},
@@ -81,8 +84,8 @@ const DEFAULT_CONFIG = {
         toggleFavoriteSpeed: "KeyQ",
         toggleSuperSpeed: "KeyE",
         toggleRepeat: "KeyL",
-        shortSkipForward: [ "KeyC", "ArrowRight" ],
-        shortSkipBackward: [ "KeyX", "ArrowLeft" ],
+        shortSkipForward: "KeyC",
+        shortSkipBackward: "KeyX",
         longSkipForward: "KeyV",
         longSkipBackward: "KeyZ",
         nextVideo: "KeyK",
@@ -114,8 +117,8 @@ const LAYOUT_PRESETS = {
         toggleFavoriteSpeed: "KeyQ",
         toggleSuperSpeed: "KeyE",
         toggleRepeat: "KeyL",
-        shortSkipForward: [ "KeyC", "ArrowRight" ],
-        shortSkipBackward: [ "KeyX", "ArrowLeft" ],
+        shortSkipForward: "KeyC",
+        shortSkipBackward: "KeyX",
         longSkipForward: "KeyV",
         longSkipBackward: "KeyZ",
         nextVideo: "KeyK",
@@ -144,8 +147,8 @@ const LAYOUT_PRESETS = {
         toggleFavoriteSpeed: "KeyQ",
         toggleSuperSpeed: "KeyE",
         toggleRepeat: "KeyL",
-        shortSkipForward: [ "KeyC", "ArrowRight" ],
-        shortSkipBackward: [ "KeyX", "ArrowLeft" ],
+        shortSkipForward: "KeyC",
+        shortSkipBackward: "KeyX",
         longSkipForward: "KeyV",
         longSkipBackward: "KeyZ",
         nextVideo: "KeyK",
@@ -174,8 +177,8 @@ const LAYOUT_PRESETS = {
         toggleFavoriteSpeed: "KeyQ",
         toggleSuperSpeed: "KeyE",
         toggleRepeat: "KeyL",
-        shortSkipForward: [ "KeyC", "ArrowRight" ],
-        shortSkipBackward: [ "KeyX", "ArrowLeft" ],
+        shortSkipForward: "KeyC",
+        shortSkipBackward: "KeyX",
         longSkipForward: "KeyV",
         longSkipBackward: "KeyY",
         nextVideo: "KeyK",
@@ -361,14 +364,6 @@ chrome.runtime.onInstalled.addListener(async details => {
                     if (sc.togglePlay === "Space" || Array.isArray(sc.togglePlay) && sc.togglePlay.length === 1 && sc.togglePlay[0] === "Space") {
                         sc.togglePlay = [ "Space", "NumpadEnter" ];
                     }
-                    const ensureDefaultKey = (actId, defaultKey, keyToAdd) => {
-                        let v = sc[actId];
-                        if (v === defaultKey || Array.isArray(v) && v.length === 1 && v[0] === defaultKey) {
-                            sc[actId] = [ defaultKey, keyToAdd ];
-                        }
-                    };
-                    ensureDefaultKey("shortSkipForward", "KeyC", "ArrowRight");
-                    ensureDefaultKey("shortSkipBackward", "KeyX", "ArrowLeft");
                 }
             }
             merged.shortcutsDefaultsUpdatedV2 = true;

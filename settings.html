@@ -520,6 +520,27 @@
 
           <div class="setting-row">
             <div class="setting-info">
+              <span class="setting-label">Double-Press to Fullscreen</span>
+              <span class="setting-desc"
+                >Double-press
+                <kbd class="tip-kbd" id="doubleTapPlayKeyDesc">Space</kbd> to
+                toggle fullscreen</span
+              >
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                id="doubleTapPlayPauseFullscreen"
+                aria-label="Double-Press to Fullscreen"
+                role="switch"
+                aria-checked="false"
+              />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
               <span class="setting-label">Hold Click Action</span>
               <span class="setting-desc"
                 >Action when clicking and holding over the video: speed boost,
@@ -650,6 +671,46 @@
               <option value="samePage">Same Page Only</option>
               <option value="allTabs">All Browser Tabs</option>
             </select>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Pause All on Excluded Sites</span>
+              <span class="setting-desc"
+                >Allow Pause All hotkey to work on and affect excluded
+                websites</span
+              >
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                id="pauseAllIncludeExcluded"
+                aria-label="Pause All on Excluded Sites"
+                role="switch"
+                aria-checked="false"
+              />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Mute All on Excluded Sites</span>
+              <span class="setting-desc"
+                >Allow Mute All hotkey to work on and affect excluded
+                websites</span
+              >
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                id="muteAllIncludeExcluded"
+                aria-label="Mute All on Excluded Sites"
+                role="switch"
+                aria-checked="false"
+              />
+              <span class="slider"></span>
+            </label>
           </div>
 
           <div class="setting-row">
@@ -1430,20 +1491,6 @@
             </label>
           </div>
 
-          <div class="setting-row setting-row-column" id="videoControlsRow">
-            <div class="setting-info">
-              <span class="setting-label">Video Controls</span>
-              <span class="setting-desc"
-                >Drag and drop or use arrows to reorder sub-controls beneath the
-                controller button. Toggle switches to enable or remove
-                controls.</span
-              >
-            </div>
-            <div id="videoControlsList" class="video-controls-list">
-              
-            </div>
-          </div>
-
           <div class="setting-row">
             <div class="setting-info">
               <span class="setting-label">Opacity</span>
@@ -1557,11 +1604,12 @@
           <div class="setting-row" id="persistentSpeedBoostHUDRow">
             <div class="setting-info">
               <span class="setting-label"
-                >Keep HUD Visible While Holding Speed Buttons</span
+                >Keep HUD Visible While Holding Keys</span
               >
               <span class="setting-desc"
-                >Keep the on-screen speed HUD Notification visible for the
-                entire duration of a speed button hold</span
+                >Keep the on-screen HUD notification visible for the entire
+                duration of a hold action (Speed Boost, Favorite/Super Speed,
+                or Hold Mute)</span
               >
             </div>
             <label class="switch">
@@ -1569,7 +1617,7 @@
                 type="checkbox"
                 id="persistentSpeedBoostHUD"
                 checked
-                aria-label="Keep HUD Visible While Holding Speed Buttons"
+                aria-label="Keep HUD Visible While Holding Keys"
                 role="switch"
                 aria-checked="true"
               />
@@ -1757,8 +1805,8 @@
             <div class="setting-info">
               <span class="setting-label">Auto-Minimize Video Overlays</span>
               <span class="setting-desc"
-                >Automatically collapses open Speed, Volume, and Loop overlays
-                after inactivity</span
+                >Automatically collapses open video control overlays after
+                inactivity</span
               >
             </div>
             <label class="switch">
@@ -1794,202 +1842,6 @@
                 aria-label="Auto-Minimize Delay"
               />
               <span>sec</span>
-            </div>
-          </div>
-        </div>
-
-        
-        <div class="bottom-actions">
-          <div class="bottom-actions-left">
-            <button id="resetDefaultsBottomBtn" class="btn btn-danger">
-              Reset to Default Settings
-            </button>
-          </div>
-          <div class="bottom-actions-backup">
-            <button
-              type="button"
-              id="exportSettingsBtn"
-              class="btn btn-secondary bottom-backup-btn"
-              title="Export all settings, shortcuts, site rules, and themes as JSON"
-            >
-              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
-                <path
-                  d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"
-                  fill="currentColor"
-                />
-              </svg>
-              <span>Export Settings</span>
-            </button>
-            <button
-              type="button"
-              id="importSettingsBtn"
-              class="btn btn-secondary bottom-backup-btn"
-              title="Import settings from a previously exported JSON backup"
-            >
-              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
-                <path
-                  d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"
-                  fill="currentColor"
-                />
-              </svg>
-              <span>Import Settings</span>
-            </button>
-            <input
-              type="file"
-              id="importSettingsInput"
-              accept=".json,application/json"
-              hidden
-            />
-          </div>
-          <button
-            type="button"
-            id="openTipModalBottomBtn"
-            class="header-coffee-link"
-            title="Support development - Donate"
-          >
-            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" />
-            <span>Donate</span>
-          </button>
-        </div>
-      </section>
-
-      
-      <section class="panel preview-panel">
-        
-        <div class="config-card about-hero-card">
-          <div class="hero-top-row">
-            <div class="hero-badge">
-              <span class="badge-pulse"></span>
-              About Universal Video Controller
-            </div>
-          </div>
-          <h2 class="hero-title">
-            CONTROL ANY VIDEO ON THE WEB JUST BY HOVERING OVER IT.
-          </h2>
-          <h3 class="hero-subtitle">
-            Universal Video Controller is completely free and unlimited
-          </h3>
-          <p class="hero-description">
-            Universal Video Controller started as a personal passion project
-            built out of a simple desire to make watching videos online a better
-            experience. As a solo developer, I created this extension to solve
-            the everyday frustrations I was running into myself—and I’m excited
-            to share it with anyone else looking for smoother, more intuitive
-            control over their web videos.
-          </p>
-        </div>
-
-        <div class="sticky-preview">
-          <h2 class="preview-title" data-gvc-clean-keep="1">Live Interactive Preview</h2>
-
-          
-          <div class="preview-stage" id="previewStage">
-            <video
-              id="previewVideo"
-              src="demo.webm"
-              loop
-              muted
-              playsinline
-              autoplay
-            ></video>
-
-            <div class="preview-badge">Demo Video</div>
-
-            
-            <div class="preview-controls-bar">
-              <button id="previewPlayBtn" class="preview-ctrl-btn">
-                Play / Pause
-              </button>
-              <span id="previewTime" class="preview-time">00:00</span>
-            </div>
-          </div>
-        </div>
-
-        
-        <div class="config-card keyboard-map-card" id="keyboardMapSection">
-          <div class="keyboard-map-header">
-            <div>
-              <h2 class="card-title">Shortcut Keyboard Map</h2>
-              <p class="section-desc keyboard-map-subtitle">
-                Active hotkeys highlighted on your keyboard layout
-              </p>
-            </div>
-            <span class="keyboard-map-layout-badge" id="keyboardMapLayoutBadge"
-              >QWERTY</span
-            >
-          </div>
-          <div
-            class="keyboard-map-board"
-            id="keyboardMapBoard"
-            role="img"
-            aria-label="Visual keyboard map showing active shortcuts"
-          ></div>
-          <div class="keyboard-map-footer">
-            <div class="keyboard-map-readout" id="keyboardMapReadout">
-              Hover a highlighted key to see its shortcut
-            </div>
-            <div class="keyboard-map-legend">
-              <span class="km-legend-item"
-                ><span class="km-dot km-dot-primary"></span>Active</span
-              >
-              <span class="km-legend-item" id="kmShiftLegend"
-                ><span class="km-dot km-dot-shift"></span>Shift</span
-              >
-            </div>
-          </div>
-        </div>
-
-        
-        <div class="shortcuts-card" id="shortcutsSection">
-          <div class="card-intro">
-            <h2>Keyboard Shortcuts</h2>
-            <p>
-              Quick hotkeys that work on all video players and on the live
-              preview above.
-            </p>
-          </div>
-
-          
-          <div class="layout-selector-bar">
-            <div class="layout-info">
-              <label for="keyboardLayoutSelect" class="layout-label"
-                >Layout:</label
-              >
-              <select
-                id="keyboardLayoutSelect"
-                class="layout-select"
-                aria-label="Keyboard Layout"
-              >
-                <option value="qwerty">QWERTY (Standard)</option>
-                <option value="azerty">AZERTY (French)</option>
-                <option value="qwertz">QWERTZ (German)</option>
-                <option value="cyrillic">Cyrillic (ЙЦУКЕН)</option>
-                <option value="arabic">Arabic (العربية)</option>
-              </select>
-            </div>
-            <button
-              id="autoDetectBtn"
-              class="btn btn-secondary btn-sm"
-              title="Detect keyboard layout using browser API"
-            >
-              Auto-Detect Layout
-            </button>
-          </div>
-
-          
-          <div class="shortcuts-grid" id="shortcutsGrid">
-            
-          </div>
-
-          
-          <div class="actions-bar">
-            <div class="left-actions">
-              <button id="resetShortcutsBtn" class="btn btn-secondary btn-sm">
-                Reset Shortcuts
-              </button>
-              <button id="clearAllShortcutsBtn" class="btn btn-danger btn-sm">
-                Clear All
-              </button>
             </div>
           </div>
         </div>
@@ -2110,11 +1962,8 @@
           <div class="about-links-header">
             <div>
               <h2 class="card-title">Links</h2>
-              <p class="section-desc">
-                Free, source-available, zero tracking.
-              </p>
             </div>
-            <span class="about-version-pill" id="aboutVersionTag">v1.1.5.8</span>
+            <span class="about-version-pill" id="aboutVersionTag">v1.2.1.2</span>
           </div>
           <div class="about-links-grid">
             <a
@@ -2214,12 +2063,8 @@
               title="Also available on Chrome Web Store"
               hidden
             >
-              <svg class="about-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"/>
-                <circle cx="12" cy="12" r="4"/>
-                <line x1="21.17" y1="8" x2="12" y2="8"/>
-                <line x1="3.95" y1="6.06" x2="8.54" y2="14"/>
-                <line x1="10.88" y1="21.94" x2="15.46" y2="14"/>
+              <svg class="about-link-icon" viewBox="-1 -1 26 26" fill="currentColor" aria-hidden="true">
+                <path d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z"/>
               </svg>
               <span>Chrome Store</span>
             </a>
@@ -2232,10 +2077,8 @@
               class="header-source-btn about-link-pill"
               title="Also available on Firefox Add-ons"
             >
-              <svg class="about-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"/>
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
-                <path d="M2 12h20"/>
+              <svg class="about-link-icon" viewBox="-1 -1 26 26" fill="currentColor" aria-hidden="true">
+                <path d="M8.824 7.287c.008 0 .004 0 0 0zm-2.8-1.4c.006 0 .003 0 0 0zm16.754 2.161c-.505-1.215-1.53-2.528-2.333-2.943.654 1.283 1.033 2.57 1.177 3.53l.002.02c-1.314-3.278-3.544-4.6-5.366-7.477-.091-.147-.184-.292-.273-.446a3.545 3.545 0 01-.13-.24 2.118 2.118 0 01-.172-.46.03.03 0 00-.027-.03.038.038 0 00-.021 0l-.006.001a.037.037 0 00-.01.005L15.624 0c-2.585 1.515-3.657 4.168-3.932 5.856a6.197 6.197 0 00-2.305.587.297.297 0 00-.147.37c.057.162.24.24.396.17a5.622 5.622 0 012.008-.523l.067-.005a5.847 5.847 0 011.957.222l.095.03a5.816 5.816 0 01.616.228c.08.036.16.073.238.112l.107.055a5.835 5.835 0 01.368.211 5.953 5.953 0 012.034 2.104c-.62-.437-1.733-.868-2.803-.681 4.183 2.09 3.06 9.292-2.737 9.02a5.164 5.164 0 01-1.513-.292 4.42 4.42 0 01-.538-.232c-1.42-.735-2.593-2.121-2.74-3.806 0 0 .537-2 3.845-2 .357 0 1.38-.998 1.398-1.287-.005-.095-2.029-.9-2.817-1.677-.422-.416-.622-.616-.8-.767a3.47 3.47 0 00-.301-.227 5.388 5.388 0 01-.032-2.842c-1.195.544-2.124 1.403-2.8 2.163h-.006c-.46-.584-.428-2.51-.402-2.913-.006-.025-.343.176-.389.206-.406.29-.787.616-1.136.974-.397.403-.76.839-1.085 1.303a9.816 9.816 0 00-1.562 3.52c-.003.013-.11.487-.19 1.073-.013.09-.026.181-.037.272a7.8 7.8 0 00-.069.667l-.009.13a11.6 11.6 0 00-.013.285v.074a11.797 11.797 0 0023.433 1.72c.035-.245.063-.491.084-.738a12.164 12.164 0 00-.684-5.222z"/>
               </svg>
               <span>Firefox Add-ons</span>
             </a>
@@ -2301,6 +2144,262 @@
                 <p class="section-desc">None so far... :')</p>
               </div>
             </div>
+          </div>
+        </div>
+
+        
+        <div class="bottom-actions">
+          <div class="bottom-actions-left">
+            <button id="resetDefaultsBottomBtn" class="btn btn-danger">
+              Reset to Default Settings
+            </button>
+          </div>
+          <div class="bottom-actions-backup">
+            <button
+              type="button"
+              id="exportSettingsBtn"
+              class="btn btn-secondary bottom-backup-btn"
+              title="Export all settings, shortcuts, site rules, and themes as JSON"
+            >
+              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
+                <path
+                  d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>Export Settings</span>
+            </button>
+            <button
+              type="button"
+              id="importSettingsBtn"
+              class="btn btn-secondary bottom-backup-btn"
+              title="Import settings from a previously exported JSON backup"
+            >
+              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
+                <path
+                  d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>Import Settings</span>
+            </button>
+            <input
+              type="file"
+              id="importSettingsInput"
+              accept=".json,application/json"
+              hidden
+            />
+          </div>
+          <button
+            type="button"
+            id="openTipModalBottomBtn"
+            class="header-coffee-link"
+            title="Support development - Donate"
+          >
+            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" />
+            <span>Donate</span>
+          </button>
+        </div>
+      </section>
+
+      
+      <section class="panel preview-panel">
+        
+        <div class="config-card about-hero-card">
+          <div class="hero-top-row">
+            <div class="hero-badge">
+              <span class="badge-pulse"></span>
+              About Universal Video Controller
+            </div>
+          </div>
+          <h2 class="hero-title">
+            CONTROL ANY VIDEO ON THE WEB JUST BY HOVERING OVER IT.
+          </h2>
+          <h3 class="hero-subtitle">
+            Universal Video Controller is completely free and unlimited
+          </h3>
+          <p class="hero-description">
+            Universal Video Controller started as a personal passion project
+            built out of a simple desire to make watching videos online a better
+            experience. As a solo developer, I created this extension to solve
+            the everyday frustrations I was running into myself—and I’m excited
+            to share it with anyone else looking for smoother, more intuitive
+            control over their web videos.
+          </p>
+        </div>
+
+        
+        <div class="settings-reload-tip preview-drag-tip" id="previewDragTip">
+          <div class="reload-tip-content">
+            <span class="reload-tip-text"
+              >You can <strong>drag &amp; drop</strong> the controller button
+              and controls directly on any video.</span
+            >
+          </div>
+          <button
+            type="button"
+            class="tip-close-btn"
+            id="dismissPreviewDragTipBtn"
+            title="Dismiss notice"
+            aria-label="Dismiss notice"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path
+                d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+                fill="currentColor"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <div class="sticky-preview is-pinned" id="stickyPreviewCard">
+          <div class="preview-header-row" id="previewDragHandle" title="Drag to move preview (double-click to dock)">
+            <h2 class="preview-title" data-gvc-clean-keep="1">Live Interactive Preview</h2>
+            <div class="preview-header-actions">
+              <button
+                type="button"
+                id="previewPinBtn"
+                class="preview-pin-btn is-pinned"
+                title="Unpin preview from following scroll"
+                aria-pressed="true"
+              >
+                <svg viewBox="0 0 24 24" class="preview-pin-icon" aria-hidden="true">
+                  <path
+                    d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"
+                    fill="currentColor"
+                  />
+                </svg>
+                <span id="previewPinText">Pinned</span>
+              </button>
+            </div>
+          </div>
+
+          
+          <div class="preview-stage" id="previewStage">
+            <video
+              id="previewVideo"
+              src="demo.webm"
+              loop
+              muted
+              playsinline
+              autoplay
+            ></video>
+
+            <div class="preview-badge">Demo Video</div>
+
+            
+            <div class="preview-controls-bar">
+              <button id="previewPlayBtn" class="preview-ctrl-btn">
+                Play / Pause
+              </button>
+              <span id="previewTime" class="preview-time">00:00</span>
+            </div>
+          </div>
+
+          <div class="preview-resize-handle handle-nw" data-dir="nw" aria-hidden="true"></div>
+          <div class="preview-resize-handle handle-ne" data-dir="ne" aria-hidden="true"></div>
+          <div class="preview-resize-handle handle-sw" data-dir="sw" aria-hidden="true"></div>
+          <div class="preview-resize-handle handle-se" data-dir="se" aria-hidden="true"></div>
+        </div>
+
+        
+        <div class="config-card keyboard-map-card" id="keyboardMapSection">
+          <div class="keyboard-map-header">
+            <div>
+              <h2 class="card-title">Shortcut Keyboard Map</h2>
+              <p class="section-desc keyboard-map-subtitle">
+                Active hotkeys highlighted on your keyboard layout
+              </p>
+            </div>
+            <span class="keyboard-map-layout-badge" id="keyboardMapLayoutBadge"
+              >QWERTY</span
+            >
+          </div>
+          <div
+            class="keyboard-map-board"
+            id="keyboardMapBoard"
+            role="img"
+            aria-label="Visual keyboard map showing active shortcuts"
+          ></div>
+          <div class="keyboard-map-footer">
+            <div class="keyboard-map-readout" id="keyboardMapReadout">
+              Hover a highlighted key to see its shortcut
+            </div>
+            <div class="keyboard-map-legend">
+              <span class="km-legend-item"
+                ><span class="km-dot km-dot-primary"></span>Active</span
+              >
+              <span class="km-legend-item" id="kmShiftLegend"
+                ><span class="km-dot km-dot-shift"></span>Shift</span
+              >
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="shortcuts-card" id="shortcutsSection">
+          <div class="card-intro">
+            <h2>Keyboard Shortcuts</h2>
+            <p>
+              Quick hotkeys that work on all video players and on the live
+              preview above.
+            </p>
+          </div>
+
+          
+          <div class="layout-selector-bar">
+            <div class="layout-info">
+              <label for="keyboardLayoutSelect" class="layout-label"
+                >Layout:</label
+              >
+              <select
+                id="keyboardLayoutSelect"
+                class="layout-select"
+                aria-label="Keyboard Layout"
+              >
+                <option value="qwerty">QWERTY (Standard)</option>
+                <option value="azerty">AZERTY (French)</option>
+                <option value="qwertz">QWERTZ (German)</option>
+                <option value="cyrillic">Cyrillic (ЙЦУКЕН)</option>
+                <option value="arabic">Arabic (العربية)</option>
+              </select>
+            </div>
+            <button
+              id="autoDetectBtn"
+              class="btn btn-secondary btn-sm"
+              title="Detect keyboard layout using browser API"
+            >
+              Auto-Detect Layout
+            </button>
+          </div>
+
+          
+          <div class="shortcuts-grid" id="shortcutsGrid">
+            
+          </div>
+
+          
+          <div class="actions-bar">
+            <div class="left-actions">
+              <button id="resetShortcutsBtn" class="btn btn-secondary btn-sm">
+                Reset Shortcuts
+              </button>
+              <button id="clearAllShortcutsBtn" class="btn btn-danger btn-sm">
+                Clear All
+              </button>
+            </div>
+          </div>
+        </div>
+
+        
+        <div class="config-card" id="videoControlsSection">
+          <h2 class="card-title">Video Controls</h2>
+          <p class="section-desc">
+            Drag and drop or use arrows to reorder sub-controls beneath the
+            controller button. Toggle switches to enable or remove controls.
+          </p>
+          <div id="videoControlsList" class="video-controls-list">
+            
           </div>
         </div>
       </section>
@@ -2772,6 +2871,7 @@
     
     <div class="toast" id="toast">Settings saved successfully!</div>
 
+    <script src="dot-grid.js"></script>
     <script src="settings.js"></script>
     <script src="content.js"></script>
   </body>

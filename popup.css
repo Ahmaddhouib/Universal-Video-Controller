@@ -99,12 +99,14 @@ body:focus,
 }
 
 .popup-container {
+  position: relative;
+  z-index: 1;
   width: 100%;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background-color: var(--bg-dark);
+  background-color: transparent;
 }
 
 
@@ -694,13 +696,13 @@ body:focus,
 }
 
 .nav-item-tip {
-  background: rgba(234, 179, 8, 0.08);
-  border-color: rgba(234, 179, 8, 0.28);
+  background: #221e11;
+  border-color: rgba(234, 179, 8, 0.3);
   color: #facc15;
 }
 
 .nav-item-tip:hover {
-  background: rgba(234, 179, 8, 0.18);
+  background: #332a12;
   border-color: rgba(234, 179, 8, 0.55);
   box-shadow: 0 0 14px rgba(234, 179, 8, 0.25);
   color: #fef08a;
@@ -739,8 +741,8 @@ body:focus,
   gap: 7px;
   width: 100%;
   padding: 7px 24px 7px 8px;
-  background: rgba(245, 158, 11, 0.08);
-  border: 1px solid rgba(245, 158, 11, 0.22);
+  background: #221e11;
+  border: 1px solid rgba(245, 158, 11, 0.26);
   border-radius: 8px;
   text-decoration: none;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -748,7 +750,7 @@ body:focus,
 }
 
 .rate-link:hover {
-  background: rgba(245, 158, 11, 0.16);
+  background: #332a12;
   border-color: rgba(245, 158, 11, 0.45);
   box-shadow: 0 2px 12px rgba(245, 158, 11, 0.2);
 }
@@ -877,11 +879,11 @@ html.hide-popup-review-banner .rate-prompt {
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg-dark: #f8fafc;
+  --bg-dark: #edf1f5;
   --bg-main: var(--bg-dark);
-  --bg-card: #ffffff;
-  --bg-card-hover: #f1f5f9;
-  --border-color: rgba(0, 0, 0, 0.08);
+  --bg-card: #f7f9fb;
+  --bg-card-hover: #e8edf3;
+  --border-color: rgba(15, 23, 42, 0.08);
   --text-main: #0f172a;
   --text-muted: #475569;
   --text-dim: #64748b;
@@ -1092,13 +1094,24 @@ html[data-theme="light"],
 }
 
 [data-theme="light"] .rate-link {
-  background: rgba(245, 158, 11, 0.08);
-  border-color: rgba(245, 158, 11, 0.28);
+  background: #fef6e4;
+  border-color: rgba(245, 158, 11, 0.32);
   color: #b45309;
 }
 
 [data-theme="light"] .rate-link:hover {
-  background: rgba(245, 158, 11, 0.15);
+  background: #fde8c3;
+  color: #92400e;
+}
+
+[data-theme="light"] .nav-item-tip {
+  background: #fef6e4;
+  border-color: rgba(245, 158, 11, 0.38);
+  color: #b45309;
+}
+
+[data-theme="light"] .nav-item-tip:hover {
+  background: #fde8c3;
   color: #92400e;
 }
 

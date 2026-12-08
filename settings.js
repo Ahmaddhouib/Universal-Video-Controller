@@ -241,8 +241,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleFavoriteSpeed: "KeyQ",
             toggleSuperSpeed: "KeyE",
             toggleRepeat: "KeyL",
-            shortSkipForward: [ "KeyC", "ArrowRight" ],
-            shortSkipBackward: [ "KeyX", "ArrowLeft" ],
+            shortSkipForward: "KeyC",
+            shortSkipBackward: "KeyX",
             longSkipForward: "KeyV",
             longSkipBackward: "KeyZ",
             nextVideo: "KeyK",
@@ -271,8 +271,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleFavoriteSpeed: "KeyQ",
             toggleSuperSpeed: "KeyE",
             toggleRepeat: "KeyL",
-            shortSkipForward: [ "KeyC", "ArrowRight" ],
-            shortSkipBackward: [ "KeyX", "ArrowLeft" ],
+            shortSkipForward: "KeyC",
+            shortSkipBackward: "KeyX",
             longSkipForward: "KeyV",
             longSkipBackward: "KeyZ",
             nextVideo: "KeyK",
@@ -301,8 +301,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             toggleFavoriteSpeed: "KeyQ",
             toggleSuperSpeed: "KeyE",
             toggleRepeat: "KeyL",
-            shortSkipForward: [ "KeyC", "ArrowRight" ],
-            shortSkipBackward: [ "KeyX", "ArrowLeft" ],
+            shortSkipForward: "KeyC",
+            shortSkipBackward: "KeyX",
             longSkipForward: "KeyV",
             longSkipBackward: "KeyY",
             nextVideo: "KeyK",
@@ -838,9 +838,27 @@ document.addEventListener("DOMContentLoaded", async () => {
             name: "Progress Bar",
             desc: "Floating video progress bar and timeline scrubber",
             icon: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="11" width="20" height="2" rx="1"/><circle cx="9" cy="12" r="3.5"/></svg>'
+        },
+        rotate: {
+            id: "rotate",
+            name: "Rotate",
+            desc: "Rotate video 0°–360° with quick 90° and 180° buttons",
+            icon: '<svg viewBox="0 0 24 24"><path d="M15.55 5.55L11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11c-.17-1.39-.72-2.73-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02c1.39-.17 2.74-.71 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42l1.42 1.41c.9-1.16 1.45-2.5 1.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.48z"/></svg>'
+        },
+        zoom: {
+            id: "zoom",
+            name: "Zoom & Pan",
+            desc: "Zoom video up to 4× and drag to pan around the frame",
+            icon: '<svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zm2.5-4h-2v2H9v-2H7V9h2V7h1v2h2v1z"/></svg>'
+        },
+        screenshot: {
+            id: "screenshot",
+            name: "Screenshot",
+            desc: "Capture current video frame as PNG (saves & copies to clipboard)",
+            icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>'
         }
     };
-    const ALL_CONTROLS_KEYS = [ "loop", "speed", "volume", "contrast", "brightness", "saturate", "sepia", "grayscale", "blur", "hueRotate", "pip", "cinema", "progressBar", "hide", "settings" ];
+    const ALL_CONTROLS_KEYS = [ "loop", "speed", "volume", "contrast", "brightness", "saturate", "sepia", "grayscale", "blur", "hueRotate", "rotate", "zoom", "screenshot", "pip", "cinema", "progressBar", "hide", "settings" ];
     const themeCards = document.querySelectorAll(".theme-card");
     const customColorsWrap = document.getElementById("customColorsWrap");
     const buttonBgColorInput = document.getElementById("buttonBgColor");
@@ -854,6 +872,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const favoriteSpeedInput = document.getElementById("favoriteSpeed");
     const superSpeedInput = document.getElementById("superSpeed");
     const holdSpaceSpeedSwitch = document.getElementById("holdSpaceSpeedEnabled");
+    const doubleTapPlayPauseFullscreenSwitch = document.getElementById("doubleTapPlayPauseFullscreen");
     const holdSpaceSpeedRow = document.getElementById("holdSpaceSpeedRow");
     const holdSpaceSpeedInput = document.getElementById("holdSpaceSpeed");
     const persistentSpeedBoostHUDSwitch = document.getElementById("persistentSpeedBoostHUD");
@@ -1015,6 +1034,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     const segmentControl1To9Select = document.getElementById("segmentControl1To9");
     const backgroundPlaySwitch = document.getElementById("backgroundPlay");
     const focusModeScopeSelect = document.getElementById("focusModeScope");
+    const pauseAllIncludeExcludedSwitch = document.getElementById("pauseAllIncludeExcluded");
+    const muteAllIncludeExcludedSwitch = document.getElementById("muteAllIncludeExcluded");
     const cleanViewKeepSubtitlesSwitch = document.getElementById("cleanViewKeepSubtitles");
     const scrollWheelActionSelect = document.getElementById("scrollWheelAction");
     const shiftScrollWheelActionSelect = document.getElementById("shiftScrollWheelAction");
@@ -1338,7 +1359,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const previewVideo = document.getElementById("previewVideo");
     const previewPlayBtn = document.getElementById("previewPlayBtn");
     const previewTime = document.getElementById("previewTime");
-    let isInternalSaving = false;
     let lastSavedConfigSnapshot = null;
     let syncedDomainRules = {
         siteSpeeds: Object.create(null),
@@ -1352,7 +1372,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     let currentTheme = "cyberNeon";
     let excludedDomains = [];
     let siteControlsRules = [];
-    let videoControlsOrder = [ "brightness", "contrast", "loop", "cinema" ];
+    let videoControlsOrder = [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ];
+    let videoControlsFullOrder = [];
     const BLOCKED_PROTOTYPE_KEYS = new Set([ "__proto__", "constructor", "prototype", "toString", "valueOf", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString" ]);
     function toSafeDomainDict(dict) {
         const clean = Object.create(null);
@@ -1391,7 +1412,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.sync) {
                 currentConfig = {
                     theme: "cyberNeon",
-                    videoControls: [ "brightness", "contrast", "loop", "cinema" ],
+                    videoControls: [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ],
                     controllerPosition: "topLeft",
                     controlsTrigger: "hover",
                     controlsFadeInDelay: .2,
@@ -1509,6 +1530,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (shouldUpdate(holdSpaceSpeedSwitch)) {
             holdSpaceSpeedSwitch.checked = cfg.holdSpaceSpeedEnabled !== false;
         }
+        if (shouldUpdate(doubleTapPlayPauseFullscreenSwitch)) {
+            doubleTapPlayPauseFullscreenSwitch.checked = cfg.doubleTapPlayPauseFullscreen === true;
+        }
         if (shouldUpdate(holdSpaceSpeedInput)) {
             holdSpaceSpeedInput.value = clampNumber(cfg.holdSpaceSpeed, 1, 16, 2);
         }
@@ -1536,6 +1560,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             const isFocusOn = !!cfg.singleVideoFocusMode && cfg.focusModeScope !== "off";
             focusModeScopeSelect.value = !isFocusOn ? "off" : cfg.focusModeScope === "allTabs" ? "allTabs" : "samePage";
         }
+        if (shouldUpdate(pauseAllIncludeExcludedSwitch)) {
+            pauseAllIncludeExcludedSwitch.checked = cfg.pauseAllIncludeExcluded !== undefined ? cfg.pauseAllIncludeExcluded === true : cfg.globalActionsIncludeExcluded === true;
+        }
+        if (shouldUpdate(muteAllIncludeExcludedSwitch)) {
+            muteAllIncludeExcludedSwitch.checked = cfg.muteAllIncludeExcluded !== undefined ? cfg.muteAllIncludeExcluded === true : cfg.globalActionsIncludeExcluded === true;
+        }
+        updateGlobalActionShortcutDescs();
         if (shouldUpdate(cleanViewKeepSubtitlesSwitch)) cleanViewKeepSubtitlesSwitch.checked = cfg.cleanViewKeepSubtitles !== false;
         if (shouldUpdate(defaultHiddenSwitch)) defaultHiddenSwitch.checked = !!cfg.defaultHidden;
         updateHideControlsDurationState();
@@ -1582,8 +1613,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (Array.isArray(cfg.videoControls)) {
             videoControlsOrder = [ ...cfg.videoControls ];
         } else {
-            videoControlsOrder = [ "brightness", "contrast", "loop", "cinema" ];
+            videoControlsOrder = [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ];
         }
+        videoControlsFullOrder = reconcileFullControlsOrder(videoControlsOrder, cfg.videoControlsFullOrder);
         renderVideoControlsList();
         const safeOpacity = clampNumber(cfg.opacity, .3, 1, .9);
         if (shouldUpdate(opacityInput)) opacityInput.value = safeOpacity;
@@ -1718,15 +1750,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                     currentShortcuts.togglePlay = [ "Space", "NumpadEnter" ];
                     shortcutMigrationNeedsSave = true;
                 }
-                const ensureDefaultKey = (actId, defaultKey, keyToAdd) => {
-                    const keys = getKeysForAction(actId, currentShortcuts);
-                    if (keys.length === 1 && keys[0] === defaultKey) {
-                        currentShortcuts[actId] = [ defaultKey, keyToAdd ];
-                        shortcutMigrationNeedsSave = true;
-                    }
-                };
-                ensureDefaultKey("shortSkipForward", "KeyC", "ArrowRight");
-                ensureDefaultKey("shortSkipBackward", "KeyX", "ArrowLeft");
             }
             cfg.shortcutsDefaultsUpdatedV2 = true;
         }
@@ -1839,7 +1862,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             glowEnabled: glowEnabledSwitch ? glowEnabledSwitch.checked : currentConfig.glowEnabled !== false,
             showTooltips: showTooltipsSwitch ? showTooltipsSwitch.checked : currentConfig.showTooltips !== false,
             showHotkeyHUD: showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : true,
-            videoControls: Array.isArray(videoControlsOrder) ? [ ...videoControlsOrder ] : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "brightness", "contrast", "loop", "cinema" ],
+            videoControls: Array.isArray(videoControlsOrder) ? [ ...videoControlsOrder ] : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ],
             controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : currentConfig.controllerPosition || "topLeft",
             controlsTrigger: controlsTriggerSelect ? controlsTriggerSelect.value : currentConfig.controlsTrigger || "hover",
             controlsFadeInDelay: controlsFadeInDelayInput ? clampNumber(controlsFadeInDelayInput.value, 0, 2, .2) : currentConfig.controlsFadeInDelay !== undefined ? clampNumber(currentConfig.controlsFadeInDelay, 0, 2, .2) : .2,
@@ -1975,9 +1998,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave(holdSpaceSpeedSwitch.checked ? `Hold ${keyLabel} for Speed Boost enabled` : `Hold ${keyLabel} for Speed Boost disabled`);
         });
     }
+    if (doubleTapPlayPauseFullscreenSwitch) {
+        doubleTapPlayPauseFullscreenSwitch.addEventListener("change", () => {
+            triggerAutoSave(doubleTapPlayPauseFullscreenSwitch.checked ? "Double-Press to Fullscreen enabled" : "Double-Press to Fullscreen disabled");
+        });
+    }
     if (persistentSpeedBoostHUDSwitch) {
         persistentSpeedBoostHUDSwitch.addEventListener("change", () => {
-            triggerAutoSave(persistentSpeedBoostHUDSwitch.checked ? "Keep HUD while holding speed enabled" : "Keep HUD while holding speed disabled");
+            triggerAutoSave(persistentSpeedBoostHUDSwitch.checked ? "Keep HUD while holding keys enabled" : "Keep HUD while holding keys disabled");
         });
     }
     if (autoMinimizeSwitch) {
@@ -2165,26 +2193,36 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (e.key === "Enter") addDomainBtn.click();
         });
     }
-    let draggedControlIdx = null;
-    function getOrderedControlsList() {
-        const active = Array.isArray(videoControlsOrder) ? videoControlsOrder : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "brightness", "contrast", "loop", "cinema" ];
+    function reconcileFullControlsOrder(activeList, storedFullList) {
+        const active = Array.isArray(activeList) ? activeList.filter(id => !!CONTROLS_META[id]) : [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ];
         const activeSet = new Set(active);
-        const result = [];
-        active.forEach(id => {
-            if (CONTROLS_META[id]) result.push({
-                id: id,
-                enabled: true
+        const disabled = [];
+        const seenDisabled = new Set;
+        if (Array.isArray(storedFullList) && storedFullList.length > 0) {
+            storedFullList.forEach(id => {
+                if (CONTROLS_META[id] && !activeSet.has(id) && !seenDisabled.has(id)) {
+                    seenDisabled.add(id);
+                    disabled.push(id);
+                }
             });
-        });
+        }
         ALL_CONTROLS_KEYS.forEach(id => {
-            if (!activeSet.has(id)) {
-                result.push({
-                    id: id,
-                    enabled: false
-                });
+            if (!activeSet.has(id) && !seenDisabled.has(id)) {
+                seenDisabled.add(id);
+                disabled.push(id);
             }
         });
-        return result;
+        return [ ...active, ...disabled ];
+    }
+    function getOrderedControlsList() {
+        const active = Array.isArray(videoControlsOrder) ? videoControlsOrder : Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ];
+        const activeSet = new Set(active);
+        const full = reconcileFullControlsOrder(active, videoControlsFullOrder);
+        videoControlsFullOrder = full;
+        return full.map(id => ({
+            id: id,
+            enabled: activeSet.has(id)
+        }));
     }
     function renderVideoControlsList() {
         if (!videoControlsListEl) return;
@@ -2224,10 +2262,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (!meta) return;
             const item = document.createElement("div");
             item.className = "video-control-item";
-            item.draggable = true;
             item.dataset.id = ctrl.id;
             item.dataset.index = String(idx);
-            item.innerHTML = `\n        <div class="video-control-left">\n          <div class="video-control-drag-handle" title="Drag to reorder">\n            <svg viewBox="0 0 24 24"><path d="M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8-12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" fill="currentColor"/></svg>\n          </div>\n          <div class="video-control-order-btns">\n            <button type="button" class="video-control-order-btn order-up" data-id="${ctrl.id}" data-idx="${idx}" title="Move up" aria-label="Move ${meta.name} up" ${idx === 0 ? "disabled" : ""}>▲</button>\n            <button type="button" class="video-control-order-btn order-down" data-id="${ctrl.id}" data-idx="${idx}" title="Move down" aria-label="Move ${meta.name} down" ${idx === list.length - 1 ? "disabled" : ""}>▼</button>\n          </div>\n          <div class="video-control-icon">\n            ${meta.icon}\n          </div>\n          <div class="video-control-details">\n            <div class="video-control-name-row">\n              <span class="video-control-name">${meta.name}</span>\n              <span class="video-control-badge ${ctrl.enabled ? "" : "removed"}">${ctrl.enabled ? "Enabled" : "Removed"}</span>\n            </div>\n            <span class="video-control-desc">${meta.desc}</span>\n          </div>\n        </div>\n        <div class="video-control-right">\n          <label class="switch">\n            <input type="checkbox" class="video-control-toggle" data-id="${ctrl.id}" ${ctrl.enabled ? "checked" : ""} aria-label="Toggle ${meta.name} control" role="switch" aria-checked="${ctrl.enabled ? "true" : "false"}" />\n            <span class="slider"></span>\n          </label>\n        </div>\n      `;
+            const canMoveUp = idx > 0 && list[idx - 1].enabled === ctrl.enabled;
+            const canMoveDown = idx < list.length - 1 && list[idx + 1].enabled === ctrl.enabled;
+            item.innerHTML = `\n        <div class="video-control-left">\n          <div class="video-control-drag-handle" title="Drag to reorder">\n            <svg viewBox="0 0 24 24"><path d="M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8-12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" fill="currentColor"/></svg>\n          </div>\n          <div class="video-control-order-btns">\n            <button type="button" class="video-control-order-btn order-up" data-id="${ctrl.id}" data-idx="${idx}" title="Move up" aria-label="Move ${meta.name} up" ${!canMoveUp ? "disabled" : ""}>▲</button>\n            <button type="button" class="video-control-order-btn order-down" data-id="${ctrl.id}" data-idx="${idx}" title="Move down" aria-label="Move ${meta.name} down" ${!canMoveDown ? "disabled" : ""}>▼</button>\n          </div>\n          <div class="video-control-icon">\n            ${meta.icon}\n          </div>\n          <div class="video-control-details">\n            <div class="video-control-name-row">\n              <span class="video-control-name">${meta.name}</span>\n              <span class="video-control-badge ${ctrl.enabled ? "" : "removed"}">${ctrl.enabled ? "Enabled" : "Removed"}</span>\n            </div>\n            <span class="video-control-desc">${meta.desc}</span>\n          </div>\n        </div>\n        <div class="video-control-right">\n          <label class="switch">\n            <input type="checkbox" class="video-control-toggle" data-id="${ctrl.id}" ${ctrl.enabled ? "checked" : ""} aria-label="Toggle ${meta.name} control" role="switch" aria-checked="${ctrl.enabled ? "true" : "false"}" />\n            <span class="slider"></span>\n          </label>\n        </div>\n      `;
             videoControlsListEl.appendChild(item);
         });
         attachVideoControlsEvents();
@@ -2248,7 +2287,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
                 if (elToFocus && typeof elToFocus.focus === "function") {
                     try {
-                        elToFocus.focus();
+                        elToFocus.focus({
+                            preventScroll: true
+                        });
                     } catch (err) {}
                 }
             }
@@ -2263,12 +2304,16 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const isUp = btn.classList.contains("order-up");
                 const list = getOrderedControlsList();
                 const targetIdx = isUp ? idx - 1 : idx + 1;
-                if (targetIdx < 0 || targetIdx >= list.length) return;
+                if (targetIdx < 0 || targetIdx >= list.length || list[idx].enabled !== list[targetIdx].enabled) {
+                    return;
+                }
                 const temp = list[idx];
                 list[idx] = list[targetIdx];
                 list[targetIdx] = temp;
+                videoControlsFullOrder = list.map(c => c.id);
                 videoControlsOrder = list.filter(c => c.enabled).map(c => c.id);
                 currentConfig.videoControls = [ ...videoControlsOrder ];
+                currentConfig.videoControlsFullOrder = [ ...videoControlsFullOrder ];
                 renderVideoControlsList();
                 notifyLiveTheme();
                 scheduleAutoSave(300, "Video Controls reordered");
@@ -2281,41 +2326,154 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const list = getOrderedControlsList();
                 const item = list.find(c => c.id === id);
                 if (item) item.enabled = toggle.checked;
+                videoControlsFullOrder = list.map(c => c.id);
                 videoControlsOrder = list.filter(c => c.enabled).map(c => c.id);
                 currentConfig.videoControls = [ ...videoControlsOrder ];
+                currentConfig.videoControlsFullOrder = [ ...videoControlsFullOrder ];
                 renderVideoControlsList();
                 notifyLiveTheme();
                 const meta = CONTROLS_META[id];
                 scheduleAutoSave(300, toggle.checked ? `${meta ? meta.name : id} added to Video Controls` : `${meta ? meta.name : id} removed from Video Controls`);
             });
         });
+        const flipSwap = (dragged, sibling, insertBeforeSibling) => {
+            const siblingBeforeTop = sibling.getBoundingClientRect().top;
+            dragged.style.transform = "";
+            const dragBeforeTop = dragged.getBoundingClientRect().top;
+            if (insertBeforeSibling) {
+                videoControlsListEl.insertBefore(dragged, sibling);
+            } else {
+                videoControlsListEl.insertBefore(sibling, dragged);
+            }
+            const dragAfterTop = dragged.getBoundingClientRect().top;
+            const siblingAfterTop = sibling.getBoundingClientRect().top;
+            const siblingDelta = siblingBeforeTop - siblingAfterTop;
+            if (Math.abs(siblingDelta) > .5) {
+                sibling.style.transition = "none";
+                sibling.style.transform = `translateY(${siblingDelta}px)`;
+                void sibling.offsetHeight;
+                sibling.style.transition = "transform 0.18s cubic-bezier(0.2, 0.9, 0.2, 1)";
+                sibling.style.transform = "";
+                setTimeout(() => {
+                    sibling.style.transition = "";
+                }, 200);
+            }
+            return dragAfterTop - dragBeforeTop;
+        };
         const items = videoControlsListEl.querySelectorAll(".video-control-item");
         items.forEach(item => {
-            item.addEventListener("dragstart", e => {
-                draggedControlIdx = parseInt(item.dataset.index, 10);
-                item.classList.add("is-dragging");
-                e.dataTransfer.effectAllowed = "move";
-            });
-            item.addEventListener("dragend", () => {
-                item.classList.remove("is-dragging");
-                draggedControlIdx = null;
-            });
-            item.addEventListener("dragover", e => {
+            item.addEventListener("pointerdown", e => {
+                if (e.button !== 0) return;
+                if (e.target.closest(".switch") || e.target.closest("input") || e.target.closest(".video-control-order-btn")) {
+                    return;
+                }
                 e.preventDefault();
-                e.dataTransfer.dropEffect = "move";
-            });
-            item.addEventListener("drop", e => {
-                e.preventDefault();
-                const targetIndex = parseInt(item.dataset.index, 10);
-                if (draggedControlIdx === null || draggedControlIdx === targetIndex) return;
-                const list = getOrderedControlsList();
-                const [moved] = list.splice(draggedControlIdx, 1);
-                list.splice(targetIndex, 0, moved);
-                videoControlsOrder = list.filter(c => c.enabled).map(c => c.id);
-                currentConfig.videoControls = [ ...videoControlsOrder ];
-                renderVideoControlsList();
-                notifyLiveTheme();
-                scheduleAutoSave(300, "Video Controls reordered");
+                const pointerId = e.pointerId;
+                let hasCapture = false;
+                try {
+                    if (videoControlsListEl && typeof videoControlsListEl.setPointerCapture === "function") {
+                        videoControlsListEl.setPointerCapture(pointerId);
+                        hasCapture = true;
+                    }
+                } catch (err) {}
+                const startX = e.clientX;
+                const startY = e.clientY;
+                let anchorY = e.clientY;
+                let isDragging = false;
+                let didReorder = false;
+                const isItemEnabled = el => {
+                    const t = el && el.querySelector(".video-control-toggle");
+                    return !!(t && t.checked);
+                };
+                const draggedEnabled = isItemEnabled(item);
+                let dragEnded = false;
+                const onVisChange = () => {
+                    if (document.hidden) onUp();
+                };
+                const onMove = ev => {
+                    if (typeof ev.pointerId === "number" && ev.pointerId !== pointerId) return;
+                    if (!item.isConnected) {
+                        onUp();
+                        return;
+                    }
+                    if (ev.pointerType === "mouse" && ev.buttons === 0) {
+                        onUp();
+                        return;
+                    }
+                    if (!isDragging) {
+                        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) {
+                            return;
+                        }
+                        isDragging = true;
+                        item.classList.add("is-dragging");
+                    }
+                    const prev = item.previousElementSibling;
+                    if (prev && prev.classList.contains("video-control-item") && isItemEnabled(prev) === draggedEnabled) {
+                        const pRect = prev.getBoundingClientRect();
+                        if (ev.clientY < pRect.top + pRect.height / 2) {
+                            anchorY += flipSwap(item, prev, true);
+                            didReorder = true;
+                        }
+                    }
+                    const next = item.nextElementSibling;
+                    if (next && next.classList.contains("video-control-item") && isItemEnabled(next) === draggedEnabled) {
+                        const nRect = next.getBoundingClientRect();
+                        if (ev.clientY > nRect.top + nRect.height / 2) {
+                            anchorY += flipSwap(item, next, false);
+                            didReorder = true;
+                        }
+                    }
+                    const offsetY = ev.clientY - anchorY;
+                    item.style.transform = `translateY(${offsetY.toFixed(1)}px) scale(1.02)`;
+                };
+                const onUp = upEv => {
+                    if (upEv && typeof upEv.pointerId === "number" && upEv.pointerId !== pointerId) return;
+                    if (dragEnded) return;
+                    dragEnded = true;
+                    if (hasCapture && videoControlsListEl) {
+                        try {
+                            if (!videoControlsListEl.hasPointerCapture || videoControlsListEl.hasPointerCapture(pointerId)) {
+                                videoControlsListEl.releasePointerCapture(pointerId);
+                            }
+                        } catch (err) {}
+                        hasCapture = false;
+                    }
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                    window.removeEventListener("pointercancel", onUp);
+                    window.removeEventListener("mouseup", onUp);
+                    window.removeEventListener("blur", onUp);
+                    document.removeEventListener("visibilitychange", onVisChange);
+                    if (!isDragging) return;
+                    item.style.transition = "transform 0.16s cubic-bezier(0.2, 0.9, 0.2, 1)";
+                    item.style.transform = "";
+                    if (didReorder && item.isConnected) {
+                        const allItems = Array.from(videoControlsListEl.querySelectorAll(".video-control-item"));
+                        videoControlsFullOrder = allItems.map(el => el.dataset.id).filter(Boolean);
+                        const newEnabledOrder = allItems.filter(el => {
+                            const t = el.querySelector(".video-control-toggle");
+                            return t && t.checked;
+                        }).map(el => el.dataset.id).filter(Boolean);
+                        videoControlsOrder = newEnabledOrder;
+                        currentConfig.videoControls = [ ...videoControlsOrder ];
+                        currentConfig.videoControlsFullOrder = [ ...videoControlsFullOrder ];
+                        notifyLiveTheme();
+                        scheduleAutoSave(300, "Video Controls reordered");
+                    }
+                    setTimeout(() => {
+                        item.classList.remove("is-dragging");
+                        item.style.transition = "";
+                        if (didReorder && item.isConnected) {
+                            renderVideoControlsList();
+                        }
+                    }, 165);
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
+                window.addEventListener("pointercancel", onUp);
+                window.addEventListener("mouseup", onUp);
+                window.addEventListener("blur", onUp);
+                document.addEventListener("visibilitychange", onVisChange);
             });
         });
     }
@@ -2964,6 +3122,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             favoriteSpeed: favoriteSpeedInput ? clampNumber(favoriteSpeedInput.value, .1, 16, 1.5) : clampNumber(latestConfig.favoriteSpeed, .1, 16, 1.5),
             superSpeed: superSpeedInput ? clampNumber(superSpeedInput.value, .1, 16, 2.5) : clampNumber(latestConfig.superSpeed, .1, 16, 2.5),
             holdSpaceSpeedEnabled: holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true,
+            doubleTapPlayPauseFullscreen: doubleTapPlayPauseFullscreenSwitch ? doubleTapPlayPauseFullscreenSwitch.checked : false,
             holdSpaceSpeed: holdSpaceSpeedInput ? clampNumber(holdSpaceSpeedInput.value, 1, 16, 2) : clampNumber(latestConfig.holdSpaceSpeed, 1, 16, 2),
             persistentSpeedBoostHUD: persistentSpeedBoostHUDSwitch ? persistentSpeedBoostHUDSwitch.checked : true,
             shortSkipDuration: shortSkipInput ? clampNumber(shortSkipInput.value, 1, 60, 5, true) : clampNumber(latestConfig.shortSkipDuration, 1, 60, 5, true),
@@ -2981,6 +3140,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             defaultVolumeEnabled: defaultVolumeEnabledSwitch ? defaultVolumeEnabledSwitch.checked : !!latestConfig.defaultVolumeEnabled,
             defaultVolume: defaultVolumeInput ? clampNumber(defaultVolumeInput.value, 0, volumeBoostSwitch && volumeBoostSwitch.checked ? 600 : 100, 100) / 100 : clampNumber(latestConfig.defaultVolume !== undefined ? latestConfig.defaultVolume * 100 : 100, 0, 600, 100) / 100,
             videoControls: [ ...videoControlsOrder ],
+            videoControlsFullOrder: [ ...videoControlsFullOrder ],
             controllerPosition: controllerPositionSelect ? controllerPositionSelect.value : latestConfig.controllerPosition || "topLeft",
             resetPositionOnHide: resetPositionOnHideSwitch ? resetPositionOnHideSwitch.checked : true,
             controlsTrigger: controlsTriggerSelect ? controlsTriggerSelect.value : latestConfig.controlsTrigger || "hover",
@@ -2991,6 +3151,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             backgroundPlay: backgroundPlaySwitch ? backgroundPlaySwitch.checked : true,
             singleVideoFocusMode: focusModeScopeSelect ? focusModeScopeSelect.value !== "off" : false,
             focusModeScope: focusModeScopeSelect ? focusModeScopeSelect.value === "allTabs" ? "allTabs" : focusModeScopeSelect.value === "samePage" ? "samePage" : "off" : "off",
+            pauseAllIncludeExcluded: pauseAllIncludeExcludedSwitch ? pauseAllIncludeExcludedSwitch.checked : false,
+            muteAllIncludeExcluded: muteAllIncludeExcludedSwitch ? muteAllIncludeExcludedSwitch.checked : false,
             cleanViewKeepSubtitles: cleanViewKeepSubtitlesSwitch ? cleanViewKeepSubtitlesSwitch.checked : true,
             opacity: opacityInput ? clampNumber(opacityInput.value, .3, 1, .9) : clampNumber(latestConfig.opacity, .3, 1, .9),
             overlaySize: overlaySizeInput ? clampNumber(overlaySizeInput.value, .6, 1.5, 1) : clampNumber(latestConfig.overlaySize, .6, 1.5, 1),
@@ -3079,7 +3241,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         let saveError = null;
         let fallbackReason = null;
         try {
-            isInternalSaving = true;
             if (typeof chrome !== "undefined" && chrome.storage) {
                 const byteLen = getConfigByteLength({
                     config: cleanUpdated
@@ -3140,9 +3301,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             saveError = e;
             console.error("Failed to save settings:", e);
         } finally {
-            setTimeout(() => {
-                isInternalSaving = false;
-            }, 100);
             isSavingInProgress = false;
             if (pendingSaveRequest) {
                 const nextToast = pendingSaveRequest.customToastMsg;
@@ -3610,6 +3768,36 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave(backgroundPlaySwitch.checked ? "Background Playback enabled" : "Background Playback disabled");
         });
     }
+    function updateGlobalActionShortcutDescs() {
+        const pauseInc = pauseAllIncludeExcludedSwitch ? pauseAllIncludeExcludedSwitch.checked : currentConfig.pauseAllIncludeExcluded === true;
+        const muteInc = muteAllIncludeExcludedSwitch ? muteAllIncludeExcludedSwitch.checked : currentConfig.muteAllIncludeExcluded === true;
+        const pauseDef = ACTIONS.find(d => d.id === "pauseAllVideos");
+        const muteDef = ACTIONS.find(d => d.id === "muteAllVideos");
+        if (pauseDef) {
+            pauseDef.desc = `Pause every playing video across active tabs ${pauseInc ? "(includes excluded sites)" : "(ignored on excluded sites)"}`;
+        }
+        if (muteDef) {
+            muteDef.desc = `Mute every unmuted video across active tabs ${muteInc ? "(includes excluded sites)" : "(ignored on excluded sites)"}`;
+        }
+        if (shortcutsGrid) {
+            const pauseRow = shortcutsGrid.querySelector('.shortcut-row[data-action-id="pauseAllVideos"] .action-desc');
+            if (pauseRow && pauseDef) pauseRow.textContent = pauseDef.desc;
+            const muteRow = shortcutsGrid.querySelector('.shortcut-row[data-action-id="muteAllVideos"] .action-desc');
+            if (muteRow && muteDef) muteRow.textContent = muteDef.desc;
+        }
+    }
+    if (pauseAllIncludeExcludedSwitch) {
+        pauseAllIncludeExcludedSwitch.addEventListener("change", () => {
+            updateGlobalActionShortcutDescs();
+            triggerAutoSave(pauseAllIncludeExcludedSwitch.checked ? "Pause All now includes excluded sites" : "Pause All now ignores excluded sites");
+        });
+    }
+    if (muteAllIncludeExcludedSwitch) {
+        muteAllIncludeExcludedSwitch.addEventListener("change", () => {
+            updateGlobalActionShortcutDescs();
+            triggerAutoSave(muteAllIncludeExcludedSwitch.checked ? "Mute All now includes excluded sites" : "Mute All now ignores excluded sites");
+        });
+    }
     if (focusModeScopeSelect) {
         focusModeScopeSelect.addEventListener("change", () => {
             const v = focusModeScopeSelect.value;
@@ -3705,6 +3893,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         if (Array.isArray(cleanCfg.videoControls)) {
                             videoControlsOrder = [ ...cleanCfg.videoControls ];
                         }
+                        videoControlsFullOrder = [];
                         applyConfigToUI(currentConfig);
                         showToast("Reset to default settings!");
                     } catch (err) {
@@ -3900,6 +4089,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (descSpaceSpeedEl) descSpaceSpeedEl.textContent = displayPlayPauseKey;
         const descSpaceSpeedValEl = document.getElementById("spaceSpeedKeyDescVal");
         if (descSpaceSpeedValEl) descSpaceSpeedValEl.textContent = displayPlayPauseKey;
+        const descDoubleTapPlayEl = document.getElementById("doubleTapPlayKeyDesc");
+        if (descDoubleTapPlayEl) descDoubleTapPlayEl.textContent = displayPlayPauseKey;
         const displaySuperKey = formatActionKeysForDesc("toggleSuperSpeed", currentLayout);
         const descSuperEl = document.getElementById("superSpeedKeyDesc");
         if (descSuperEl) descSuperEl.textContent = displaySuperKey;
@@ -5224,7 +5415,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const isValid = importedCfg && typeof importedCfg === "object" && !Array.isArray(importedCfg) && knownKeys.some(k => Object.prototype.hasOwnProperty.call(importedCfg, k));
                 const isPlainObject = v => Boolean(v && typeof v === "object" && !Array.isArray(v));
                 const hasValidTypes = (() => {
-                    const arrayFields = [ "videoControls", "excludedDomains", "autoScrollShortsCustom", "siteControlsRules" ];
+                    const arrayFields = [ "videoControls", "videoControlsFullOrder", "excludedDomains", "autoScrollShortsCustom", "siteControlsRules" ];
                     for (const key of arrayFields) {
                         if (Object.prototype.hasOwnProperty.call(importedCfg, key) && !Array.isArray(importedCfg[key])) {
                             return false;
@@ -5264,7 +5455,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     return val;
                 };
                 const sanitizedImported = stripDangerousKeys(importedCfg);
-                [ "videoControls", "excludedDomains", "autoScrollShortsCustom", "siteControlsRules" ].forEach(key => {
+                [ "videoControls", "videoControlsFullOrder", "excludedDomains", "autoScrollShortsCustom", "siteControlsRules" ].forEach(key => {
                     if (Array.isArray(sanitizedImported[key])) {
                         sanitizedImported[key] = sanitizedImported[key].filter(item => typeof item === "string");
                     }
@@ -5385,6 +5576,304 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (aboutChromeStoreLink && aboutFirefoxStoreLink) {
         aboutChromeStoreLink.hidden = !isFirefoxEnv;
         aboutFirefoxStoreLink.hidden = isFirefoxEnv;
+    }
+    const stickyPreviewCard = document.getElementById("stickyPreviewCard");
+    const previewDragHandle = document.getElementById("previewDragHandle");
+    const previewPinBtn = document.getElementById("previewPinBtn");
+    const previewPinText = document.getElementById("previewPinText");
+    if (stickyPreviewCard && previewPinBtn) {
+        let isPreviewPinned = true;
+        let isPreviewFloating = false;
+        let floatPlaceholder = null;
+        let naturalFullHeight = 0;
+        try {
+            const savedPin = localStorage.getItem("gvc_preview_pinned");
+            if (savedPin === "false") isPreviewPinned = false;
+        } catch (e) {}
+        const dockPreviewCard = () => {
+            if (!isPreviewFloating) return;
+            isPreviewFloating = false;
+            stickyPreviewCard.classList.remove("is-floating", "is-dragging", "is-resizing");
+            stickyPreviewCard.style.left = "";
+            stickyPreviewCard.style.top = "";
+            stickyPreviewCard.style.width = "";
+            stickyPreviewCard.style.marginBottom = "";
+            if (floatPlaceholder && floatPlaceholder.parentNode) {
+                floatPlaceholder.parentNode.removeChild(floatPlaceholder);
+            }
+            floatPlaceholder = null;
+            window.dispatchEvent(new Event("scroll"));
+        };
+        const detachToFloating = () => {
+            if (isPreviewFloating) return;
+            const rect = stickyPreviewCard.getBoundingClientRect();
+            floatPlaceholder = document.createElement("div");
+            floatPlaceholder.className = "preview-float-placeholder";
+            floatPlaceholder.style.height = `${naturalFullHeight || rect.height}px`;
+            stickyPreviewCard.style.marginBottom = "";
+            stickyPreviewCard.parentNode.insertBefore(floatPlaceholder, stickyPreviewCard);
+            isPreviewFloating = true;
+            isPreviewPinned = true;
+            try {
+                localStorage.setItem("gvc_preview_pinned", "true");
+            } catch (err) {}
+            stickyPreviewCard.style.width = `${rect.width}px`;
+            stickyPreviewCard.style.left = `${rect.left}px`;
+            stickyPreviewCard.style.top = `${rect.top}px`;
+            stickyPreviewCard.classList.add("is-floating", "is-pinned");
+            stickyPreviewCard.classList.remove("is-stuck");
+            previewPinBtn.classList.add("is-pinned");
+            previewPinBtn.setAttribute("aria-pressed", "true");
+            if (previewPinText) previewPinText.textContent = "Pinned";
+        };
+        const clampFloatingPosition = (left, top) => {
+            const w = stickyPreviewCard.offsetWidth || 400;
+            const h = stickyPreviewCard.offsetHeight || 260;
+            const maxX = Math.max(8, window.innerWidth - w - 8);
+            const maxY = Math.max(8, window.innerHeight - h - 8);
+            return {
+                x: Math.max(8, Math.min(maxX, left)),
+                y: Math.max(8, Math.min(maxY, top))
+            };
+        };
+        const syncPreviewPinUI = () => {
+            if (!isPreviewPinned) dockPreviewCard();
+            stickyPreviewCard.classList.toggle("is-pinned", isPreviewPinned);
+            if (!isPreviewPinned) {
+                stickyPreviewCard.classList.remove("is-stuck");
+                stickyPreviewCard.style.marginBottom = "";
+            }
+            previewPinBtn.classList.toggle("is-pinned", isPreviewPinned);
+            previewPinBtn.setAttribute("aria-pressed", String(isPreviewPinned));
+            previewPinBtn.title = isPreviewPinned ? "Unpin preview from following scroll" : "Pin preview to follow scroll";
+            if (previewPinText) {
+                previewPinText.textContent = isPreviewPinned ? "Pinned" : "Pin";
+            }
+            window.dispatchEvent(new Event("scroll"));
+        };
+        let stuckRaf = 0;
+        const updateStuckShadow = () => {
+            stuckRaf = 0;
+            if (!isPreviewPinned || isPreviewFloating) {
+                stickyPreviewCard.classList.remove("is-stuck");
+                stickyPreviewCard.style.marginBottom = "";
+                return;
+            }
+            let prevSibling = stickyPreviewCard.previousElementSibling;
+            while (prevSibling && (prevSibling.hidden || prevSibling.style.display === "none" || prevSibling.offsetHeight === 0)) {
+                prevSibling = prevSibling.previousElementSibling;
+            }
+            const shouldBeStuck = prevSibling ? prevSibling.getBoundingClientRect().bottom + 24 <= 88 : stickyPreviewCard.getBoundingClientRect().top <= 88;
+            const wasStuck = stickyPreviewCard.classList.contains("is-stuck");
+            if (!wasStuck) {
+                const h = stickyPreviewCard.offsetHeight;
+                if (h > 100) naturalFullHeight = h;
+            }
+            if (shouldBeStuck !== wasStuck) {
+                stickyPreviewCard.classList.toggle("is-stuck", shouldBeStuck);
+                if (shouldBeStuck && naturalFullHeight > 0) {
+                    const compactH = stickyPreviewCard.offsetHeight;
+                    const diff = Math.max(0, naturalFullHeight - compactH);
+                    stickyPreviewCard.style.marginBottom = diff > 0 ? `${diff}px` : "";
+                } else {
+                    stickyPreviewCard.style.marginBottom = "";
+                }
+                requestAnimationFrame(() => window.dispatchEvent(new Event("scroll")));
+            }
+        };
+        window.addEventListener("scroll", () => {
+            if (!stuckRaf) stuckRaf = requestAnimationFrame(updateStuckShadow);
+        }, {
+            passive: true
+        });
+        window.addEventListener("resize", () => {
+            if (!isPreviewFloating) return;
+            const maxW = Math.max(280, Math.min(920, window.innerWidth - 24));
+            const curW = parseFloat(stickyPreviewCard.style.width) || stickyPreviewCard.offsetWidth || 400;
+            if (curW > maxW) {
+                stickyPreviewCard.style.width = `${Math.round(maxW)}px`;
+            }
+            const curX = parseFloat(stickyPreviewCard.style.left) || 8;
+            const curY = parseFloat(stickyPreviewCard.style.top) || 86;
+            const clamped = clampFloatingPosition(curX, curY);
+            stickyPreviewCard.style.left = `${clamped.x}px`;
+            stickyPreviewCard.style.top = `${clamped.y}px`;
+            window.dispatchEvent(new Event("scroll"));
+        });
+        if (previewDragHandle) {
+            let dragActive = false;
+            let didDrag = false;
+            let startX = 0;
+            let startY = 0;
+            let origLeft = 0;
+            let origTop = 0;
+            let dragSyncRaf = 0;
+            const onDragMove = e => {
+                if (!dragActive) return;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                if (!didDrag && Math.hypot(dx, dy) < 4) return;
+                if (!didDrag) {
+                    didDrag = true;
+                    if (!isPreviewFloating) {
+                        const rect = stickyPreviewCard.getBoundingClientRect();
+                        const wasCompact = stickyPreviewCard.classList.contains("is-stuck");
+                        const targetW = wasCompact ? rect.width : Math.max(280, Math.round(rect.width * .6));
+                        origLeft = wasCompact ? rect.left : Math.max(8, Math.min(window.innerWidth - targetW - 8, startX - targetW / 2));
+                        origTop = rect.top;
+                        floatPlaceholder = document.createElement("div");
+                        floatPlaceholder.className = "preview-float-placeholder";
+                        floatPlaceholder.style.height = `${naturalFullHeight || rect.height}px`;
+                        stickyPreviewCard.style.marginBottom = "";
+                        stickyPreviewCard.parentNode.insertBefore(floatPlaceholder, stickyPreviewCard);
+                        isPreviewFloating = true;
+                        isPreviewPinned = true;
+                        try {
+                            localStorage.setItem("gvc_preview_pinned", "true");
+                        } catch (err) {}
+                        stickyPreviewCard.style.width = `${targetW}px`;
+                        stickyPreviewCard.classList.add("is-floating", "is-pinned");
+                        stickyPreviewCard.classList.remove("is-stuck");
+                        previewPinBtn.classList.add("is-pinned");
+                        previewPinBtn.setAttribute("aria-pressed", "true");
+                        if (previewPinText) previewPinText.textContent = "Pinned";
+                    }
+                    stickyPreviewCard.classList.add("is-dragging");
+                }
+                const clamped = clampFloatingPosition(origLeft + dx, origTop + dy);
+                stickyPreviewCard.style.left = `${clamped.x}px`;
+                stickyPreviewCard.style.top = `${clamped.y}px`;
+                if (!dragSyncRaf) {
+                    dragSyncRaf = requestAnimationFrame(() => {
+                        dragSyncRaf = 0;
+                        window.dispatchEvent(new Event("scroll"));
+                    });
+                }
+            };
+            const onDragEnd = () => {
+                if (!dragActive) return;
+                dragActive = false;
+                if (dragSyncRaf) {
+                    cancelAnimationFrame(dragSyncRaf);
+                    dragSyncRaf = 0;
+                }
+                stickyPreviewCard.classList.remove("is-dragging");
+                window.removeEventListener("pointermove", onDragMove);
+                window.removeEventListener("pointerup", onDragEnd);
+                window.removeEventListener("pointercancel", onDragEnd);
+                if (didDrag) {
+                    window.dispatchEvent(new Event("scroll"));
+                }
+            };
+            previewDragHandle.addEventListener("pointerdown", e => {
+                if (e.button !== 0 || window.innerWidth <= 1024) return;
+                if (e.target.closest("button")) return;
+                dragActive = true;
+                didDrag = false;
+                startX = e.clientX;
+                startY = e.clientY;
+                const rect = stickyPreviewCard.getBoundingClientRect();
+                origLeft = rect.left;
+                origTop = rect.top;
+                window.addEventListener("pointermove", onDragMove);
+                window.addEventListener("pointerup", onDragEnd);
+                window.addEventListener("pointercancel", onDragEnd);
+            });
+            previewDragHandle.addEventListener("dblclick", e => {
+                if (e.target.closest("button")) return;
+                if (isPreviewFloating) {
+                    dockPreviewCard();
+                    updateStuckShadow();
+                }
+            });
+        }
+        const resizeHandles = stickyPreviewCard.querySelectorAll(".preview-resize-handle");
+        resizeHandles.forEach(handle => {
+            handle.addEventListener("pointerdown", e => {
+                if (e.button !== 0 || !isPreviewPinned) return;
+                e.preventDefault();
+                e.stopPropagation();
+                detachToFloating();
+                const dir = handle.dataset.dir || "se";
+                const isLeft = dir === "nw" || dir === "sw";
+                const isTop = dir === "nw" || dir === "ne";
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const startRect = stickyPreviewCard.getBoundingClientRect();
+                const origW = startRect.width;
+                const origRight = startRect.right;
+                const origBottom = startRect.bottom;
+                const origLeft = startRect.left;
+                const origTop = startRect.top;
+                let resizeRaf = 0;
+                stickyPreviewCard.classList.add("is-dragging", "is-resizing");
+                const onResizeMove = ev => {
+                    const dx = ev.clientX - startX;
+                    const dy = ev.clientY - startY;
+                    const deltaX = isLeft ? -dx : dx;
+                    const deltaY = isTop ? -dy : dy;
+                    const delta = Math.abs(deltaX) >= Math.abs(deltaY) ? deltaX : deltaY * (16 / 9);
+                    const minW = 280;
+                    const maxW = Math.min(920, window.innerWidth - 24);
+                    const nextW = Math.max(minW, Math.min(maxW, origW + delta));
+                    stickyPreviewCard.style.width = `${Math.round(nextW)}px`;
+                    const afterH = stickyPreviewCard.offsetHeight || startRect.height;
+                    let nextLeft = isLeft ? origRight - nextW : origLeft;
+                    let nextTop = isTop ? origBottom - afterH : origTop;
+                    const clamped = clampFloatingPosition(nextLeft, nextTop);
+                    stickyPreviewCard.style.left = `${Math.round(clamped.x)}px`;
+                    stickyPreviewCard.style.top = `${Math.round(clamped.y)}px`;
+                    if (!resizeRaf) {
+                        resizeRaf = requestAnimationFrame(() => {
+                            resizeRaf = 0;
+                            window.dispatchEvent(new Event("scroll"));
+                        });
+                    }
+                };
+                const onResizeEnd = () => {
+                    if (resizeRaf) {
+                        cancelAnimationFrame(resizeRaf);
+                        resizeRaf = 0;
+                    }
+                    stickyPreviewCard.classList.remove("is-dragging", "is-resizing");
+                    window.removeEventListener("pointermove", onResizeMove);
+                    window.removeEventListener("pointerup", onResizeEnd);
+                    window.removeEventListener("pointercancel", onResizeEnd);
+                    window.dispatchEvent(new Event("scroll"));
+                };
+                window.addEventListener("pointermove", onResizeMove);
+                window.addEventListener("pointerup", onResizeEnd);
+                window.addEventListener("pointercancel", onResizeEnd);
+            });
+        });
+        previewPinBtn.addEventListener("click", () => {
+            isPreviewPinned = !isPreviewPinned;
+            try {
+                localStorage.setItem("gvc_preview_pinned", String(isPreviewPinned));
+            } catch (e) {}
+            syncPreviewPinUI();
+            updateStuckShadow();
+        });
+        syncPreviewPinUI();
+        updateStuckShadow();
+    }
+    const previewDragTip = document.getElementById("previewDragTip");
+    const dismissPreviewDragTipBtn = document.getElementById("dismissPreviewDragTipBtn");
+    if (previewDragTip) {
+        try {
+            if (localStorage.getItem("gvc_dismissed_preview_drag_tip") === "true") {
+                previewDragTip.style.display = "none";
+            }
+        } catch (e) {}
+        if (dismissPreviewDragTipBtn) {
+            dismissPreviewDragTipBtn.addEventListener("click", () => {
+                previewDragTip.style.display = "none";
+                try {
+                    localStorage.setItem("gvc_dismissed_preview_drag_tip", "true");
+                } catch (e) {}
+                window.dispatchEvent(new Event("scroll"));
+            });
+        }
     }
     syncAllSwitchesAria();
 });
