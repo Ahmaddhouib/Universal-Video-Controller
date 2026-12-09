@@ -6,7 +6,7 @@ const DEFAULT_CONFIG = {
     superSpeed: 2.5,
     holdSpaceSpeedEnabled: true,
     holdSpaceSpeed: 2,
-    doubleTapPlayPauseFullscreen: false,
+    doubleTapPlayPauseAction: "default",
     persistentSpeedBoostHUD: true,
     shortSkipDuration: 5,
     longSkipDuration: 10,
@@ -286,6 +286,12 @@ chrome.runtime.onInstalled.addListener(async details => {
         if (![ "default", "boost", "favorite", "super" ].includes(merged.holdClickAction)) {
             merged.holdClickAction = DEFAULT_CONFIG.holdClickAction;
         }
+        if (initCfg && initCfg.doubleTapPlayPauseAction === undefined && initCfg.doubleTapPlayPauseFullscreen === true) {
+            merged.doubleTapPlayPauseAction = "fullscreen";
+        } else if (![ "default", "fullscreen", "boost" ].includes(merged.doubleTapPlayPauseAction)) {
+            merged.doubleTapPlayPauseAction = DEFAULT_CONFIG.doubleTapPlayPauseAction;
+        }
+        delete merged.doubleTapPlayPauseFullscreen;
         if (typeof merged.defaultProgressBar !== "boolean") {
             merged.defaultProgressBar = merged.defaultProgressBarState === "show";
         }

@@ -42,7 +42,7 @@
         superSpeed: 2.5,
         holdSpaceSpeedEnabled: true,
         holdSpaceSpeed: 2,
-        doubleTapPlayPauseFullscreen: false,
+        doubleTapPlayPauseAction: "default",
         persistentSpeedBoostHUD: true,
         shortSkipDuration: 5,
         longSkipDuration: 10,
@@ -396,17 +396,38 @@
     let favoriteSpeedHoldState = null;
     let muteHoldState = null;
     let spaceHoldState = null;
-    const DOUBLE_TAP_PLAY_FS_MS = 320;
+    const DOUBLE_TAP_PLAY_FS_MS = 200;
     let lastPlayPauseTap = null;
+    function getEffectiveDoubleTapPlayAction() {
+        const act = currentConfig.doubleTapPlayPauseAction;
+        if (act === "boost") return currentConfig.holdSpaceSpeedEnabled === false ? "default" : "boost";
+        if (act === "fullscreen" || act === "default") return act;
+        return currentConfig.doubleTapPlayPauseFullscreen === true ? "fullscreen" : "default";
+    }
     function handlePlayPauseTap(ctrl, tapTime = Date.now()) {
         if (!ctrl || !ctrl.video || !ctrl.video.isConnected) return;
-        if (currentConfig.doubleTapPlayPauseFullscreen === true && lastPlayPauseTap && lastPlayPauseTap.controller === ctrl && tapTime - lastPlayPauseTap.time <= DOUBLE_TAP_PLAY_FS_MS) {
+        const dtAction = getEffectiveDoubleTapPlayAction();
+        if (dtAction !== "default" && lastPlayPauseTap && lastPlayPauseTap.controller === ctrl && tapTime - lastPlayPauseTap.time <= DOUBLE_TAP_PLAY_FS_MS) {
             lastPlayPauseTap = null;
             ctrl.togglePlayPause(true);
-            ctrl.toggleFullscreen();
+            if (dtAction === "fullscreen") {
+                ctrl.toggleFullscreen();
+            } else if (dtAction === "boost") {
+                const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
+                const rawBoost = currentConfig.holdSpaceSpeed !== undefined && !isNaN(Number(currentConfig.holdSpaceSpeed)) && Number(currentConfig.holdSpaceSpeed) > 0 ? Number(currentConfig.holdSpaceSpeed) : 2;
+                const boostSpd = Math.max(.1, Math.min(maxSpd, rawBoost));
+                const cur = ctrl.video.playbackRate || 1;
+                if (Math.abs(cur - boostSpd) < .05) {
+                    ctrl.setSpeed(1, true, false, false);
+                    ctrl.showActualSpeedHUD("Speed", 1);
+                } else {
+                    ctrl.setSpeed(boostSpd, true, false, false);
+                    ctrl.showActualSpeedHUD("Speed Boost", boostSpd);
+                }
+            }
             return;
         }
-        if (currentConfig.doubleTapPlayPauseFullscreen === true) {
+        if (dtAction !== "default") {
             lastPlayPauseTap = {
                 time: Date.now(),
                 controller: ctrl
@@ -2205,6 +2226,11 @@
                     currentConfig.glowEnabled = saved.glowEnabled !== undefined ? saved.glowEnabled !== false : true;
                     currentConfig.showTooltips = saved.showTooltips !== undefined ? saved.showTooltips !== false : true;
                     currentConfig.holdSpaceSpeedEnabled = saved.holdSpaceSpeedEnabled !== undefined ? !!saved.holdSpaceSpeedEnabled : true;
+                    if (saved.doubleTapPlayPauseAction === "fullscreen" || saved.doubleTapPlayPauseAction === "boost" || saved.doubleTapPlayPauseAction === "default") {
+                        currentConfig.doubleTapPlayPauseAction = saved.doubleTapPlayPauseAction;
+                    } else {
+                        currentConfig.doubleTapPlayPauseAction = saved.doubleTapPlayPauseFullscreen === true ? "fullscreen" : "default";
+                    }
                     if (currentConfig.controlsBarPinned !== undefined) {
                         isControlsBarPinnedGlobal = !!currentConfig.controlsBarPinned;
                     }
@@ -2360,6 +2386,11 @@
                     }
                     if (mergedNewConfig && mergedNewConfig.holdClickAction !== undefined) {
                         currentConfig.holdClickAction = mergedNewConfig.holdClickAction;
+                    }
+                    if (mergedNewConfig && mergedNewConfig.doubleTapPlayPauseAction !== undefined) {
+                        currentConfig.doubleTapPlayPauseAction = mergedNewConfig.doubleTapPlayPauseAction;
+                    } else if (mergedNewConfig && mergedNewConfig.doubleTapPlayPauseFullscreen === true) {
+                        currentConfig.doubleTapPlayPauseAction = "fullscreen";
                     }
                     if (mergedNewConfig && mergedNewConfig.segmentControl1To9 !== undefined) {
                         currentConfig.segmentControl1To9 = mergedNewConfig.segmentControl1To9;
@@ -4090,7 +4121,7 @@
                     }
 
                   case "pip":
-                    title = "Pop Out (P)";
+                    title = "Picture-in-Picture (P)";
                     svg = ICONS.pip;
                     break;
 
@@ -4601,6 +4632,9 @@
             };
             this._boundLoadedMetadata = () => {
                 this.updatePosition();
+                if (!this.isHovered && lastClientX >= 0 && lastClientY >= 0) {
+                    updateHoveredVideo(lastClientX, lastClientY);
+                }
                 const currentSrc = this.video.currentSrc || this.video.src || "";
                 if (this._lastVideoSrc && currentSrc && this._lastVideoSrc !== currentSrc) {
                     this.userExplicitlyToggledLoop = false;
@@ -6476,6 +6510,9 @@
                 height: window.innerHeight
             });
             const rect = precomputedRect || getVisibleVideoRect(this.video);
+            if (this.host && !this.host.isConnected && !this._isAmbientClone) {
+                this.attachHost();
+            }
             this.applyHostStyles();
             const scale = currentConfig.overlaySize || 1;
             const margin = 16;
@@ -6930,6 +6967,10 @@
             this.isHovered = hovered;
             if (hovered) {
                 lastHoveredCtrl = this;
+                if (this.host && !this.host.isConnected && !this._isAmbientClone) {
+                    this.attachHost();
+                }
+                this.updateVisibility();
                 const wasHidden = this.container && this.container.classList.contains("hover-hidden");
                 if (wasHidden && currentConfig.resetPositionOnHide !== false) {
                     this.customPosition = null;
@@ -7556,8 +7597,27 @@
                     }
                 }
             }, 80);
-            this.showHUD(targetMuted ? "Muted" : "Unmuted", !targetMuted);
+            const initialActualMuted = !!(this.video.muted || this.video.volume === 0);
+            const muteRejectedNow = initialActualMuted !== targetMuted;
+            this.showHUD(initialActualMuted ? "Muted" : "Unmuted", !initialActualMuted, muteRejectedNow);
             this.updateState();
+            const muteHudToken = (this._muteHudCheckToken || 0) + 1;
+            this._muteHudCheckToken = muteHudToken;
+            let lastShownMuted = initialActualMuted;
+            const syncMuteHudToActual = () => {
+                if (this._isDestroyed || !this.video || !this.video.isConnected) return;
+                if (this._muteHudCheckToken !== muteHudToken) return;
+                const actualMuted = !!(this.video.muted || this.video.volume === 0);
+                if (actualMuted !== lastShownMuted) {
+                    lastShownMuted = actualMuted;
+                    if (this.hud && this.hud.classList.contains("active")) {
+                        this.showHUD(actualMuted ? "Muted" : "Unmuted", false, true);
+                    }
+                    this.updateState();
+                }
+            };
+            setTimeout(syncMuteHudToActual, 180);
+            setTimeout(syncMuteHudToActual, 420);
         }
         adjustSpeed(delta) {
             const currentRate = this.video ? this.video.playbackRate || 1 : 1;
@@ -9061,7 +9121,7 @@
                 if (document.pictureInPictureElement === this.video) {
                     await document.exitPictureInPicture();
                     updatePipVisual(false);
-                    this.showHUD("Pop Out Exited", true);
+                    this.showHUD("Picture-in-Picture Exited", true);
                 } else if (document.pictureInPictureElement) {
                     try {
                         await document.exitPictureInPicture();
@@ -9069,18 +9129,18 @@
                     if (this.video && typeof this.video.requestPictureInPicture === "function") {
                         await this.video.requestPictureInPicture();
                         updatePipVisual(true);
-                        this.showHUD("Pop Out");
+                        this.showHUD("Picture-in-Picture");
                     }
                 } else {
                     if (this.video && typeof this.video.requestPictureInPicture === "function") {
                         await this.video.requestPictureInPicture();
                         updatePipVisual(true);
-                        this.showHUD("Pop Out");
+                        this.showHUD("Picture-in-Picture");
                     } else if (this.video && this.video.webkitSetPresentationMode) {
                         const isPip = this.video.webkitPresentationMode === "picture-in-picture";
                         this.video.webkitSetPresentationMode(isPip ? "inline" : "picture-in-picture");
                         updatePipVisual(!isPip);
-                        this.showHUD(isPip ? "Pop Out Exited" : "Pop Out", isPip);
+                        this.showHUD(isPip ? "Picture-in-Picture Exited" : "Picture-in-Picture", isPip);
                     }
                 }
             } catch (err) {
@@ -9088,7 +9148,7 @@
                     if (document.pictureInPictureElement) {
                         await document.exitPictureInPicture();
                         updatePipVisual(false);
-                        this.showHUD("Pop Out Exited", true);
+                        this.showHUD("Picture-in-Picture Exited", true);
                     }
                 } catch (e2) {}
             }
@@ -9533,7 +9593,7 @@
                 container = document.body;
             }
             if (!container) {
-                container = typeof this.video.closest === "function" ? this.video.closest('.html5-video-player, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, shreddit-player-2, .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]') : null;
+                container = typeof this.video.closest === "function" ? this.video.closest('.preview-stage, .html5-video-player, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, shreddit-player-2, .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]') : null;
             }
             if (!container) {
                 let curr = this.video.parentElement;
@@ -10611,6 +10671,19 @@
             this.hud.style.left = `${left}px`;
             this.hud.style.top = `${top}px`;
         }
+        hideHUD() {
+            if (this.hud) {
+                this.hud.classList.remove("active");
+            }
+            if (this.hudTimer) {
+                clearTimeout(this.hudTimer);
+                this.hudTimer = null;
+            }
+            if (this._hudFadeTimer) {
+                clearTimeout(this._hudFadeTimer);
+                this._hudFadeTimer = null;
+            }
+        }
         showHUD(text, isReverse = false, stopSpin = false) {
             if (currentConfig.showHotkeyHUD === false) {
                 if (this.hud) {
@@ -11011,6 +11084,13 @@
             }
             activeControllers.set(video, ctrl);
             reportVideoPresence();
+            if (lastClientX >= 0 && lastClientY >= 0) {
+                requestAnimationFrame(() => {
+                    if (video.isConnected && lastClientX >= 0 && lastClientY >= 0) {
+                        updateHoveredVideo(lastClientX, lastClientY);
+                    }
+                });
+            }
             const checkRemoval = () => {
                 if (!video.isConnected) {
                     if (activeHoveredCtrl === ctrl) activeHoveredCtrl = null;
@@ -11394,6 +11474,18 @@
                 if (typeof prevCinema.updateCinemaUI === "function") prevCinema.updateCinemaUI();
             }
             if (candidate) {
+                activeControllers.forEach(otherCtrl => {
+                    if (otherCtrl && otherCtrl !== candidate && typeof otherCtrl.hideHUD === "function") {
+                        otherCtrl.hideHUD();
+                    }
+                });
+                if (typeof topHUDEl !== "undefined" && topHUDEl) {
+                    topHUDEl.classList.remove("active");
+                    if (typeof topHUDTimer !== "undefined" && topHUDTimer) {
+                        clearTimeout(topHUDTimer);
+                        topHUDTimer = null;
+                    }
+                }
                 candidate.setHovered(true);
                 followVideoUntilStable(candidate);
                 lastHoveredCtrl = candidate;

@@ -520,23 +520,22 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Double-Press to Fullscreen</span>
+              <span class="setting-label">Double-Press Action</span>
               <span class="setting-desc"
-                >Double-press
-                <kbd class="tip-kbd" id="doubleTapPlayKeyDesc">Space</kbd> to
-                toggle fullscreen</span
+                >Action when double-pressing
+                <kbd class="tip-kbd" id="doubleTapPlayKeyDesc">Space</kbd>:
+                default, fullscreen, or speed boost</span
               >
             </div>
-            <label class="switch">
-              <input
-                type="checkbox"
-                id="doubleTapPlayPauseFullscreen"
-                aria-label="Double-Press to Fullscreen"
-                role="switch"
-                aria-checked="false"
-              />
-              <span class="slider"></span>
-            </label>
+            <select
+              id="doubleTapPlayPauseAction"
+              class="input-select"
+              aria-label="Double-Press Action"
+            >
+              <option value="default" selected>Default</option>
+              <option value="fullscreen">Fullscreen</option>
+              <option value="boost">Speed Boost</option>
+            </select>
           </div>
 
           <div class="setting-row">
@@ -1958,12 +1957,66 @@
         </div>
 
         
+        <div class="bottom-actions">
+          <div class="bottom-actions-left">
+            <button id="resetDefaultsBottomBtn" class="btn btn-danger">
+              Reset to Default Settings
+            </button>
+          </div>
+          <div class="bottom-actions-backup">
+            <button
+              type="button"
+              id="exportSettingsBtn"
+              class="btn btn-secondary bottom-backup-btn"
+              title="Export all settings, shortcuts, site rules, and themes as JSON"
+            >
+              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
+                <path
+                  d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>Export Settings</span>
+            </button>
+            <button
+              type="button"
+              id="importSettingsBtn"
+              class="btn btn-secondary bottom-backup-btn"
+              title="Import settings from a previously exported JSON backup"
+            >
+              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
+                <path
+                  d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>Import Settings</span>
+            </button>
+            <input
+              type="file"
+              id="importSettingsInput"
+              accept=".json,application/json"
+              hidden
+            />
+          </div>
+          <button
+            type="button"
+            id="openTipModalBottomBtn"
+            class="header-coffee-link"
+            title="Support development - Donate"
+          >
+            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" />
+            <span>Donate</span>
+          </button>
+        </div>
+
+        
         <div class="config-card about-links-card" id="aboutLinksSection">
           <div class="about-links-header">
             <div>
               <h2 class="card-title">Links</h2>
             </div>
-            <span class="about-version-pill" id="aboutVersionTag">v1.2.1.3</span>
+            <span class="about-version-pill" id="aboutVersionTag">v1.2.1.4</span>
           </div>
           <div class="about-links-grid">
             <a
@@ -2145,60 +2198,6 @@
               </div>
             </div>
           </div>
-        </div>
-
-        
-        <div class="bottom-actions">
-          <div class="bottom-actions-left">
-            <button id="resetDefaultsBottomBtn" class="btn btn-danger">
-              Reset to Default Settings
-            </button>
-          </div>
-          <div class="bottom-actions-backup">
-            <button
-              type="button"
-              id="exportSettingsBtn"
-              class="btn btn-secondary bottom-backup-btn"
-              title="Export all settings, shortcuts, site rules, and themes as JSON"
-            >
-              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
-                <path
-                  d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"
-                  fill="currentColor"
-                />
-              </svg>
-              <span>Export Settings</span>
-            </button>
-            <button
-              type="button"
-              id="importSettingsBtn"
-              class="btn btn-secondary bottom-backup-btn"
-              title="Import settings from a previously exported JSON backup"
-            >
-              <svg viewBox="0 0 24 24" class="backup-btn-icon" aria-hidden="true">
-                <path
-                  d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"
-                  fill="currentColor"
-                />
-              </svg>
-              <span>Import Settings</span>
-            </button>
-            <input
-              type="file"
-              id="importSettingsInput"
-              accept=".json,application/json"
-              hidden
-            />
-          </div>
-          <button
-            type="button"
-            id="openTipModalBottomBtn"
-            class="header-coffee-link"
-            title="Support development - Donate"
-          >
-            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" />
-            <span>Donate</span>
-          </button>
         </div>
       </section>
 

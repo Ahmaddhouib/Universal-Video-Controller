@@ -198,8 +198,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         desc: "Step forward one single video frame"
     }, {
         id: "popoutVideo",
-        title: "Pop Out",
-        desc: "Float video in native OS pop out window"
+        title: "Picture-in-Picture",
+        desc: "Float video in a native Picture-in-Picture window"
     }, {
         id: "forceFullscreen",
         title: "Force Fullscreen",
@@ -752,7 +752,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         loop: {
             id: "loop",
             name: "Loop",
-            desc: "Loop video or specific time intervals",
+            desc: "Loop video or specific time intervals (A-B repeat) ",
             icon: '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>'
         },
         speed: {
@@ -776,7 +776,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         brightness: {
             id: "brightness",
             name: "Brightness",
-            desc: "Video brightness slider with quick on/off toggle",
+            desc: "Video brightness slider",
             icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="4.8"/><line x1="12" y1="19.2" x2="12" y2="22"/><line x1="2" y1="12" x2="4.8" y2="12"/><line x1="19.2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="4.93" x2="6.91" y2="6.91"/><line x1="17.09" y1="17.09" x2="19.07" y2="19.07"/><line x1="19.07" y1="4.93" x2="17.09" y2="6.91"/><line x1="6.91" y1="17.09" x2="4.93" y2="19.07"/></g></svg>'
         },
         saturate: {
@@ -811,8 +811,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         },
         pip: {
             id: "pip",
-            name: "Pop Out",
-            desc: "Instant Pop Out mode for the active video",
+            name: "Picture-in-Picture",
+            desc: "Instant Picture-in-Picture mode for the active video",
             icon: '<svg viewBox="0 0 24 24"><path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/></svg>'
         },
         cinema: {
@@ -842,7 +842,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         rotate: {
             id: "rotate",
             name: "Rotate",
-            desc: "Rotate video 0°–360° with quick 90° and 180° buttons",
+            desc: "Rotate video 0°–360°",
             icon: '<svg viewBox="0 0 24 24"><path d="M15.55 5.55L11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11c-.17-1.39-.72-2.73-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02c1.39-.17 2.74-.71 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42l1.42 1.41c.9-1.16 1.45-2.5 1.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.48z"/></svg>'
         },
         zoom: {
@@ -872,7 +872,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const favoriteSpeedInput = document.getElementById("favoriteSpeed");
     const superSpeedInput = document.getElementById("superSpeed");
     const holdSpaceSpeedSwitch = document.getElementById("holdSpaceSpeedEnabled");
-    const doubleTapPlayPauseFullscreenSwitch = document.getElementById("doubleTapPlayPauseFullscreen");
+    const doubleTapPlayPauseActionSelect = document.getElementById("doubleTapPlayPauseAction");
     const holdSpaceSpeedRow = document.getElementById("holdSpaceSpeedRow");
     const holdSpaceSpeedInput = document.getElementById("holdSpaceSpeed");
     const persistentSpeedBoostHUDSwitch = document.getElementById("persistentSpeedBoostHUD");
@@ -1018,6 +1018,20 @@ document.addEventListener("DOMContentLoaded", async () => {
                 holdClickActionSelect.value = "default";
                 if (!skipSave) {
                     triggerAutoSave("Hold Click Action set to: Default (Speed Boost disabled)");
+                }
+            }
+        }
+        if (doubleTapPlayPauseActionSelect) {
+            const dtBoostOption = doubleTapPlayPauseActionSelect.querySelector('option[value="boost"]');
+            if (dtBoostOption) {
+                dtBoostOption.disabled = !isEnabled;
+                dtBoostOption.hidden = !isEnabled;
+                dtBoostOption.style.display = isEnabled ? "" : "none";
+            }
+            if (!isEnabled && doubleTapPlayPauseActionSelect.value === "boost") {
+                doubleTapPlayPauseActionSelect.value = "default";
+                if (!skipSave) {
+                    triggerAutoSave("Double-Press Action set to: Default (Speed Boost disabled)");
                 }
             }
         }
@@ -1530,8 +1544,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (shouldUpdate(holdSpaceSpeedSwitch)) {
             holdSpaceSpeedSwitch.checked = cfg.holdSpaceSpeedEnabled !== false;
         }
-        if (shouldUpdate(doubleTapPlayPauseFullscreenSwitch)) {
-            doubleTapPlayPauseFullscreenSwitch.checked = cfg.doubleTapPlayPauseFullscreen === true;
+        if (shouldUpdate(doubleTapPlayPauseActionSelect)) {
+            const dtAction = cfg.doubleTapPlayPauseAction === "fullscreen" || cfg.doubleTapPlayPauseAction === "boost" || cfg.doubleTapPlayPauseAction === "default" ? cfg.doubleTapPlayPauseAction : cfg.doubleTapPlayPauseFullscreen === true ? "fullscreen" : "default";
+            doubleTapPlayPauseActionSelect.value = dtAction;
         }
         if (shouldUpdate(holdSpaceSpeedInput)) {
             holdSpaceSpeedInput.value = clampNumber(cfg.holdSpaceSpeed, 1, 16, 2);
@@ -1998,9 +2013,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave(holdSpaceSpeedSwitch.checked ? `Hold ${keyLabel} for Speed Boost enabled` : `Hold ${keyLabel} for Speed Boost disabled`);
         });
     }
-    if (doubleTapPlayPauseFullscreenSwitch) {
-        doubleTapPlayPauseFullscreenSwitch.addEventListener("change", () => {
-            triggerAutoSave(doubleTapPlayPauseFullscreenSwitch.checked ? "Double-Press to Fullscreen enabled" : "Double-Press to Fullscreen disabled");
+    if (doubleTapPlayPauseActionSelect) {
+        doubleTapPlayPauseActionSelect.addEventListener("change", () => {
+            const labelMap = {
+                default: "Default",
+                fullscreen: "Fullscreen",
+                boost: "Speed Boost"
+            };
+            const label = labelMap[doubleTapPlayPauseActionSelect.value] || "Default";
+            triggerAutoSave(`Double-Press Action set to ${label}`);
         });
     }
     if (persistentSpeedBoostHUDSwitch) {
@@ -3122,7 +3143,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             favoriteSpeed: favoriteSpeedInput ? clampNumber(favoriteSpeedInput.value, .1, 16, 1.5) : clampNumber(latestConfig.favoriteSpeed, .1, 16, 1.5),
             superSpeed: superSpeedInput ? clampNumber(superSpeedInput.value, .1, 16, 2.5) : clampNumber(latestConfig.superSpeed, .1, 16, 2.5),
             holdSpaceSpeedEnabled: holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true,
-            doubleTapPlayPauseFullscreen: doubleTapPlayPauseFullscreenSwitch ? doubleTapPlayPauseFullscreenSwitch.checked : false,
+            doubleTapPlayPauseAction: doubleTapPlayPauseActionSelect ? doubleTapPlayPauseActionSelect.value : "default",
             holdSpaceSpeed: holdSpaceSpeedInput ? clampNumber(holdSpaceSpeedInput.value, 1, 16, 2) : clampNumber(latestConfig.holdSpaceSpeed, 1, 16, 2),
             persistentSpeedBoostHUD: persistentSpeedBoostHUDSwitch ? persistentSpeedBoostHUDSwitch.checked : true,
             shortSkipDuration: shortSkipInput ? clampNumber(shortSkipInput.value, 1, 60, 5, true) : clampNumber(latestConfig.shortSkipDuration, 1, 60, 5, true),
@@ -5874,6 +5895,25 @@ document.addEventListener("DOMContentLoaded", async () => {
                 window.dispatchEvent(new Event("scroll"));
             });
         }
+    }
+    const brandTitleEl = document.querySelector(".brand-text h1");
+    if (brandTitleEl) {
+        let isBrandTitleHovered = false;
+        brandTitleEl.addEventListener("mouseenter", () => {
+            isBrandTitleHovered = true;
+            brandTitleEl.classList.add("is-wave-active");
+        });
+        brandTitleEl.addEventListener("mouseleave", () => {
+            isBrandTitleHovered = false;
+        });
+        brandTitleEl.addEventListener("animationiteration", () => {
+            if (!isBrandTitleHovered) {
+                brandTitleEl.classList.remove("is-wave-active");
+            }
+        });
+        requestAnimationFrame(() => {
+            brandTitleEl.classList.add("is-wave-active");
+        });
     }
     syncAllSwitchesAria();
 });

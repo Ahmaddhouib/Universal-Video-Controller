@@ -1908,4 +1908,23 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
     } catch (e) {}
+    const popupTitleEl = document.querySelector(".title-group h1");
+    if (popupTitleEl) {
+        let isPopupTitleHovered = false;
+        popupTitleEl.addEventListener("mouseenter", () => {
+            isPopupTitleHovered = true;
+            popupTitleEl.classList.add("is-wave-active");
+        });
+        popupTitleEl.addEventListener("mouseleave", () => {
+            isPopupTitleHovered = false;
+        });
+        popupTitleEl.addEventListener("animationiteration", () => {
+            if (!isPopupTitleHovered) {
+                popupTitleEl.classList.remove("is-wave-active");
+            }
+        });
+        requestAnimationFrame(() => {
+            popupTitleEl.classList.add("is-wave-active");
+        });
+    }
 });

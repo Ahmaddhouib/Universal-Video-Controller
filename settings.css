@@ -135,11 +135,42 @@ main,
   font-size: 18px;
   font-weight: 800;
   letter-spacing: -0.4px;
-  background: linear-gradient(135deg, #ffffff 40%, var(--accent-cyan));
+  --title-wave-glint: #ffffff;
+  background-image: linear-gradient(
+    90deg,
+    var(--accent-cyan) 0%,
+    var(--accent-cyan) 22%,
+    var(--title-wave-glint) 45%,
+    var(--title-wave-glint) 53%,
+    var(--accent-cyan) 74%,
+    var(--accent-cyan) 100%
+  );
+  background-size: 200% 100%;
+  background-position: 0% 50%;
+  background-repeat: repeat-x;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   white-space: nowrap;
+}
+
+@keyframes gvcTitleWave {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: -200% 50%;
+  }
+}
+
+.brand-text h1.is-wave-active {
+  animation: gvcTitleWave 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-text h1.is-wave-active {
+    animation: none;
+  }
 }
 
 .brand-text p {
@@ -1366,8 +1397,9 @@ input:checked + .slider:before {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 4px 0;
   margin-top: 16px;
-  margin-bottom: 0;
+  margin-bottom: 20px;
 }
 
 .bottom-actions-left {
@@ -3292,10 +3324,7 @@ body:has(#tipModal.active) .omni-shadow-host {
 }
 
 [data-theme="light"] .brand-text h1 {
-  background: linear-gradient(135deg, #0f172a 40%, var(--accent-cyan));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  --title-wave-glint: #334155;
 }
 
 
