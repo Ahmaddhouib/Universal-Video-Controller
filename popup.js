@@ -125,9 +125,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const siteSpeedSub = document.getElementById("siteSpeedSub");
     const siteVolumeInput = document.getElementById("siteVolumeInput");
     const siteVolumeSub = document.getElementById("siteVolumeSub");
-    const siteMuteSelect = document.getElementById("siteMuteSelect");
+    const siteVolumeMuteBtn = document.getElementById("siteVolumeMuteBtn");
+    const siteVolumeMuteText = document.getElementById("siteVolumeMuteText");
     const siteLoopSelect = document.getElementById("siteLoopSelect");
     const sitePlaySelect = document.getElementById("sitePlaySelect");
+    const siteProgressBarBtn = document.getElementById("siteProgressBarBtn");
+    const siteProgressBarText = document.getElementById("siteProgressBarText");
     const openSettingsBtn = document.getElementById("openSettingsBtn");
     const openTipBtn = document.getElementById("openTipBtn");
     const rateUsLink = document.getElementById("rateUsLink");
@@ -381,9 +384,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     function setInputsDisabled(disabled) {
         if (siteSpeedInput) siteSpeedInput.disabled = disabled;
         if (siteVolumeInput) siteVolumeInput.disabled = disabled;
-        if (siteMuteSelect) siteMuteSelect.disabled = disabled;
+        if (siteVolumeMuteBtn) siteVolumeMuteBtn.disabled = disabled;
         if (siteLoopSelect) siteLoopSelect.disabled = disabled;
         if (sitePlaySelect) sitePlaySelect.disabled = disabled;
+        if (siteProgressBarBtn) siteProgressBarBtn.disabled = disabled;
         if (siteStatusBadge) siteStatusBadge.disabled = disabled;
     }
     let isBrowserInternalPage = false;
@@ -634,6 +638,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!cfg || !cfg.sitePlayRules || !currentHostname && !currentHost) return null;
         return lookupDomainRuleInPopup(cfg.sitePlayRules);
     }
+    function isDomainProgressBarForced(cfg) {
+        if (!cfg || !Array.isArray(cfg.siteControlsRules) || !currentHostname && !currentHost) return false;
+        const candidates = getDomainCandidates();
+        const candidateSet = new Set(candidates.map(c => c.toLowerCase()));
+        return cfg.siteControlsRules.some(d => {
+            const norm = String(d).toLowerCase().replace(/^www\./, "");
+            return candidateSet.has(norm) || candidateSet.has(String(d).toLowerCase());
+        });
+    }
     function updateActiveToggleUI(isActive, animate = true, isExcluded = false) {
         if (!siteToggleBtn) return;
         if (!animate) {
@@ -817,8 +830,16 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (siteSpeedSub) siteSpeedSub.textContent = `Default: ${defSpd.toFixed(2)}x`;
         }
         const volumeVal = getSiteVolumeForHostname(currentConfig);
+        const muteVal = getSiteMuteRuleForHostname(currentConfig);
+        const isSiteMuted = volumeVal !== null && volumeVal === 0 || muteVal === "mute" || muteVal === "muted";
         const isVolumeBusy = document.activeElement === siteVolumeInput || isInteractingWithVolume;
-        if (volumeVal !== null) {
+        if (isSiteMuted) {
+            if (updateInputs || !isVolumeBusy) {
+                if (siteVolumeInput) siteVolumeInput.value = "0";
+                lastCommittedVolume = 0;
+            }
+            if (siteVolumeSub) siteVolumeSub.textContent = "Custom: Muted (0%)";
+        } else if (volumeVal !== null) {
             let pct = Math.round(volumeVal * 100);
             if (!isBoost && pct > 100) {
                 pct = 100;
@@ -835,13 +856,23 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             if (siteVolumeSub) siteVolumeSub.textContent = `Default: ${defPct}%`;
         }
-        const muteVal = getSiteMuteRuleForHostname(currentConfig);
-        if (siteMuteSelect) siteMuteSelect.value = muteVal === "unmute" || muteVal === "mute" ? muteVal : "none";
+        if (siteVolumeMuteBtn) {
+            siteVolumeMuteBtn.classList.toggle("is-muted", isSiteMuted);
+            siteVolumeMuteBtn.setAttribute("aria-pressed", isSiteMuted ? "true" : "false");
+            if (siteVolumeMuteText) siteVolumeMuteText.textContent = isSiteMuted ? "Muted" : "Mute";
+        }
         const loopVal = getSiteLoopRuleForHostname(currentConfig);
         if (siteLoopSelect) siteLoopSelect.value = loopVal === "loop" || loopVal === "unloop" ? loopVal : "none";
         const playVal = getSitePlayRuleForHostname(currentConfig);
         if (sitePlaySelect) sitePlaySelect.value = playVal === "pause" || playVal === "play" ? playVal : "none";
-        const hasAnyCustomRule = speedVal !== null || volumeVal !== null || muteVal !== null || loopVal !== null || playVal !== null;
+        const isProgressBarOn = isDomainProgressBarForced(currentConfig);
+        if (siteProgressBarBtn) {
+            siteProgressBarBtn.classList.toggle("is-on", isProgressBarOn);
+            siteProgressBarBtn.classList.toggle("is-off", !isProgressBarOn);
+            siteProgressBarBtn.setAttribute("aria-pressed", isProgressBarOn ? "true" : "false");
+            if (siteProgressBarText) siteProgressBarText.textContent = isProgressBarOn ? "Enabled" : "Default";
+        }
+        const hasAnyCustomRule = speedVal !== null || volumeVal !== null || isSiteMuted || loopVal !== null || playVal !== null || isProgressBarOn;
         if (clearAllSiteRulesBtn) {
             clearAllSiteRulesBtn.style.display = hasAnyCustomRule ? "inline-block" : "none";
         }
@@ -1347,11 +1378,24 @@ document.addEventListener("DOMContentLoaded", async () => {
                 for (const c of candidates) {
                     delete cfg.siteVolumes[c];
                     delete cfg.siteVolumes["www." + c];
+                    if (cfg.siteMuteRules) {
+                        delete cfg.siteMuteRules[c];
+                        delete cfg.siteMuteRules["www." + c];
+                    }
                 }
                 savedVal = null;
             } else {
                 const clamped = Math.max(0, Math.min(maxFraction, volumeFraction));
                 cfg.siteVolumes[key] = clamped;
+                if (!cfg.siteMuteRules) cfg.siteMuteRules = {};
+                if (clamped === 0) {
+                    cfg.siteMuteRules[key] = "mute";
+                } else {
+                    for (const c of candidates) {
+                        delete cfg.siteMuteRules[c];
+                        delete cfg.siteMuteRules["www." + c];
+                    }
+                }
                 savedVal = clamped;
             }
             return cfg;
@@ -1545,26 +1589,43 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
-    if (siteMuteSelect) {
-        siteMuteSelect.addEventListener("change", async () => {
+    if (siteVolumeMuteBtn) {
+        siteVolumeMuteBtn.addEventListener("click", async () => {
             if (!currentHostname && !currentHost) return;
             const key = getDomainKey();
-            const val = siteMuteSelect.value;
             const candidates = getDomainCandidates();
+            const volumeVal = getSiteVolumeForHostname(currentConfig);
+            const muteVal = getSiteMuteRuleForHostname(currentConfig);
+            const currentlyMuted = volumeVal !== null && volumeVal === 0 || muteVal === "mute" || muteVal === "muted";
+            let nextVol = null;
             const saveOk = await savePopupConfig(cfg => {
+                if (!cfg.siteVolumes) cfg.siteVolumes = {};
                 if (!cfg.siteMuteRules) cfg.siteMuteRules = {};
-                if (val === "none") {
+                if (currentlyMuted) {
                     for (const c of candidates) {
                         delete cfg.siteMuteRules[c];
                         delete cfg.siteMuteRules["www." + c];
+                        if (cfg.siteVolumes[c] === 0) delete cfg.siteVolumes[c];
+                        if (cfg.siteVolumes["www." + c] === 0) delete cfg.siteVolumes["www." + c];
                     }
+                    nextVol = getSiteVolumeForHostname(cfg);
                 } else {
-                    cfg.siteMuteRules[key] = val;
+                    cfg.siteVolumes[key] = 0;
+                    cfg.siteMuteRules[key] = "mute";
+                    nextVol = 0;
                 }
                 return cfg;
             });
             if (!saveOk) return;
-            updateSiteCustomUI(false);
+            updateSiteCustomUI(true);
+            if (tab && tab.id) {
+                chrome.tabs.sendMessage(tab.id, {
+                    type: "setSiteVolume",
+                    volume: nextVol
+                }, () => {
+                    if (chrome.runtime.lastError) {}
+                });
+            }
         });
     }
     if (siteLoopSelect) {
@@ -1611,10 +1672,37 @@ document.addEventListener("DOMContentLoaded", async () => {
             updateSiteCustomUI(false);
         });
     }
+    if (siteProgressBarBtn) {
+        siteProgressBarBtn.addEventListener("click", async () => {
+            if (!currentHostname && !currentHost) return;
+            const key = getDomainKey();
+            const candidates = getDomainCandidates();
+            const candidateSet = new Set(candidates.map(c => c.toLowerCase()));
+            const currentlyOn = isDomainProgressBarForced(currentConfig);
+            const saveOk = await savePopupConfig(cfg => {
+                const list = Array.isArray(cfg.siteControlsRules) ? cfg.siteControlsRules.slice() : [];
+                if (currentlyOn) {
+                    cfg.siteControlsRules = list.filter(d => {
+                        const norm = String(d).toLowerCase().replace(/^www\./, "");
+                        return !candidateSet.has(norm) && !candidateSet.has(String(d).toLowerCase());
+                    });
+                } else {
+                    if (!list.some(d => String(d).toLowerCase().replace(/^www\./, "") === key)) {
+                        list.push(key);
+                    }
+                    cfg.siteControlsRules = list;
+                }
+                return cfg;
+            });
+            if (!saveOk) return;
+            updateSiteCustomUI(false);
+        });
+    }
     if (clearAllSiteRulesBtn) {
         clearAllSiteRulesBtn.addEventListener("click", async () => {
             if (!currentHostname && !currentHost) return;
             const candidates = getDomainCandidates();
+            const candidateSet = new Set(candidates.map(c => c.toLowerCase()));
             const saveOk = await savePopupConfig(cfg => {
                 candidates.forEach(c => {
                     if (cfg.siteSpeeds) {
@@ -1638,6 +1726,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                         delete cfg.sitePlayRules["www." + c];
                     }
                 });
+                if (Array.isArray(cfg.siteControlsRules)) {
+                    cfg.siteControlsRules = cfg.siteControlsRules.filter(d => {
+                        const norm = String(d).toLowerCase().replace(/^www\./, "");
+                        return !candidateSet.has(norm) && !candidateSet.has(String(d).toLowerCase());
+                    });
+                }
                 return cfg;
             });
             if (!saveOk) return;
