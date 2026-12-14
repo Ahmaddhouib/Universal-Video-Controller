@@ -31,7 +31,7 @@
     const canvas = document.createElement("canvas");
     canvas.id = "gvcDotGridCanvas";
     canvas.setAttribute("aria-hidden", "true");
-    canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0;display:block;";
+    canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;display:block;";
     document.body.prepend(canvas);
     const ctx = canvas.getContext("2d", {
         alpha: true
@@ -53,7 +53,6 @@
     };
     const shockwaves = [];
     let rafId = 0;
-    let lastScrollY = window.scrollY || 0;
     function parseColorToRGB(str, fallback) {
         if (!str || typeof str !== "string") return fallback;
         const s = str.trim();
@@ -83,12 +82,24 @@
         primaryRGB = parseColorToRGB(pStr, isLight ? [ 2, 132, 199 ] : [ 56, 189, 248 ]);
         secondaryRGB = parseColorToRGB(sStr, isLight ? [ 79, 70, 229 ] : [ 168, 85, 247 ]);
     }
+    function getViewportSize() {
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.round(rect.width) || window.innerWidth || 0;
+        const h = Math.round(rect.height) || window.innerHeight || 0;
+        return {
+            w: w,
+            h: h,
+            nextDpr: Math.min(window.devicePixelRatio || 1, 2)
+        };
+    }
     function buildGrid() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        width = window.innerWidth;
-        height = window.innerHeight;
-        canvas.width = Math.max(1, Math.floor(width * dpr));
-        canvas.height = Math.max(1, Math.floor(height * dpr));
+        const {w: w, h: h, nextDpr: nextDpr} = getViewportSize();
+        if (w < 1 || h < 1) return;
+        dpr = nextDpr;
+        width = w;
+        height = h;
+        canvas.width = Math.max(1, Math.round(width * dpr));
+        canvas.height = Math.max(1, Math.round(height * dpr));
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const sp = CFG.spacing;
         cols = Math.ceil(width / sp) + 2;
@@ -119,9 +130,14 @@
     }
     function tick() {
         rafId = 0;
+        const {w: w, h: h, nextDpr: nextDpr} = getViewportSize();
+        if (w < 1 || h < 1) return;
+        if (w !== width || h !== height || nextDpr !== dpr || dots.length === 0) {
+            buildGrid();
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, width, height);
-        const sp = CFG.spacing;
-        const scrollOffset = isPopup ? 0 : -((window.scrollY || 0) % sp);
+        const maxDisp = CFG.spacing * .45;
         const hr = CFG.hoverRadius;
         const hrSq = hr * hr;
         const baseA = isLight ? CFG.lightBaseAlpha : CFG.darkBaseAlpha;
@@ -142,7 +158,7 @@
         const activeDots = [];
         for (let i = 0; i < dots.length; i++) {
             const d = dots[i];
-            const baseY = d.by + scrollOffset;
+            const baseY = d.by;
             let targetGlow = 0;
             let fx = 0;
             let fy = 0;
@@ -180,8 +196,8 @@
             if (!reducedMotion) {
                 d.vx = (d.vx + (fx - d.ox) * CFG.spring) * CFG.damping;
                 d.vy = (d.vy + (fy - d.oy) * CFG.spring) * CFG.damping;
-                d.ox += d.vx;
-                d.oy += d.vy;
+                d.ox = Math.max(-maxDisp, Math.min(maxDisp, d.ox + d.vx));
+                d.oy = Math.max(-maxDisp, Math.min(maxDisp, d.oy + d.vy));
                 d.glow += (targetGlow - d.glow) * (targetGlow > d.glow ? .24 : .11);
                 if (Math.abs(d.ox) > .03 || Math.abs(d.oy) > .03 || Math.abs(d.vx) > .02 || Math.abs(d.vy) > .02 || d.glow > .01) {
                     needsMoreFrames = true;
@@ -246,6 +262,7 @@
     });
     window.addEventListener("pointerdown", e => {
         if (reducedMotion || e.button !== 0) return;
+        if (shockwaves.length >= 6) shockwaves.shift();
         shockwaves.push({
             x: e.clientX,
             y: e.clientY,
@@ -257,24 +274,26 @@
     }, {
         passive: true
     });
-    if (!isPopup) {
-        window.addEventListener("scroll", () => {
-            const sy = window.scrollY || 0;
-            if (sy !== lastScrollY) {
-                lastScrollY = sy;
-                scheduleFrame();
-            }
-        }, {
-            passive: true
-        });
-    }
-    let resizeTimer = 0;
-    window.addEventListener("resize", () => {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
+    function handleResize() {
+        const {w: w, h: h, nextDpr: nextDpr} = getViewportSize();
+        if (w < 1 || h < 1) return;
+        if (w !== width || h !== height || nextDpr !== dpr) {
             buildGrid();
             scheduleFrame();
-        }, 60);
+        }
+    }
+    if (typeof ResizeObserver === "function") {
+        const ro = new ResizeObserver(handleResize);
+        ro.observe(canvas);
+    }
+    window.addEventListener("resize", handleResize, {
+        passive: true
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+            handleResize();
+            scheduleFrame();
+        }
     }, {
         passive: true
     });

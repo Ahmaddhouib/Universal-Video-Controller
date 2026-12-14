@@ -32,7 +32,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         },
         monochrome: {
             buttonBgColor: "#18181b",
-            activeColor: "#a7a7a9",
+            activeColor: "#e8e8e8",
             buttonsColor: "#71717a",
             activeStateColor: "#ffffff"
         }
@@ -927,7 +927,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     });
     document.addEventListener("keydown", e => {
-        if ((e.key === "Enter" || e.code === "Enter") && e.target && e.target.matches && e.target.matches('input[type="checkbox"][role="switch"], .default-mute-toggle input[type="checkbox"], .site-mute-toggle input[type="checkbox"]')) {
+        if ((e.key === "Enter" || e.code === "Enter") && e.target && e.target.matches && e.target.matches('input[type="checkbox"][role="switch"]')) {
             e.preventDefault();
             e.target.click();
         }
@@ -1038,16 +1038,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const volumeBoostSwitch = document.getElementById("volumeBoostEnabled");
     const defaultVideoStateSelect = document.getElementById("defaultVideoState");
-    const defaultMutedCheckbox = document.getElementById("defaultMuted");
-    function updateDefaultMuteLabel(isMuted) {
-        const textEl = document.getElementById("defaultMuteText");
-        if (textEl) textEl.textContent = isMuted ? "Muted" : "Mute";
-    }
     const defaultLoopStateSelect = document.getElementById("defaultLoopState");
     const defaultProgressBarSwitch = document.getElementById("defaultProgressBar");
     const segmentControl1To9Select = document.getElementById("segmentControl1To9");
     const backgroundPlaySwitch = document.getElementById("backgroundPlay");
     const focusModeScopeSelect = document.getElementById("focusModeScope");
+    const pauseAllIncludeAudioSwitch = document.getElementById("pauseAllIncludeAudio");
     const pauseAllIncludeExcludedSwitch = document.getElementById("pauseAllIncludeExcluded");
     const muteAllIncludeExcludedSwitch = document.getElementById("muteAllIncludeExcluded");
     const cleanViewKeepSubtitlesSwitch = document.getElementById("cleanViewKeepSubtitles");
@@ -1081,8 +1077,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const newSiteVolumeDomain = document.getElementById("newSiteVolumeDomain");
     const newSiteVolumeValue = document.getElementById("newSiteVolumeValue");
     const addSiteVolumeBtn = document.getElementById("addSiteVolumeBtn");
-    const newSiteVolumeMuted = document.getElementById("newSiteVolumeMuted");
-    const newSiteVolumeMuteText = document.getElementById("newSiteVolumeMuteText");
     const siteLoopListEl = document.getElementById("siteLoopList");
     const newSiteLoopDomain = document.getElementById("newSiteLoopDomain");
     const newSiteLoopMode = document.getElementById("newSiteLoopMode");
@@ -1423,7 +1417,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 isSettingsLoaded = true;
                 resolve(currentConfig);
             };
-            if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.sync) {
+            if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.sync && !chrome.storage.local) {
                 currentConfig = {
                     theme: "cyberNeon",
                     videoControls: [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ],
@@ -1454,7 +1448,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
             }
             try {
-                chrome.storage.sync.get("config", async res => {
+                const readInitial = cb => {
+                    if (chrome.storage.sync) {
+                        chrome.storage.sync.get("config", cb);
+                    } else {
+                        chrome.storage.local.get("config", cb);
+                    }
+                };
+                readInitial(async res => {
                     if (chrome.runtime.lastError) {
                         console.warn("Failed to retrieve sync storage config on load:", chrome.runtime.lastError);
                     }
@@ -1575,6 +1576,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             const isFocusOn = !!cfg.singleVideoFocusMode && cfg.focusModeScope !== "off";
             focusModeScopeSelect.value = !isFocusOn ? "off" : cfg.focusModeScope === "allTabs" ? "allTabs" : "samePage";
         }
+        if (shouldUpdate(pauseAllIncludeAudioSwitch)) {
+            pauseAllIncludeAudioSwitch.checked = cfg.pauseAllIncludeAudio === true;
+        }
         if (shouldUpdate(pauseAllIncludeExcludedSwitch)) {
             pauseAllIncludeExcludedSwitch.checked = cfg.pauseAllIncludeExcluded !== undefined ? cfg.pauseAllIncludeExcluded === true : cfg.globalActionsIncludeExcluded === true;
         }
@@ -1652,10 +1656,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             defaultVideoStateSelect.value = cfg.defaultVideoState || "doNothing";
         }
         const isMuted = cfg.defaultMuted === true || cfg.defaultAudioState === "mute" || cfg.defaultVolume !== undefined && Number(cfg.defaultVolume) === 0;
-        if (shouldUpdate(defaultMutedCheckbox)) {
-            defaultMutedCheckbox.checked = isMuted;
-            updateDefaultMuteLabel(isMuted);
-        }
         if (isMuted && shouldUpdate(defaultVolumeInput)) {
             defaultVolumeInput.value = "0";
         }
@@ -2287,7 +2287,81 @@ document.addEventListener("DOMContentLoaded", async () => {
             item.dataset.index = String(idx);
             const canMoveUp = idx > 0 && list[idx - 1].enabled === ctrl.enabled;
             const canMoveDown = idx < list.length - 1 && list[idx + 1].enabled === ctrl.enabled;
-            item.innerHTML = `\n        <div class="video-control-left">\n          <div class="video-control-drag-handle" title="Drag to reorder">\n            <svg viewBox="0 0 24 24"><path d="M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8-12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" fill="currentColor"/></svg>\n          </div>\n          <div class="video-control-order-btns">\n            <button type="button" class="video-control-order-btn order-up" data-id="${ctrl.id}" data-idx="${idx}" title="Move up" aria-label="Move ${meta.name} up" ${!canMoveUp ? "disabled" : ""}>▲</button>\n            <button type="button" class="video-control-order-btn order-down" data-id="${ctrl.id}" data-idx="${idx}" title="Move down" aria-label="Move ${meta.name} down" ${!canMoveDown ? "disabled" : ""}>▼</button>\n          </div>\n          <div class="video-control-icon">\n            ${meta.icon}\n          </div>\n          <div class="video-control-details">\n            <div class="video-control-name-row">\n              <span class="video-control-name">${meta.name}</span>\n              <span class="video-control-badge ${ctrl.enabled ? "" : "removed"}">${ctrl.enabled ? "Enabled" : "Removed"}</span>\n            </div>\n            <span class="video-control-desc">${meta.desc}</span>\n          </div>\n        </div>\n        <div class="video-control-right">\n          <label class="switch">\n            <input type="checkbox" class="video-control-toggle" data-id="${ctrl.id}" ${ctrl.enabled ? "checked" : ""} aria-label="Toggle ${meta.name} control" role="switch" aria-checked="${ctrl.enabled ? "true" : "false"}" />\n            <span class="slider"></span>\n          </label>\n        </div>\n      `;
+            const leftEl = document.createElement("div");
+            leftEl.className = "video-control-left";
+            const dragHandle = document.createElement("div");
+            dragHandle.className = "video-control-drag-handle";
+            dragHandle.title = "Drag to reorder";
+            const dragSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            dragSvg.setAttribute("viewBox", "0 0 24 24");
+            const dragPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            dragPath.setAttribute("d", "M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8-12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z");
+            dragPath.setAttribute("fill", "currentColor");
+            dragSvg.appendChild(dragPath);
+            dragHandle.appendChild(dragSvg);
+            const orderBtns = document.createElement("div");
+            orderBtns.className = "video-control-order-btns";
+            const upBtn = document.createElement("button");
+            upBtn.type = "button";
+            upBtn.className = "video-control-order-btn order-up";
+            upBtn.dataset.id = ctrl.id;
+            upBtn.dataset.idx = String(idx);
+            upBtn.title = "Move up";
+            upBtn.setAttribute("aria-label", `Move ${meta.name} up`);
+            upBtn.disabled = !canMoveUp;
+            upBtn.textContent = "▲";
+            const downBtn = document.createElement("button");
+            downBtn.type = "button";
+            downBtn.className = "video-control-order-btn order-down";
+            downBtn.dataset.id = ctrl.id;
+            downBtn.dataset.idx = String(idx);
+            downBtn.title = "Move down";
+            downBtn.setAttribute("aria-label", `Move ${meta.name} down`);
+            downBtn.disabled = !canMoveDown;
+            downBtn.textContent = "▼";
+            orderBtns.append(upBtn, downBtn);
+            const iconWrap = document.createElement("div");
+            iconWrap.className = "video-control-icon";
+            if (meta.icon) {
+                const svgStr = meta.icon.includes("xmlns=") ? meta.icon : meta.icon.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+                const parsed = (new DOMParser).parseFromString(svgStr, "image/svg+xml");
+                if (parsed.documentElement && parsed.documentElement.tagName.toLowerCase() === "svg") {
+                    iconWrap.appendChild(document.importNode(parsed.documentElement, true));
+                }
+            }
+            const detailsEl = document.createElement("div");
+            detailsEl.className = "video-control-details";
+            const nameRow = document.createElement("div");
+            nameRow.className = "video-control-name-row";
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "video-control-name";
+            nameSpan.textContent = meta.name;
+            const badgeSpan = document.createElement("span");
+            badgeSpan.className = `video-control-badge${ctrl.enabled ? "" : " removed"}`;
+            badgeSpan.textContent = ctrl.enabled ? "Enabled" : "Removed";
+            nameRow.append(nameSpan, badgeSpan);
+            const descSpan = document.createElement("span");
+            descSpan.className = "video-control-desc";
+            descSpan.textContent = meta.desc;
+            detailsEl.append(nameRow, descSpan);
+            leftEl.append(dragHandle, orderBtns, iconWrap, detailsEl);
+            const rightEl = document.createElement("div");
+            rightEl.className = "video-control-right";
+            const switchLabel = document.createElement("label");
+            switchLabel.className = "switch";
+            const toggleInput = document.createElement("input");
+            toggleInput.type = "checkbox";
+            toggleInput.className = "video-control-toggle";
+            toggleInput.dataset.id = ctrl.id;
+            toggleInput.checked = !!ctrl.enabled;
+            toggleInput.setAttribute("aria-label", `Toggle ${meta.name} control`);
+            toggleInput.setAttribute("role", "switch");
+            toggleInput.setAttribute("aria-checked", ctrl.enabled ? "true" : "false");
+            const sliderSpan = document.createElement("span");
+            sliderSpan.className = "slider";
+            switchLabel.append(toggleInput, sliderSpan);
+            rightEl.appendChild(switchLabel);
+            item.append(leftEl, rightEl);
             videoControlsListEl.appendChild(item);
         });
         attachVideoControlsEvents();
@@ -2575,11 +2649,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (e.key === "Enter") addSiteSpeedBtn.click();
         });
     }
-    function updateSiteVolumeMuteLabel(isMuted) {
-        if (newSiteVolumeMuteText) {
-            newSiteVolumeMuteText.textContent = isMuted ? "Muted" : "Mute";
-        }
-    }
     function renderSiteVolumes() {
         if (!siteVolumeListEl) return;
         siteVolumeListEl.innerHTML = "";
@@ -2648,25 +2717,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
-    if (newSiteVolumeMuted) {
-        newSiteVolumeMuted.addEventListener("change", () => {
-            const isMuted = newSiteVolumeMuted.checked;
-            updateSiteVolumeMuteLabel(isMuted);
-            if (isMuted) {
-                if (newSiteVolumeValue) newSiteVolumeValue.value = "0";
-            } else {
-                if (newSiteVolumeValue && newSiteVolumeValue.value === "0") {
-                    newSiteVolumeValue.value = "100";
-                }
-            }
-        });
-    }
     if (addSiteVolumeBtn) {
         addSiteVolumeBtn.addEventListener("click", () => {
             if (!newSiteVolumeDomain) return;
             const domain = sanitizeDomainInput(newSiteVolumeDomain.value);
             if (!domain) return;
-            const isMuted = newSiteVolumeMuted && newSiteVolumeMuted.checked || newSiteVolumeValue && parseFloat(newSiteVolumeValue.value) === 0;
+            const isMuted = Boolean(newSiteVolumeValue && parseFloat(newSiteVolumeValue.value) === 0);
             if (isMuted) {
                 siteVolumes[domain] = 0;
                 siteMuteRules[domain] = "mute";
@@ -2693,10 +2749,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             renderSiteVolumes();
             newSiteVolumeDomain.value = "";
             newSiteVolumeValue.value = "100";
-            if (newSiteVolumeMuted) {
-                newSiteVolumeMuted.checked = false;
-                updateSiteVolumeMuteLabel(false);
-            }
             triggerAutoSave();
         });
     }
@@ -2708,13 +2760,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (newSiteVolumeValue) {
         newSiteVolumeValue.addEventListener("input", () => {
             const raw = parseFloat(newSiteVolumeValue.value);
-            if (raw === 0 && newSiteVolumeMuted && !newSiteVolumeMuted.checked) {
-                newSiteVolumeMuted.checked = true;
-                updateSiteVolumeMuteLabel(true);
-            } else if (raw > 0 && newSiteVolumeMuted && newSiteVolumeMuted.checked) {
-                newSiteVolumeMuted.checked = false;
-                updateSiteVolumeMuteLabel(false);
-            }
             if (!isNaN(raw) && raw > 600) {
                 newSiteVolumeValue.value = 600;
             }
@@ -2723,10 +2768,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             const raw = parseFloat(newSiteVolumeValue.value);
             if (isNaN(raw) || raw < 0) {
                 newSiteVolumeValue.value = "100";
-                if (newSiteVolumeMuted) {
-                    newSiteVolumeMuted.checked = false;
-                    updateSiteVolumeMuteLabel(false);
-                }
             } else if (raw > 600) {
                 newSiteVolumeValue.value = 600;
             }
@@ -3172,6 +3213,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             backgroundPlay: backgroundPlaySwitch ? backgroundPlaySwitch.checked : true,
             singleVideoFocusMode: focusModeScopeSelect ? focusModeScopeSelect.value !== "off" : false,
             focusModeScope: focusModeScopeSelect ? focusModeScopeSelect.value === "allTabs" ? "allTabs" : focusModeScopeSelect.value === "samePage" ? "samePage" : "off" : "off",
+            pauseAllIncludeAudio: pauseAllIncludeAudioSwitch ? pauseAllIncludeAudioSwitch.checked : false,
             pauseAllIncludeExcluded: pauseAllIncludeExcludedSwitch ? pauseAllIncludeExcludedSwitch.checked : false,
             muteAllIncludeExcluded: muteAllIncludeExcludedSwitch ? muteAllIncludeExcludedSwitch.checked : false,
             cleanViewKeepSubtitles: cleanViewKeepSubtitlesSwitch ? cleanViewKeepSubtitlesSwitch.checked : true,
@@ -3184,8 +3226,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             siteSpeeds: mergedSiteSpeeds,
             siteVolumes: mergedSiteVolumes,
             defaultVideoState: defaultVideoStateSelect ? defaultVideoStateSelect.value : "doNothing",
-            defaultMuted: defaultMutedCheckbox ? defaultMutedCheckbox.checked : false,
-            defaultAudioState: defaultMutedCheckbox && defaultMutedCheckbox.checked ? "mute" : "doNothing",
+            defaultMuted: Boolean(defaultVolumeEnabledSwitch && defaultVolumeEnabledSwitch.checked && defaultVolumeInput && parseFloat(defaultVolumeInput.value) === 0),
+            defaultAudioState: defaultVolumeEnabledSwitch && defaultVolumeEnabledSwitch.checked && defaultVolumeInput && parseFloat(defaultVolumeInput.value) === 0 ? "mute" : "doNothing",
             siteMuteRules: mergedSiteMuteRules,
             defaultLoopState: defaultLoopStateSelect ? defaultLoopStateSelect.value : "doNothing",
             siteLoopRules: mergedSiteLoopRules,
@@ -3207,7 +3249,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             uiTheme: uiThemeSelect ? uiThemeSelect.value : latestConfig.uiTheme || "auto",
             keyboardLayout: currentLayout,
             keyboardShortcuts: currentShortcuts,
-            layoutDetected: true
+            layoutDetected: true,
+            shortcutsDefaultsUpdatedV2: true,
+            shortcutsDefaultsUpdatedV3: true,
+            shortcutsDefaultsUpdatedV4: true
         };
     }
     async function saveSettings(customToastMsg = null) {
@@ -3402,9 +3447,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (defaultVolumeInput) {
             defaultVolumeInput.disabled = !isEnabled;
         }
-        if (defaultMutedCheckbox) {
-            defaultMutedCheckbox.disabled = !isEnabled;
-        }
     }
     if (defaultSpeedEnabledSwitch) {
         defaultSpeedEnabledSwitch.addEventListener("change", () => {
@@ -3463,14 +3505,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (defaultVolumeInput) {
         defaultVolumeInput.addEventListener("input", () => {
-            const curVal = parseFloat(defaultVolumeInput.value);
-            if (curVal === 0 && defaultMutedCheckbox && !defaultMutedCheckbox.checked) {
-                defaultMutedCheckbox.checked = true;
-                updateDefaultMuteLabel(true);
-            } else if (curVal > 0 && defaultMutedCheckbox && defaultMutedCheckbox.checked) {
-                defaultMutedCheckbox.checked = false;
-                updateDefaultMuteLabel(false);
-            }
             const raw = parseFloat(defaultVolumeInput.value);
             const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
             if (!isNaN(raw) && raw > 600) {
@@ -3486,8 +3520,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (defaultVolumePrompting) return;
             let raw = parseFloat(defaultVolumeInput.value);
             if (isNaN(raw) || raw < 0) {
-                defaultVolumeInput.value = defaultMutedCheckbox && defaultMutedCheckbox.checked ? "0" : "100";
-                raw = defaultMutedCheckbox && defaultMutedCheckbox.checked ? 0 : 100;
+                defaultVolumeInput.value = "100";
+                raw = 100;
             } else if (raw > 600) {
                 defaultVolumeInput.value = "600";
                 raw = 600;
@@ -3524,20 +3558,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         defaultVideoStateSelect.addEventListener("change", () => {
             const label = defaultVideoStateSelect.options[defaultVideoStateSelect.selectedIndex].text;
             triggerAutoSave(`Default Video State set to: ${label}`);
-        });
-    }
-    if (defaultMutedCheckbox) {
-        defaultMutedCheckbox.addEventListener("change", () => {
-            const isMuted = defaultMutedCheckbox.checked;
-            updateDefaultMuteLabel(isMuted);
-            if (defaultVolumeInput) {
-                if (isMuted) {
-                    defaultVolumeInput.value = "0";
-                } else if (parseFloat(defaultVolumeInput.value) === 0) {
-                    defaultVolumeInput.value = "100";
-                }
-            }
-            triggerAutoSave(isMuted ? "Default Audio set to Muted" : "Default Audio Mute disabled");
         });
     }
     if (defaultLoopStateSelect) {
@@ -3790,12 +3810,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
     function updateGlobalActionShortcutDescs() {
+        const pauseAudio = pauseAllIncludeAudioSwitch ? pauseAllIncludeAudioSwitch.checked : currentConfig.pauseAllIncludeAudio === true;
         const pauseInc = pauseAllIncludeExcludedSwitch ? pauseAllIncludeExcludedSwitch.checked : currentConfig.pauseAllIncludeExcluded === true;
         const muteInc = muteAllIncludeExcludedSwitch ? muteAllIncludeExcludedSwitch.checked : currentConfig.muteAllIncludeExcluded === true;
         const pauseDef = ACTIONS.find(d => d.id === "pauseAllVideos");
         const muteDef = ACTIONS.find(d => d.id === "muteAllVideos");
         if (pauseDef) {
-            pauseDef.desc = `Pause every playing video across active tabs ${pauseInc ? "(includes excluded sites)" : "(ignored on excluded sites)"}`;
+            pauseDef.desc = `Pause every playing ${pauseAudio ? "video & audio" : "video"} across active tabs ${pauseInc ? "(includes excluded sites)" : "(ignored on excluded sites)"}`;
         }
         if (muteDef) {
             muteDef.desc = `Mute every unmuted video across active tabs ${muteInc ? "(includes excluded sites)" : "(ignored on excluded sites)"}`;
@@ -3806,6 +3827,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             const muteRow = shortcutsGrid.querySelector('.shortcut-row[data-action-id="muteAllVideos"] .action-desc');
             if (muteRow && muteDef) muteRow.textContent = muteDef.desc;
         }
+    }
+    if (pauseAllIncludeAudioSwitch) {
+        pauseAllIncludeAudioSwitch.addEventListener("change", () => {
+            updateGlobalActionShortcutDescs();
+            triggerAutoSave(pauseAllIncludeAudioSwitch.checked ? "Pause All now includes audio" : "Pause All now pauses videos only");
+        });
     }
     if (pauseAllIncludeExcludedSwitch) {
         pauseAllIncludeExcludedSwitch.addEventListener("change", () => {
@@ -3864,32 +3891,51 @@ document.addEventListener("DOMContentLoaded", async () => {
                             dismissedPopupReview: wasPopupReviewDismissed,
                             keyboardLayout: detected,
                             keyboardShortcuts: JSON.parse(JSON.stringify(LAYOUT_PRESETS[detected] || LAYOUT_PRESETS.qwerty)),
-                            layoutDetected: true
+                            layoutDetected: true,
+                            shortcutsDefaultsUpdatedV2: true,
+                            shortcutsDefaultsUpdatedV3: true,
+                            shortcutsDefaultsUpdatedV4: true
                         };
                         const cleanCfg = compactConfig(cfg);
                         if (typeof chrome !== "undefined" && chrome.storage) {
+                            let syncedOk = false;
                             if (chrome.storage.sync) {
-                                await new Promise((resolveSet, rejectSet) => {
-                                    chrome.storage.sync.set({
-                                        config: cleanCfg
-                                    }, () => {
-                                        if (chrome.runtime.lastError) {
-                                            rejectSet(chrome.runtime.lastError);
-                                        } else {
-                                            resolveSet();
-                                        }
+                                try {
+                                    await new Promise((resolveSet, rejectSet) => {
+                                        chrome.storage.sync.set({
+                                            config: cleanCfg
+                                        }, () => {
+                                            if (chrome.runtime.lastError) {
+                                                rejectSet(chrome.runtime.lastError);
+                                            } else {
+                                                resolveSet();
+                                            }
+                                        });
                                     });
-                                });
+                                    syncedOk = true;
+                                } catch (syncResetErr) {
+                                    console.warn("Sync reset failed, falling back to local storage:", syncResetErr);
+                                }
                             }
                             if (chrome.storage.local) {
-                                await new Promise(resolveRemove => {
-                                    chrome.storage.local.remove("config", () => {
-                                        if (chrome.runtime.lastError) {
-                                            console.warn("Failed to remove local config on reset:", chrome.runtime.lastError);
-                                        }
-                                        resolveRemove();
+                                if (syncedOk) {
+                                    await new Promise(resolveRemove => {
+                                        chrome.storage.local.remove("config", () => {
+                                            if (chrome.runtime.lastError) {
+                                                console.warn("Failed to remove local config on reset:", chrome.runtime.lastError);
+                                            }
+                                            resolveRemove();
+                                        });
                                     });
-                                });
+                                } else {
+                                    await new Promise((resolveLocal, rejectLocal) => {
+                                        chrome.storage.local.set({
+                                            config: cleanCfg
+                                        }, () => {
+                                            if (chrome.runtime.lastError) rejectLocal(chrome.runtime.lastError); else resolveLocal();
+                                        });
+                                    });
+                                }
                             }
                         }
                         currentConfig = cleanCfg;
@@ -4202,7 +4248,19 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             const legend = keyDef.label || formatKeyCode(keyDef.code, layout);
             if (keyDef.isoEnter) {
-                keyEl.innerHTML = '<svg class="km-iso-enter-svg" viewBox="0 0 60 63" preserveAspectRatio="none" aria-hidden="true">' + '<path class="km-iso-enter-path" d="M 5,1 H 55 Q 59,1 59,5 V 58 Q 59,62 55,62 H 26 Q 22,62 22,58 V 34 Q 22,30 18,30 H 5 Q 1,30 1,26 V 5 Q 1,1 5,1 Z"/>' + '</svg><span class="km-iso-enter-label">' + legend + "</span>";
+                const isoSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                isoSvg.setAttribute("class", "km-iso-enter-svg");
+                isoSvg.setAttribute("viewBox", "0 0 60 63");
+                isoSvg.setAttribute("preserveAspectRatio", "none");
+                isoSvg.setAttribute("aria-hidden", "true");
+                const isoPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                isoPath.setAttribute("class", "km-iso-enter-path");
+                isoPath.setAttribute("d", "M 5,1 H 55 Q 59,1 59,5 V 58 Q 59,62 55,62 H 26 Q 22,62 22,58 V 34 Q 22,30 18,30 H 5 Q 1,30 1,26 V 5 Q 1,1 5,1 Z");
+                isoSvg.appendChild(isoPath);
+                const isoLabel = document.createElement("span");
+                isoLabel.className = "km-iso-enter-label";
+                isoLabel.textContent = legend;
+                keyEl.replaceChildren(isoSvg, isoLabel);
             } else {
                 keyEl.textContent = legend;
             }
@@ -4796,7 +4854,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const copyCryptoButtons = document.querySelectorAll(".copy-crypto-btn");
     copyCryptoButtons.forEach(btn => {
-        const originalHTML = btn.innerHTML;
+        const originalNodes = Array.from(btn.childNodes).map(n => n.cloneNode(true));
         let timeoutId = null;
         btn.addEventListener("click", async e => {
             e.stopPropagation();
@@ -4808,11 +4866,18 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (timeoutId) {
                     clearTimeout(timeoutId);
                 }
-                btn.innerHTML = `<svg viewBox="0 0 24 24" class="copy-svg"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z" fill="currentColor"/></svg> Copied! Thank you so much!`;
+                const checkSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                checkSvg.setAttribute("viewBox", "0 0 24 24");
+                checkSvg.setAttribute("class", "copy-svg");
+                const checkPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                checkPath.setAttribute("d", "M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z");
+                checkPath.setAttribute("fill", "currentColor");
+                checkSvg.appendChild(checkPath);
+                btn.replaceChildren(checkSvg, document.createTextNode(" Copied! Thank you so much!"));
                 btn.classList.add("copied");
                 showToast(`Copied ${coin} address to clipboard!`);
                 timeoutId = setTimeout(() => {
-                    btn.innerHTML = originalHTML;
+                    btn.replaceChildren(...originalNodes.map(n => n.cloneNode(true)));
                     btn.classList.remove("copied");
                     timeoutId = null;
                 }, 2e3);
@@ -5173,7 +5238,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                         return;
                     }
                     currentConfig = {
-                        ...currentConfig,
                         ...merged
                     };
                     if (currentConfig.uiTheme !== undefined) {
@@ -5428,6 +5492,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         importSettingsInput.addEventListener("change", async () => {
             const file = importSettingsInput.files && importSettingsInput.files[0];
             if (!file) return;
+            if (file.size > 1024 * 1024) {
+                showToast("Backup file is too large (max 1 MB).");
+                return;
+            }
             try {
                 const text = await file.text();
                 const parsed = JSON.parse(text);
@@ -5442,7 +5510,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             return false;
                         }
                     }
-                    const objectFields = [ "keyboardShortcuts", "siteSpeeds", "siteVolumes", "siteMuteRules", "siteLoopRules", "sitePlayRules", "siteCustomThemes", "customThemes" ];
+                    const objectFields = [ "keyboardShortcuts", "siteSpeeds", "siteVolumes", "siteMuteRules", "siteLoopRules", "sitePlayRules" ];
                     for (const key of objectFields) {
                         if (Object.prototype.hasOwnProperty.call(importedCfg, key) && !isPlainObject(importedCfg[key])) {
                             return false;
@@ -5481,6 +5549,32 @@ document.addEventListener("DOMContentLoaded", async () => {
                         sanitizedImported[key] = sanitizedImported[key].filter(item => typeof item === "string");
                     }
                 });
+                const numBounds = {
+                    overlaySize: [ .6, 1.5, 1 ],
+                    opacity: [ .3, 1, .9 ],
+                    defaultVolume: [ 0, 6, 1 ],
+                    defaultSpeed: [ .1, 16, 1 ],
+                    maxSpeed: [ 2, 16, 4 ],
+                    shortSkip: [ 1, 300, 5 ],
+                    longSkip: [ 1, 600, 10 ],
+                    speedJump: [ .05, 4, .25 ],
+                    volumeStep: [ .01, 1, .05 ]
+                };
+                for (const [k, [minV, maxV, defV]] of Object.entries(numBounds)) {
+                    if (Object.prototype.hasOwnProperty.call(sanitizedImported, k)) {
+                        sanitizedImported[k] = clampNumber(sanitizedImported[k], minV, maxV, defV);
+                    }
+                }
+                [ "activeColor", "activeStateColor", "buttonBgColor", "buttonsColor" ].forEach(colorKey => {
+                    if (Object.prototype.hasOwnProperty.call(sanitizedImported, colorKey)) {
+                        const c = sanitizedImported[colorKey];
+                        if (typeof c !== "string" || !/^#[0-9a-f]{3,8}$/i.test(c.trim())) {
+                            delete sanitizedImported[colorKey];
+                        } else {
+                            sanitizedImported[colorKey] = c.trim();
+                        }
+                    }
+                });
                 const cleanImported = typeof compactConfig === "function" ? compactConfig(sanitizedImported) : sanitizedImported;
                 lastSavedConfigSnapshot = JSON.stringify(cleanImported);
                 if (typeof chrome !== "undefined" && chrome.storage) {
@@ -5500,7 +5594,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                                 await chrome.storage.local.set({
                                     config: cleanImported
                                 });
-                                chrome.storage.sync.remove("config").catch(() => {});
+                                const errMsg = String(syncErr && syncErr.message || syncErr || "");
+                                if (/QUOTA_BYTES/i.test(errMsg)) {
+                                    chrome.storage.sync.remove("config").catch(() => {});
+                                }
                             }
                         }
                     } else if (chrome.storage.local) {
@@ -5607,13 +5704,23 @@ document.addEventListener("DOMContentLoaded", async () => {
         let isPreviewFloating = false;
         let floatPlaceholder = null;
         let naturalFullHeight = 0;
+        let hasFloatingPassedDockPoint = false;
         try {
             const savedPin = localStorage.getItem("gvc_preview_pinned");
             if (savedPin === "false") isPreviewPinned = false;
         } catch (e) {}
+        const isPastDockThreshold = () => {
+            const anchor = isPreviewFloating && floatPlaceholder && floatPlaceholder.isConnected ? floatPlaceholder : stickyPreviewCard;
+            let prevSibling = anchor.previousElementSibling;
+            while (prevSibling && (prevSibling.hidden || prevSibling.style.display === "none" || prevSibling.offsetHeight === 0)) {
+                prevSibling = prevSibling.previousElementSibling;
+            }
+            return prevSibling ? prevSibling.getBoundingClientRect().bottom + 24 <= 88 : anchor.getBoundingClientRect().top <= 88;
+        };
         const dockPreviewCard = () => {
             if (!isPreviewFloating) return;
             isPreviewFloating = false;
+            hasFloatingPassedDockPoint = false;
             stickyPreviewCard.classList.remove("is-floating", "is-dragging", "is-resizing");
             stickyPreviewCard.style.left = "";
             stickyPreviewCard.style.top = "";
@@ -5634,6 +5741,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             stickyPreviewCard.style.marginBottom = "";
             stickyPreviewCard.parentNode.insertBefore(floatPlaceholder, stickyPreviewCard);
             isPreviewFloating = true;
+            hasFloatingPassedDockPoint = isPastDockThreshold();
             isPreviewPinned = true;
             try {
                 localStorage.setItem("gvc_preview_pinned", "true");
@@ -5675,16 +5783,23 @@ document.addEventListener("DOMContentLoaded", async () => {
         let stuckRaf = 0;
         const updateStuckShadow = () => {
             stuckRaf = 0;
-            if (!isPreviewPinned || isPreviewFloating) {
+            if (isPreviewFloating) {
+                stickyPreviewCard.classList.remove("is-stuck");
+                stickyPreviewCard.style.marginBottom = "";
+                const pastThreshold = isPastDockThreshold();
+                if (pastThreshold) {
+                    hasFloatingPassedDockPoint = true;
+                } else if (hasFloatingPassedDockPoint && !stickyPreviewCard.classList.contains("is-dragging") && !stickyPreviewCard.classList.contains("is-resizing")) {
+                    dockPreviewCard();
+                }
+                return;
+            }
+            if (!isPreviewPinned) {
                 stickyPreviewCard.classList.remove("is-stuck");
                 stickyPreviewCard.style.marginBottom = "";
                 return;
             }
-            let prevSibling = stickyPreviewCard.previousElementSibling;
-            while (prevSibling && (prevSibling.hidden || prevSibling.style.display === "none" || prevSibling.offsetHeight === 0)) {
-                prevSibling = prevSibling.previousElementSibling;
-            }
-            const shouldBeStuck = prevSibling ? prevSibling.getBoundingClientRect().bottom + 24 <= 88 : stickyPreviewCard.getBoundingClientRect().top <= 88;
+            const shouldBeStuck = isPastDockThreshold();
             const wasStuck = stickyPreviewCard.classList.contains("is-stuck");
             if (!wasStuck) {
                 const h = stickyPreviewCard.offsetHeight;
@@ -5748,6 +5863,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         stickyPreviewCard.style.marginBottom = "";
                         stickyPreviewCard.parentNode.insertBefore(floatPlaceholder, stickyPreviewCard);
                         isPreviewFloating = true;
+                        hasFloatingPassedDockPoint = isPastDockThreshold();
                         isPreviewPinned = true;
                         try {
                             localStorage.setItem("gvc_preview_pinned", "true");

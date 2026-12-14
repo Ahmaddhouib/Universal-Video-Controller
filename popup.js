@@ -32,7 +32,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         },
         monochrome: {
             buttonBgColor: "#18181b",
-            activeColor: "#a7a7a9",
+            activeColor: "#e8e8e8",
             buttonsColor: "#71717a",
             activeStateColor: "#ffffff"
         }
@@ -125,8 +125,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const siteSpeedSub = document.getElementById("siteSpeedSub");
     const siteVolumeInput = document.getElementById("siteVolumeInput");
     const siteVolumeSub = document.getElementById("siteVolumeSub");
-    const siteVolumeMuteBtn = document.getElementById("siteVolumeMuteBtn");
-    const siteVolumeMuteText = document.getElementById("siteVolumeMuteText");
     const siteLoopSelect = document.getElementById("siteLoopSelect");
     const sitePlaySelect = document.getElementById("sitePlaySelect");
     const siteProgressBarBtn = document.getElementById("siteProgressBarBtn");
@@ -354,7 +352,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
     function savePopupConfig(mutatorOrCfg) {
-        popupSavePromise = popupSavePromise.then(() => _doSavePopupConfig(mutatorOrCfg)).catch(() => _doSavePopupConfig(mutatorOrCfg));
+        const run = () => _doSavePopupConfig(mutatorOrCfg);
+        popupSavePromise = popupSavePromise.then(run, run);
         return popupSavePromise;
     }
     const tabPromise = typeof chrome !== "undefined" && chrome.tabs && typeof chrome.tabs.query === "function" ? chrome.tabs.query({
@@ -384,7 +383,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     function setInputsDisabled(disabled) {
         if (siteSpeedInput) siteSpeedInput.disabled = disabled;
         if (siteVolumeInput) siteVolumeInput.disabled = disabled;
-        if (siteVolumeMuteBtn) siteVolumeMuteBtn.disabled = disabled;
         if (siteLoopSelect) siteLoopSelect.disabled = disabled;
         if (sitePlaySelect) sitePlaySelect.disabled = disabled;
         if (siteProgressBarBtn) siteProgressBarBtn.disabled = disabled;
@@ -855,11 +853,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                 lastCommittedVolume = defPct;
             }
             if (siteVolumeSub) siteVolumeSub.textContent = `Default: ${defPct}%`;
-        }
-        if (siteVolumeMuteBtn) {
-            siteVolumeMuteBtn.classList.toggle("is-muted", isSiteMuted);
-            siteVolumeMuteBtn.setAttribute("aria-pressed", isSiteMuted ? "true" : "false");
-            if (siteVolumeMuteText) siteVolumeMuteText.textContent = isSiteMuted ? "Muted" : "Mute";
         }
         const loopVal = getSiteLoopRuleForHostname(currentConfig);
         if (siteLoopSelect) siteLoopSelect.value = loopVal === "loop" || loopVal === "unloop" ? loopVal : "none";
@@ -1589,45 +1582,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
-    if (siteVolumeMuteBtn) {
-        siteVolumeMuteBtn.addEventListener("click", async () => {
-            if (!currentHostname && !currentHost) return;
-            const key = getDomainKey();
-            const candidates = getDomainCandidates();
-            const volumeVal = getSiteVolumeForHostname(currentConfig);
-            const muteVal = getSiteMuteRuleForHostname(currentConfig);
-            const currentlyMuted = volumeVal !== null && volumeVal === 0 || muteVal === "mute" || muteVal === "muted";
-            let nextVol = null;
-            const saveOk = await savePopupConfig(cfg => {
-                if (!cfg.siteVolumes) cfg.siteVolumes = {};
-                if (!cfg.siteMuteRules) cfg.siteMuteRules = {};
-                if (currentlyMuted) {
-                    for (const c of candidates) {
-                        delete cfg.siteMuteRules[c];
-                        delete cfg.siteMuteRules["www." + c];
-                        if (cfg.siteVolumes[c] === 0) delete cfg.siteVolumes[c];
-                        if (cfg.siteVolumes["www." + c] === 0) delete cfg.siteVolumes["www." + c];
-                    }
-                    nextVol = getSiteVolumeForHostname(cfg);
-                } else {
-                    cfg.siteVolumes[key] = 0;
-                    cfg.siteMuteRules[key] = "mute";
-                    nextVol = 0;
-                }
-                return cfg;
-            });
-            if (!saveOk) return;
-            updateSiteCustomUI(true);
-            if (tab && tab.id) {
-                chrome.tabs.sendMessage(tab.id, {
-                    type: "setSiteVolume",
-                    volume: nextVol
-                }, () => {
-                    if (chrome.runtime.lastError) {}
-                });
-            }
-        });
-    }
     if (siteLoopSelect) {
         siteLoopSelect.addEventListener("change", async () => {
             if (!currentHostname && !currentHost) return;
@@ -1754,18 +1708,42 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (openSettingsBtn) {
         openSettingsBtn.addEventListener("click", () => {
-            chrome.runtime.sendMessage({
-                type: "openSettingsPage"
-            });
-            window.close();
+            let closed = false;
+            const closeOnce = () => {
+                if (!closed) {
+                    closed = true;
+                    window.close();
+                }
+            };
+            try {
+                chrome.runtime.sendMessage({
+                    type: "openSettingsPage"
+                }, () => {
+                    if (chrome.runtime && chrome.runtime.lastError) {}
+                    closeOnce();
+                });
+            } catch (_) {}
+            setTimeout(closeOnce, 150);
         });
     }
     if (openTipBtn) {
         openTipBtn.addEventListener("click", () => {
-            chrome.runtime.sendMessage({
-                type: "openTipPage"
-            });
-            window.close();
+            let closed = false;
+            const closeOnce = () => {
+                if (!closed) {
+                    closed = true;
+                    window.close();
+                }
+            };
+            try {
+                chrome.runtime.sendMessage({
+                    type: "openTipPage"
+                }, () => {
+                    if (chrome.runtime && chrome.runtime.lastError) {}
+                    closeOnce();
+                });
+            } catch (_) {}
+            setTimeout(closeOnce, 150);
         });
     }
     if (rateUsLink) {
@@ -1839,7 +1817,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
                 const prevBoost = currentConfig.volumeBoostEnabled === true;
                 currentConfig = {
-                    ...currentConfig,
                     ...freshConfig
                 };
                 const newBoost = currentConfig.volumeBoostEnabled === true;
@@ -1860,26 +1837,26 @@ document.addEventListener("DOMContentLoaded", async () => {
             versionTag.textContent = `v${manifest.version}`;
         }
         const checkUpdateBtn = document.getElementById("checkUpdateBtn");
-        if (checkUpdateBtn) {
+        function setupChromeUpdateCheck(btn) {
             const isUpdateSupported = typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.requestUpdateCheck === "function";
             if (!isUpdateSupported) {
-                checkUpdateBtn.style.display = "none";
+                btn.style.display = "none";
             } else {
                 let isChecking = false;
-                checkUpdateBtn.addEventListener("click", e => {
+                btn.addEventListener("click", e => {
                     e.preventDefault();
                     e.stopPropagation();
                     if (isChecking) return;
                     isChecking = true;
-                    checkUpdateBtn.classList.add("is-checking");
-                    checkUpdateBtn.title = "Checking for updates...";
+                    btn.classList.add("is-checking");
+                    btn.title = "Checking for updates...";
                     chrome.runtime.requestUpdateCheck((status, details) => {
                         setTimeout(() => {
                             isChecking = false;
-                            checkUpdateBtn.classList.remove("is-checking");
+                            btn.classList.remove("is-checking");
                             if (status === "update_available") {
                                 const newVer = details && details.version ? `v${details.version}` : "new version";
-                                checkUpdateBtn.title = `Update ${newVer} found!`;
+                                btn.title = `Update ${newVer} found!`;
                                 showPopupToast(`Update ${newVer} found! Downloading...`);
                                 setTimeout(() => {
                                     if (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.reload === "function") {
@@ -1887,25 +1864,28 @@ document.addEventListener("DOMContentLoaded", async () => {
                                     }
                                 }, 1500);
                             } else if (status === "no_update") {
-                                checkUpdateBtn.title = "You're on the latest version";
+                                btn.title = "You're on the latest version";
                                 showPopupToast("You're on the latest version!");
                                 setTimeout(() => {
-                                    checkUpdateBtn.title = "Check for updates";
+                                    btn.title = "Check for updates";
                                 }, 2800);
                             } else if (status === "throttled") {
-                                checkUpdateBtn.title = "Update check throttled";
+                                btn.title = "Update check throttled";
                                 showPopupToast("Update check throttled. Try again later.");
                                 setTimeout(() => {
-                                    checkUpdateBtn.title = "Check for updates";
+                                    btn.title = "Check for updates";
                                 }, 2800);
                             } else {
-                                checkUpdateBtn.title = "Check for updates";
+                                btn.title = "Check for updates";
                                 showPopupToast(`Update status: ${status}`);
                             }
                         }, 650);
                     });
                 });
             }
+        }
+        if (checkUpdateBtn) {
+            setupChromeUpdateCheck(checkUpdateBtn);
         }
     } catch (e) {}
     const popupTitleEl = document.querySelector(".title-group h1");

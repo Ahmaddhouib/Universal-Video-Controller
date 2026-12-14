@@ -28,7 +28,7 @@
         },
         monochrome: {
             buttonBgColor: "#18181b",
-            activeColor: "#a7a7a9",
+            activeColor: "#e8e8e8",
             buttonsColor: "#71717a",
             activeStateColor: "#ffffff"
         }
@@ -72,6 +72,7 @@
         backgroundPlay: true,
         singleVideoFocusMode: false,
         focusModeScope: "off",
+        pauseAllIncludeAudio: false,
         pauseAllIncludeExcluded: false,
         muteAllIncludeExcluded: false,
         cleanViewKeepSubtitles: true,
@@ -182,11 +183,18 @@
                     }
                 }
             };
-            const initMsg = bgPlayHandshakeNonce ? {
+            if (!bgPlayHandshakeNonce) {
+                try {
+                    if (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.gvcBgNonce) {
+                        bgPlayHandshakeNonce = document.documentElement.dataset.gvcBgNonce;
+                        delete document.documentElement.dataset.gvcBgNonce;
+                    }
+                } catch (_) {}
+            }
+            if (!bgPlayHandshakeNonce) return;
+            const initMsg = {
                 type: "GVC_BG_PLAY_INIT",
                 nonce: bgPlayHandshakeNonce
-            } : {
-                type: "GVC_BG_PLAY_INIT"
             };
             window.postMessage(initMsg, bgPlayTargetOrigin, [ channel.port2 ]);
         } catch (e) {}
@@ -200,6 +208,11 @@
                         clearInterval(bgPlayRetryTimer);
                         bgPlayRetryTimer = null;
                     }
+                    if (!bgPlayConnected) {
+                        try {
+                            window.removeEventListener("message", onBgPlayReadyMessage, true);
+                        } catch (_) {}
+                    }
                     return;
                 }
                 bgPlayRetryAttempts++;
@@ -210,9 +223,6 @@
     const onBgPlayReadyMessage = e => {
         if (bgPlayTargetOrigin !== "*" && e.origin !== bgPlayTargetOrigin) return;
         if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_READY") {
-            if (typeof e.data.nonce === "string" && e.data.nonce) {
-                bgPlayHandshakeNonce = e.data.nonce;
-            }
             if (!bgPlayConnected) {
                 bgPlayRetryAttempts = 0;
                 initBgPlayConnection();
@@ -222,11 +232,13 @@
     window.addEventListener("message", onBgPlayReadyMessage, true);
     startBgPlayHandshake();
     function syncBackgroundPlayState(enabled) {
-        lastSyncedBgPlayEnabled = enabled !== false;
+        const isDeactivated = typeof isGloballyPaused !== "undefined" && isGloballyPaused || typeof isTabPaused !== "undefined" && isTabPaused || typeof isDomainExcluded === "function" && isDomainExcluded();
+        const effective = enabled !== false && !isDeactivated;
+        lastSyncedBgPlayEnabled = effective;
         try {
             if (bgPlayChannel && bgPlayChannel.port1) {
                 bgPlayChannel.port1.postMessage({
-                    enabled: !!enabled
+                    enabled: effective
                 });
             }
         } catch (e) {}
@@ -302,8 +314,47 @@
         }
         return null;
     }
+    let tabC2PSecret = "";
+    let tabP2CSecret = "";
+    let tabSecretsLoaded = false;
+    try {
+        if (isExtensionValid() && chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
+            chrome.runtime.sendMessage({
+                type: "getTabFrameSecrets"
+            }, res => {
+                if (chrome.runtime && chrome.runtime.lastError) return;
+                if (res && res.ok && typeof res.c2p === "string" && typeof res.p2c === "string") {
+                    tabC2PSecret = res.c2p;
+                    tabP2CSecret = res.p2c;
+                    tabSecretsLoaded = true;
+                    if (window !== window.top && (activeControllers.size > 0 || knownVideoIframes.size > 0)) {
+                        notifyParentOfVideoPresence();
+                    }
+                }
+            });
+        }
+    } catch (_) {}
+    function findAllIframes(root = document, depth = 0) {
+        const out = [];
+        if (!root || depth > 4) return out;
+        try {
+            if (typeof root.querySelectorAll === "function") {
+                const direct = root.querySelectorAll("iframe");
+                for (let i = 0; i < direct.length; i++) out.push(direct[i]);
+                const all = root.querySelectorAll("*");
+                for (let i = 0; i < all.length && i < 400; i++) {
+                    if (all[i] && all[i].shadowRoot) {
+                        const nested = findAllIframes(all[i].shadowRoot, depth + 1);
+                        for (let j = 0; j < nested.length; j++) out.push(nested[j]);
+                    }
+                }
+            }
+        } catch (_) {}
+        return out;
+    }
     function notifyParentOfVideoPresence() {
         if (window === window.top) return;
+        if (!tabSecretsLoaded || !tabC2PSecret) return;
         try {
             pruneDisconnectedVideoIframes();
             const hasVideos = !isGloballyPaused && !isDomainExcluded() && (activeControllers.size > 0 || knownVideoIframes.size > 0);
@@ -311,6 +362,7 @@
             window.parent.postMessage({
                 type: "gvc_child_frame_presence",
                 hasVideo: hasVideos,
+                c2p: tabC2PSecret,
                 token: frameSessionToken
             }, parentOrigin);
         } catch (_) {}
@@ -497,7 +549,10 @@
         return true;
     }
     function ensureYouTubeSpeedmasterSuppressStyle() {
-        if (isGloballyPaused || isDomainExcluded()) return;
+        if (isGloballyPaused || isDomainExcluded() || !isHoldClickActionActive()) {
+            restoreYouTubeSpeedmaster();
+            return;
+        }
         const hostname = (window.location.hostname || "").toLowerCase();
         const isYouTube = hostname.includes("youtube.com") || hostname.includes("youtube-nocookie.com");
         if (!isYouTube) return;
@@ -554,6 +609,11 @@
             }
         } catch (_) {}
     }
+    function formatSpeedHUD(rate) {
+        const num = Number(rate);
+        if (!isFinite(num) || num <= 0) return "1x";
+        return `${Number(num.toFixed(2))}x`;
+    }
     function startClickHold(e) {
         if (!e || e.button !== undefined && e.button !== 0) return;
         if (isGloballyPaused || isDomainExcluded()) return;
@@ -562,7 +622,7 @@
         ensureYouTubeSpeedmasterSuppressStyle();
         if (typeof isInteractiveInputElement === "function" && isInteractiveInputElement(e)) return;
         if (e.target && typeof e.target.closest === "function") {
-            if (e.target.closest(".omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, " + 'button, input, select, textarea, a, [role="button"], [role="slider"], [role="menuitem"], [role="tab"], ' + ".ytp-chrome-bottom, .ytp-chrome-top, .ytp-progress-bar, .ytp-volume-panel, .vjs-control-bar")) {
+            if (e.target.closest(".omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, " + 'input, select, textarea, [role="slider"], [role="menuitem"], [role="tab"], ' + ".ytp-chrome-bottom, .ytp-chrome-top, .ytp-progress-bar, .ytp-volume-panel, .vjs-control-bar")) {
                 return;
             }
         }
@@ -583,25 +643,32 @@
         if (typeof targetCtrl.isPointOverController === "function" && targetCtrl.isPointOverController(e.clientX, e.clientY)) {
             return;
         }
+        if (e.target && typeof e.target.closest === "function") {
+            const interactiveHit = e.target.closest('button, a, [role="button"]');
+            if (interactiveHit && interactiveHit !== targetCtrl.video && !interactiveHit.contains(targetCtrl.video)) {
+                return;
+            }
+        }
         if (clickHoldState && clickHoldState.timer) {
             clearTimeout(clickHoldState.timer);
             clickHoldState = null;
         }
         let targetSpeed = 2;
-        let hudText = "Speed Boost: 2.00x";
         if (action === "boost") {
             targetSpeed = currentConfig.holdSpaceSpeed !== undefined ? Number(currentConfig.holdSpaceSpeed) || 2 : 2;
-            hudText = `Speed Boost: ${targetSpeed.toFixed(2)}x`;
         } else if (action === "favorite") {
             targetSpeed = currentConfig.favoriteSpeed !== undefined ? Number(currentConfig.favoriteSpeed) || 2 : 2;
-            hudText = `Favorite Speed: ${targetSpeed.toFixed(2)}x`;
         } else if (action === "super") {
             targetSpeed = currentConfig.superSpeed !== undefined ? Number(currentConfig.superSpeed) || 3 : 3;
-            hudText = `Super Speed: ${targetSpeed.toFixed(2)}x`;
         }
+        const hudText = formatSpeedHUD(targetSpeed);
         const currentRate = targetCtrl.video.playbackRate || 1;
         const wasPaused = targetCtrl.video.paused;
         const timer = setTimeout(() => {
+            if (!isGlobalPointerDown) {
+                clickHoldState = null;
+                return;
+            }
             if (clickHoldState && !clickHoldState.isHolding) {
                 clickHoldState.isHolding = true;
                 const ctrl = clickHoldState.controller;
@@ -647,6 +714,9 @@
             isGlobalPointerDown = false;
         }
         if (isGloballyPaused || isDomainExcluded()) {
+            if (clickHoldState && clickHoldState.timer) {
+                clearTimeout(clickHoldState.timer);
+            }
             clickHoldState = null;
             return;
         }
@@ -668,7 +738,7 @@
                     ctrl.video.pause();
                     ctrl.showHUD("Paused", false, true);
                 } else {
-                    ctrl.showHUD(`Speed: ${prevSpeed.toFixed(2)}x`, false, true);
+                    ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
                 }
                 dismissYouTubeSpeedmaster();
                 setTimeout(() => {
@@ -748,6 +818,11 @@
             e.stopPropagation();
             e.stopImmediatePropagation();
             return;
+        }
+        if (clickHoldState && !clickHoldState.isHolding) {
+            if (clickHoldState.timer) clearTimeout(clickHoldState.timer);
+            clickHoldState = null;
+            isGlobalPointerDown = false;
         }
         if (e.button !== undefined && e.button !== 0) return;
         const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
@@ -872,6 +947,14 @@
             capture: true
         });
     }
+    function onYtSpeedmasterMouseDown(e) {
+        if (!e || e.button !== 0 || e.isTrusted === false || e._gvcSynthetic || e._omniSynthetic) return;
+        if (isGloballyPaused || isDomainExcluded() || !isHoldClickActionActive()) return;
+        if (clickHoldState && clickHoldState._blockYtMouseDownUntil && Date.now() <= clickHoldState._blockYtMouseDownUntil) {
+            clickHoldState._blockYtMouseDownUntil = 0;
+            e.stopPropagation();
+        }
+    }
     function onUserInteraction(e) {
         if (e && (e.isTrusted === false || e._gvcSynthetic || e._omniSynthetic)) return;
         if (typeof unhideCursor === "function") unhideCursor();
@@ -884,6 +967,13 @@
             isGlobalPointerDown = true;
             if (isGloballyPaused || isDomainExcluded()) return;
             startClickHold(e);
+            if (clickHoldState && isHoldClickActionActive()) {
+                const host = (window.location.hostname || "").toLowerCase();
+                if (host.includes("youtube.com") || host.includes("youtube-nocookie.com")) {
+                    e.stopPropagation();
+                    clickHoldState._blockYtMouseDownUntil = Date.now() + 80;
+                }
+            }
             if (typeof activeControllers !== "undefined" && activeControllers) {
                 for (const ctrl of activeControllers.values()) {
                     if (ctrl.hud && ctrl.hud.classList.contains("active") && !ctrl.hud.classList.contains("is-paused")) {
@@ -1136,8 +1226,105 @@
         progressBar: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="11" width="20" height="2" rx="1"/><circle cx="9" cy="12" r="3.5"/></svg>`,
         rotate: `<svg viewBox="0 0 24 24"><path d="M15.55 5.55L11 1v3.07C7.06 4.56 4 7.92 4 12s3.05 7.44 7 7.93v-2.02c-2.84-.48-5-2.94-5-5.91s2.16-5.43 5-5.91V10l4.55-4.45zM19.93 11c-.17-1.39-.72-2.73-1.62-3.89l-1.42 1.42c.54.75.88 1.6 1.02 2.47h2.02zM13 17.9v2.02c1.39-.17 2.74-.71 3.9-1.61l-1.44-1.44c-.75.54-1.59.89-2.46 1.03zm3.89-2.42l1.42 1.41c.9-1.16 1.45-2.5 1.62-3.89h-2.02c-.14.87-.48 1.72-1.02 2.48z"/></svg>`,
         zoom: `<svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zm2.5-4h-2v2H9v-2H7V9h2V7h1v2h2v1z"/></svg>`,
-        screenshot: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>`
+        screenshot: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>`,
+        chevronRight: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>`
     };
+    const _svgIconCache = new Map;
+    const _svgParser = typeof DOMParser !== "undefined" ? new DOMParser : null;
+    function setSvgIcon(el, svgMarkup) {
+        if (!el) return;
+        if (!svgMarkup || typeof svgMarkup !== "string") {
+            el.replaceChildren();
+            return;
+        }
+        let cached = _svgIconCache.get(svgMarkup);
+        if (!cached && _svgParser) {
+            const normalized = svgMarkup.includes("xmlns=") ? svgMarkup : svgMarkup.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+            const doc = _svgParser.parseFromString(normalized, "image/svg+xml");
+            if (doc && doc.documentElement && doc.documentElement.tagName.toLowerCase() === "svg") {
+                cached = doc.documentElement;
+                _svgIconCache.set(svgMarkup, cached);
+            }
+        }
+        if (cached) {
+            el.replaceChildren(document.importNode(cached, true));
+        } else {
+            el.replaceChildren();
+        }
+    }
+    function buildHudContents(hudEl) {
+        if (!hudEl) return;
+        const iconWrap = document.createElement("span");
+        iconWrap.className = "hud-icon";
+        const omniWrap = document.createElement("span");
+        omniWrap.className = "hud-icon-omni";
+        setSvgIcon(omniWrap, ICONS.omni);
+        const pauseWrap = document.createElement("span");
+        pauseWrap.className = "hud-icon-pause";
+        setSvgIcon(pauseWrap, ICONS.pause);
+        const mutedWrap = document.createElement("span");
+        mutedWrap.className = "hud-icon-muted";
+        setSvgIcon(mutedWrap, ICONS.unmute);
+        const unmutedWrap = document.createElement("span");
+        unmutedWrap.className = "hud-icon-unmuted";
+        setSvgIcon(unmutedWrap, ICONS.mute);
+        iconWrap.appendChild(omniWrap);
+        iconWrap.appendChild(pauseWrap);
+        iconWrap.appendChild(mutedWrap);
+        iconWrap.appendChild(unmutedWrap);
+        const textSpan = document.createElement("span");
+        textSpan.className = "hud-text";
+        const chevronWrap = document.createElement("span");
+        chevronWrap.className = "hud-icon-chevron";
+        setSvgIcon(chevronWrap, ICONS.chevronRight);
+        hudEl.replaceChildren(iconWrap, textSpan, chevronWrap);
+    }
+    const GVC_SUBTITLE_SELECTOR = '.ytp-caption-window-container, .caption-window, .vjs-text-track-display, .plyr__captions, .jw-captions, .jw-subs, #subs, .jw-text-track-container, .jw-text-track-cue, .vp-captions, .player-timedtext, .shaka-text-container, .art-subtitle, .dplayer-subtitle, .xgplayer-texttrack, .libassjs-canvas-parent, canvas.libassjs-canvas, [data-a-target="player-captions-container"], [class*="caption-window" i], [class*="text-track" i], [class*="subtitles-container" i], [class*="subtitle-container" i], [class*="captions-container" i], [class*="cue" i]';
+    function findPlayerContainerForSubtitles(video) {
+        if (!video) return null;
+        const rootNode = typeof video.getRootNode === "function" ? video.getRootNode() : null;
+        if (rootNode && rootNode instanceof ShadowRoot) {
+            return rootNode;
+        }
+        if (typeof video.closest !== "function") return null;
+        const ytPreview = video.closest("ytd-video-preview");
+        if (ytPreview) return ytPreview;
+        const matched = video.closest('#movie_player, .html5-video-player, ytd-player, .video-js, .plyr, .jwplayer, .vp-video-wrapper, .watch-video, .shaka-video-container, .art-video-player, .dplayer, .xgplayer, [data-a-target="video-player"], [class*="player" i]');
+        if (matched && matched !== document.body && matched !== document.documentElement) {
+            return matched;
+        }
+        let el = video.parentElement;
+        let best = el;
+        for (let depth = 0; depth < 3 && el && el !== document.body && el !== document.documentElement; depth++) {
+            best = el;
+            el = el.parentElement;
+        }
+        return best && best !== document.body && best !== document.documentElement ? best : null;
+    }
+    function findSubtitleContainersInRoot(root, video = null) {
+        if (!root) return [];
+        const raw = [];
+        const collect = (node, depth = 0) => {
+            if (!node || depth > 3) return;
+            try {
+                if (typeof node.querySelectorAll === "function") {
+                    node.querySelectorAll(GVC_SUBTITLE_SELECTOR).forEach(el => {
+                        if (!el || typeof el.closest === "function" && el.closest(".omni-shadow-host")) return;
+                        if (video && (el === video || el.contains(video)) || el.querySelector && el.querySelector("video, img")) return;
+                        const badAnc = typeof el.closest === "function" ? el.closest('button, a, [role="button"], [role="menu"], [role="menuitem"], header, .ytp-chrome-top, .ytp-chrome-bottom') : null;
+                        if (badAnc && (!video || !badAnc.contains(video))) return;
+                        raw.push(el);
+                    });
+                    const all = node.querySelectorAll("*");
+                    for (let i = 0; i < all.length && i < 200; i++) {
+                        if (all[i] && all[i].shadowRoot) collect(all[i].shadowRoot, depth + 1);
+                    }
+                }
+            } catch (_) {}
+        };
+        collect(root, 0);
+        return raw.filter(el => !raw.some(other => other !== el && other.contains(el)));
+    }
     const LAYOUT_PRESETS = {
         qwerty: {
             togglePlay: [ "Space", "NumpadEnter" ],
@@ -1517,8 +1704,13 @@
                 if (typeof onCrossFrameMessage === "function") {
                     window.removeEventListener("message", onCrossFrameMessage);
                 }
-                if (typeof onBgPlayReadyMessage === "function") {
-                    window.removeEventListener("message", onBgPlayReadyMessage, true);
+                if (typeof suppressClickTimeout !== "undefined" && suppressClickTimeout) {
+                    clearTimeout(suppressClickTimeout);
+                    suppressClickTimeout = null;
+                }
+                if (typeof transitionUpdateRaf !== "undefined" && transitionUpdateRaf) {
+                    cancelAnimationFrame(transitionUpdateRaf);
+                    transitionUpdateRaf = null;
                 }
                 if (onSupportModalState) {
                     window.removeEventListener("gvc-support-modal-state", onSupportModalState);
@@ -1538,6 +1730,10 @@
                     passive: true
                 });
                 window.removeEventListener("pointerdown", onUserInteraction, {
+                    capture: true,
+                    passive: true
+                });
+                window.removeEventListener("mousedown", onYtSpeedmasterMouseDown, {
                     capture: true,
                     passive: true
                 });
@@ -1582,7 +1778,6 @@
                     capture: true,
                     passive: false
                 });
-                window.removeEventListener("wheel", onGlobalWheel, true);
                 if (typeof isWheelListenerAttached !== "undefined") isWheelListenerAttached = false;
                 window.removeEventListener("click", onGlobalClickCapture, true);
                 window.removeEventListener("dblclick", onGlobalDblClickCapture, true);
@@ -1903,7 +2098,7 @@
                 muted: false
             };
         }
-        if (currentConfig.defaultAudioState === "mute" || currentConfig.defaultVolumeEnabled === true && currentConfig.defaultMuted) {
+        if (currentConfig.defaultVolumeEnabled === true && (currentConfig.defaultAudioState === "mute" || currentConfig.defaultMuted)) {
             return {
                 shouldApply: true,
                 muted: true
@@ -2049,20 +2244,17 @@
                             saved.keyboardShortcuts = Object.assign({}, LAYOUT_PRESETS[detected] || LAYOUT_PRESETS.qwerty);
                         }
                         saved.layoutDetected = true;
-                        selfWriteInProgress = true;
                         try {
                             if (!cleanupIfInvalidated()) {
+                                const initialCfg = Object.assign(JSON.parse(JSON.stringify(DEFAULT_CONFIG)), saved);
                                 await chrome.storage.sync.set({
-                                    config: {
-                                        ...DEFAULT_CONFIG,
-                                        ...saved
-                                    }
+                                    config: initialCfg
                                 });
+                                cachedSyncConfig = Object.assign({}, initialCfg);
                             }
                         } catch (e) {}
-                        selfWriteInProgress = false;
                     }
-                    currentConfig = Object.assign({}, DEFAULT_CONFIG, saved);
+                    currentConfig = Object.assign(JSON.parse(JSON.stringify(DEFAULT_CONFIG)), saved);
                     if (currentConfig.keyboardLayout !== "custom" && ![ "qwerty", "azerty", "qwertz", "cyrillic", "arabic" ].includes(currentConfig.keyboardLayout)) {
                         const sc = currentConfig.keyboardShortcuts || {};
                         const hasKey = (val, key) => val === key || Array.isArray(val) && val.includes(key);
@@ -2535,6 +2727,7 @@
             ensureYouTubeSpeedmasterSuppressStyle();
         }
         if (typeof syncWheelListener === "function") syncWheelListener();
+        syncBackgroundPlayState(currentConfig.backgroundPlay !== false);
         activeControllers.forEach(ctrl => ctrl.updateVisibility());
         reportVideoPresence();
     }
@@ -2656,7 +2849,7 @@
         const nowActive = !nextPaused;
         applyTabPauseState(nextPaused);
         syncTabPauseState(nextPaused);
-        showGlobalActionHUD(nowActive ? "Extension Activated" : "Extension Deactivated (This Tab)", initiatingCtrl);
+        showGlobalActionHUD(nowActive ? "Extension Activated" : "Extension Deactivated", initiatingCtrl);
         return nowActive;
     }
     try {
@@ -2684,7 +2877,7 @@
                                     } catch (e) {}
                                 }
                             }
-                            const allAudios = document.querySelectorAll ? document.querySelectorAll("audio") : [];
+                            const allAudios = findAllAudios(document);
                             for (const a of allAudios) {
                                 if (a && a.isConnected && !a.muted) {
                                     try {
@@ -2692,6 +2885,9 @@
                                     } catch (e) {}
                                 }
                             }
+                            try {
+                                window.dispatchEvent(new CustomEvent("__gvc_mute_all_audio__"));
+                            } catch (e) {}
                         } catch (e) {}
                     }
                     if (typeof sendResponse === "function") sendResponse({
@@ -2731,11 +2927,16 @@
                                     bypassAndPause(v);
                                 }
                             }
-                            const allAudios = document.querySelectorAll ? document.querySelectorAll("audio") : [];
-                            for (const a of allAudios) {
-                                if (a && a.isConnected && !a.paused) {
-                                    bypassAndPause(a);
+                            if (currentConfig.pauseAllIncludeAudio === true) {
+                                const allAudios = findAllAudios(document);
+                                for (const a of allAudios) {
+                                    if (a && a.isConnected && !a.paused) {
+                                        bypassAndPause(a);
+                                    }
                                 }
+                                try {
+                                    window.dispatchEvent(new CustomEvent("__gvc_pause_all_audio__"));
+                                } catch (e) {}
                             }
                         } catch (e) {}
                     }
@@ -2815,6 +3016,7 @@
                     activeControllers.forEach(ctrl => ctrl.updateVisibility());
                     reportVideoPresence();
                     if (typeof syncWheelListener === "function") syncWheelListener();
+                    syncBackgroundPlayState(currentConfig.backgroundPlay !== false);
                     const isAct = !isGloballyPaused && !isExc;
                     if (typeof sendResponse === "function") {
                         sendResponse({
@@ -2974,7 +3176,7 @@
                     ctrl._isApplyingSpeed = false;
                 }, 80);
             }
-            ctrl.showHUD(`Speed: ${val.toFixed(2)}x`);
+            ctrl.showHUD(formatSpeedHUD(val));
             ctrl.updateState();
         });
         dismissYouTubeSpeedmaster();
@@ -3145,7 +3347,7 @@
             raw: raw
         };
     }
-    const OMNI_CSS = `/* Universal Video Controller - Injected Shadow DOM Styles */\n\n:host {\n  all: initial !important;\n  position: absolute !important;\n  top: 0 !important;\n  left: 0 !important;\n  width: 0 !important;\n  height: 0 !important;\n  z-index: 2147483647 !important;\n  pointer-events: none !important;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;\n  font-size: 14px !important;\n  line-height: normal !important;\n  direction: ltr !important;\n  text-align: left !important;\n  letter-spacing: normal !important;\n  user-select: none !important;\n  -webkit-user-select: none !important;\n}\n\n* {\n  box-sizing: border-box;\n}\n\n.omni-container {\n  position: fixed !important;\n  cursor: default;\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  pointer-events: auto !important;\n  z-index: 2147483647 !important;\n  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s;\n  opacity: var(--omni-opacity, 0.90);\n  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.45));\n  visibility: visible;\n  transform: scale(var(--omni-scale, 1.0));\n  transform-origin: top left;\n}\n\n.omni-container::before {\n  display: none;\n  content: "";\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: calc(36px / var(--omni-scale, 1.0));\n  height: calc(36px / var(--omni-scale, 1.0));\n  pointer-events: auto;\n  z-index: 0;\n}\n\n.omni-container.expanded {\n  width: calc(36px / var(--omni-scale, 1.0));\n  min-width: 36px;\n  height: auto;\n  border-radius: 0;\n}\n\n.omni-container.expanded::before {\n  display: block;\n}\n\n.omni-container.position-top-left {\n  transform-origin: top left;\n}\n\n.omni-container.position-top-right {\n  transform-origin: top right;\n}\n\n.omni-container.position-top-right::before {\n  left: auto;\n  right: 0;\n}\n\n.omni-container.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: scale(calc(var(--omni-scale, 1.0) * 0.85)) !important;\n}\n\n.omni-container.hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: scale(calc(var(--omni-scale, 1.0) * 0.85)) !important;\n}\n\n.omni-container.omni-cursor-hidden,\n.omni-container.omni-cursor-hidden *,\n.omni-controls-bar.omni-cursor-hidden,\n.omni-controls-bar.omni-cursor-hidden * {\n  cursor: none !important;\n}\n\n:host-context(html.omni-cursor-hidden) *,\n:host-context(body.omni-cursor-hidden) * {\n  cursor: none !important;\n}\n\n@keyframes omniPulse {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 transparent; }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 17px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 transparent; }\n}\n\n@keyframes omniPulseHover {\n  0% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 0 transparent; }\n  50% { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.62), 0 0 22px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 0 transparent; }\n}\n\n@keyframes omniPulseExpanded {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8); }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 17px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8); }\n}\n\n@keyframes omniPulseHoverExpanded {\n  0% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8); }\n  50% { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.62), 0 0 22px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8); }\n}\n\n@keyframes omniSubPulse {\n  0% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px currentColor; }\n  50% { box-shadow: 0 3px 14px rgba(0, 0, 0, 0.6), 0 0 16px currentColor; }\n  100% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px currentColor; }\n}\n\n@keyframes omniSubPulseHover {\n  0% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor; }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), 0 0 18px currentColor; }\n  100% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor; }\n}\n\n/* Controller Button (32px circular icon) */\n.omni-minimized {\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  background: var(--omni-btn-bg, #181926);\n  border: 1.5px solid var(--omni-active-color, #38bdf8);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);\n  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s, box-shadow 0.2s;\n  overflow: hidden;\n  position: relative;\n  z-index: 5;\n  pointer-events: auto;\n  touch-action: none;\n  -webkit-user-drag: none;\n}\n\n.omni-minimized:hover {\n  transform: scale(1.18);\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);\n  background: var(--omni-btn-hover-bg, #24273a);\n}\n\n.omni-minimized.omni-pulsing {\n  animation: omniPulse 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-minimized.omni-pulsing:hover {\n  animation: omniPulseHover 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n/* Controller button glows when controls are expanded */\n.omni-container.expanded .omni-minimized {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8);\n}\n\n.omni-container.expanded .omni-minimized:hover {\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8);\n}\n\n.omni-container.expanded .omni-minimized.omni-pulsing {\n  animation: omniPulseExpanded 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-container.expanded .omni-minimized.omni-pulsing:hover {\n  animation: omniPulseHoverExpanded 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n/* Sub-controls pulsing when hovered or clicked */\n.omni-sub-btn.omni-pulsing {\n  animation: omniSubPulse 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-sub-btn.omni-pulsing:hover {\n  animation: omniSubPulseHover 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-minimized svg {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  translate: -50% -50%;\n  width: 16px;\n  height: 16px;\n  fill: var(--omni-active-color, #38bdf8);\n  display: block;\n  transform-origin: center;\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-minimized:hover svg {\n  transform: rotate(120deg);\n}\n\n/* Sub-controls column container */\n.omni-sub-controls {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  margin-top: 8px;\n  padding-bottom: 6px;\n  width: 32px;\n  opacity: 0;\n  visibility: hidden;\n  pointer-events: none;\n  transform-origin: top center;\n  transform: translateY(-20px) scale(0.75);\n  transition: opacity 0.20s cubic-bezier(0.4, 0, 1, 1), transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.22s;\n  position: relative;\n  z-index: 1;\n}\n\n.omni-sub-controls.visible {\n  opacity: 1;\n  visibility: visible;\n  pointer-events: auto;\n  transform-origin: top center;\n  transform: translateY(0) scale(1);\n  transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.24s;\n}\n\n.omni-container.position-top-right .omni-sub-controls {\n  align-items: center;\n}\n\n.omni-container.position-top-left .omni-sub-controls {\n  align-items: center;\n}\n\n@keyframes omniTriggerFlash {\n  0% { transform: scale(1); filter: brightness(1); }\n  50% { transform: scale(0.92); filter: brightness(1.5) drop-shadow(0 0 10px var(--omni-active-color, #38bdf8)); }\n  100% { transform: scale(1); filter: brightness(1); }\n}\n\n.omni-minimized.trigger-flash {\n  animation: omniTriggerFlash 0.28s ease-out;\n}\n\n/* Sub-control circular action buttons (~26px diameter) - Color 2: Controls Default */\n.omni-sub-btn {\n  width: 26px;\n  height: 26px;\n  border-radius: 50%;\n  background: var(--omni-btn-bg, #181926);\n  border: 1.5px solid var(--omni-controls-color, #38bdf8);\n  color: var(--omni-controls-color, #38bdf8);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  padding: 0;\n  outline: none;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px color-mix(in srgb, var(--omni-controls-color, #38bdf8) 45%, transparent);\n  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;\n  flex-shrink: 0;\n  line-height: 1;\n  position: relative;\n  box-sizing: border-box;\n}\n\n@keyframes omniCtrlJiggle {\n  0%, 100% { transform: rotate(-4.5deg) translateY(0px); }\n  25% { transform: rotate(5deg) translateY(-0.6px); }\n  50% { transform: rotate(-5deg) translateY(0.5px); }\n  75% { transform: rotate(4.5deg) translateY(-0.4px); }\n}\n\n.omni-sub-controls.is-reordering .omni-sub-item:not(.is-dragging-ctrl) .omni-sub-btn {\n  animation: omniCtrlJiggle 0.26s ease-in-out infinite;\n}\n\n.omni-sub-controls.is-reordering .omni-sub-item:nth-child(even):not(.is-dragging-ctrl) .omni-sub-btn {\n  animation-delay: -0.13s;\n}\n\n.omni-sub-item.is-dragging-ctrl {\n  position: relative;\n  z-index: 25;\n  pointer-events: none;\n}\n\n.omni-sub-controls.is-reordering,\n.omni-container.dragging {\n  cursor: grabbing !important;\n}\n\n.omni-sub-item.is-dragging-ctrl .omni-sub-btn {\n  cursor: grabbing !important;\n  border-color: var(--omni-active-color, #38bdf8);\n  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 0 12px var(--omni-active-color, #38bdf8);\n}\n\n.omni-sub-btn svg {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  translate: -50% -50%;\n  width: 14px;\n  height: 14px;\n  fill: currentColor;\n  display: block;\n}\n\n.omni-sub-btn[data-control="loop"] svg {\n  fill: none;\n  stroke: currentColor;\n  stroke-width: 2.6;\n}\n\n.omni-sub-btn[data-control="brightness"] svg {\n  transform-origin: center;\n  transform: rotate(0deg);\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-sub-btn[data-control="brightness"]:hover svg {\n  transform: rotate(90deg);\n}\n\n/* Slick hover micro-animations */\n.omni-sub-btn:hover {\n  transform: scale(1.18) translateY(-1px);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n  background: var(--omni-btn-hover-bg, #24273a);\n}\n\n.omni-sub-btn[data-control="loop"]:hover {\n  transform: rotate(180deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="rotate"]:hover,\n.omni-sub-btn[data-control="contrast"]:hover {\n  transform: rotate(360deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="hueRotate"]:hover {\n  transform: rotate(120deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="grayscale"]:hover,\n.omni-sub-btn[data-control="blur"]:hover {\n  transform: rotate(90deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="settings"]:hover {\n  transform: rotate(60deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="speed"]:hover,\n.omni-sub-btn[data-control="volume"]:hover,\n.omni-sub-btn[data-control="pip"]:hover,\n.omni-sub-btn[data-control="progressBar"]:hover {\n  transform: scale(1.18) translateY(-1px);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="hide"]:hover {\n  transform: rotate(180deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n@keyframes omniBtnPopGlow {\n  0% { transform: scale(1); }\n  50% { transform: scale(1.22) translateY(-1px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1); }\n}\n\n@keyframes omniBtnSpinLoop {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.24) rotate(180deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px currentColor; background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(360deg); }\n}\n\n@keyframes omniBtnSpin180 {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.2) rotate(180deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(0deg); }\n}\n\n@keyframes omniBtnSpinSettings {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.2) rotate(60deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(0deg); }\n}\n\n.omni-sub-btn.trigger-anim {\n  animation: omniBtnPopGlow 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="loop"].trigger-anim {\n  animation: omniBtnSpinLoop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="hide"].trigger-anim {\n  animation: omniBtnSpin180 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="settings"].trigger-anim {\n  animation: omniBtnSpinSettings 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n/* Active State: Color for Loop Active, Speed != 1x, Muted, PiP, and Progress Bar */\n.omni-sub-btn[data-control="loop"].is-looping,\n.omni-sub-btn[data-control="speed"].is-active,\n.omni-sub-btn[data-control="volume"].is-muted,\n.omni-sub-btn[data-control="pip"].is-active,\n.omni-sub-btn[data-control="progressBar"].is-active,\n.omni-sub-btn.is-looping,\n.omni-sub-btn.is-active,\n.omni-sub-btn.is-muted {\n  border-color: var(--omni-state-color, #a855f7) !important;\n  color: var(--omni-state-color, #a855f7) !important;\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 22%, var(--omni-btn-bg, #181926)) !important;\n  box-shadow: 0 0 10px var(--omni-state-color, #a855f7);\n}\n\n.omni-sub-btn[data-control="loop"].is-looping:hover,\n.omni-sub-btn[data-control="speed"].is-active:hover,\n.omni-sub-btn[data-control="volume"].is-muted:hover,\n.omni-sub-btn[data-control="pip"].is-active:hover,\n.omni-sub-btn[data-control="progressBar"].is-active:hover,\n.omni-sub-btn.is-looping:hover,\n.omni-sub-btn.is-active:hover,\n.omni-sub-btn.is-muted:hover {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7);\n  border-color: var(--omni-state-color, #a855f7) !important;\n  color: var(--omni-state-color, #a855f7) !important;\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 32%, var(--omni-btn-bg, #181926)) !important;\n}\n\n/* Active buttons pulse with their active state color */\n.omni-sub-btn.is-looping.omni-pulsing,\n.omni-sub-btn.is-active.omni-pulsing,\n.omni-sub-btn.is-muted.omni-pulsing {\n  animation: omniSubPulseActive 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-sub-btn.is-looping.omni-pulsing:hover,\n.omni-sub-btn.is-active.omni-pulsing:hover,\n.omni-sub-btn.is-muted.omni-pulsing:hover {\n  animation: omniSubPulseActiveHover 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n@keyframes omniSubPulseActive {\n  0% { box-shadow: 0 0 10px var(--omni-state-color, #a855f7); }\n  50% { box-shadow: 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 18px var(--omni-state-color, #a855f7); }\n  100% { box-shadow: 0 0 10px var(--omni-state-color, #a855f7); }\n}\n\n@keyframes omniSubPulseActiveHover {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7); }\n  50% { box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65), 0 0 22px var(--omni-state-color, #a855f7); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7); }\n}\n\n/* Expanded state for open sliders when not active */\n.omni-sub-btn.is-expanded:not(.is-looping):not(.is-active):not(.is-muted) {\n  border-color: var(--omni-controls-color, #38bdf8);\n  background: color-mix(in srgb, var(--omni-controls-color, #38bdf8) 20%, var(--omni-btn-bg, #181926));\n  box-shadow: 0 0 8px var(--omni-controls-color, #38bdf8);\n}\n\n/* ON-SCREEN DISPLAY (OSD / HUD TOAST) */\n.omni-hud {\n  position: fixed;\n  top: 24px;\n  left: 50%;\n  max-width: calc(100% - 24px);\n  box-sizing: border-box;\n  white-space: nowrap;\n  transform: translateX(-50%) translateY(-6px) scale(var(--omni-hud-scale, 1));\n  transform-origin: center top;\n  background: transparent;\n  border: none;\n  color: #ffffff;\n  padding: 0;\n  border-radius: 0;\n  font-size: 14px;\n  font-weight: 700;\n  letter-spacing: 0.3px;\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  box-shadow: none;\n  backdrop-filter: none;\n  -webkit-backdrop-filter: none;\n  pointer-events: none;\n  opacity: 0;\n  text-shadow: 0 0 8px color-mix(in srgb, var(--omni-active-color, #38bdf8) 45%, transparent),\n               0 1px 2px rgba(0, 0, 0, 0.9),\n               0 2px 5px rgba(0, 0, 0, 0.85);\n  transition: opacity 0.25s ease-out, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);\n  z-index: 2147483647 !important;\n}\n\n.omni-hud.active {\n  opacity: var(--omni-opacity, 0.95);\n  transform: translateX(-50%) translateY(0) scale(var(--omni-hud-scale, 1));\n}\n\n.omni-hud .hud-icon {\n  position: relative;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--omni-active-color, #38bdf8) 45%, transparent)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));\n}\n\n.omni-hud .hud-icon-omni,\n.omni-hud .hud-icon-pause {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.omni-hud .hud-icon-pause {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  visibility: hidden;\n  opacity: 0;\n}\n\n.omni-hud.is-paused .hud-icon-omni {\n  visibility: hidden;\n  opacity: 0;\n}\n\n.omni-hud.is-paused .hud-icon-pause {\n  visibility: visible;\n  opacity: 1;\n}\n\n.omni-hud .hud-icon svg {\n  width: 17px;\n  height: 17px;\n  fill: var(--omni-active-color, #38bdf8);\n  transform-origin: center;\n  will-change: transform;\n}\n\n.omni-hud .hud-icon-omni svg {\n  transform: rotate(0deg);\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-hud .hud-icon-pause svg {\n  transform: none !important;\n  transition: none !important;\n}\n\n.omni-hud .hud-icon svg.is-spinning {\n  animation: omniHudTriangleSpin 0.48s linear infinite !important;\n  transition: none !important;\n}\n\n.omni-hud .hud-icon svg.is-spinning.reverse {\n  animation: omniHudTriangleSpinReverse 0.48s linear infinite !important;\n  transition: none !important;\n}\n\n@keyframes omniHudTriangleSpin {\n  0% {\n    transform: rotate(0deg);\n  }\n  100% {\n    transform: rotate(360deg);\n  }\n}\n\n@keyframes omniHudTriangleSpinReverse {\n  0% {\n    transform: rotate(0deg);\n  }\n  100% {\n    transform: rotate(-360deg);\n  }\n}\n\n/* TOP-RIGHT LOOP OVERLAY */\n/* Sub-controls item wrapper */\n.omni-sub-item {\n  position: relative;\n  width: 26px;\n  height: 26px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n/* Loop Timer Bar (anchored horizontally adjacent to loop button) */\n.omni-loop-bar,\n.omni-speed-bar,\n.omni-volume-bar {\n  position: absolute;\n  top: 50%;\n  transform: translateY(-50%);\n  display: flex;\n  align-items: center;\n  height: 28px;\n  box-sizing: border-box;\n  gap: 6px;\n  background: var(--omni-panel-bg, rgba(24, 25, 38, 0.95));\n  border: 1px solid var(--omni-panel-border, rgba(255, 255, 255, 0.18));\n  color: var(--omni-text-color, #ffffff);\n  border-radius: 6px;\n  padding: 3px 8px;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);\n  backdrop-filter: none;\n  -webkit-backdrop-filter: none;\n  white-space: nowrap;\n  z-index: 2147483647 !important;\n  pointer-events: auto;\n  user-select: none;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;\n  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);\n  max-width: calc(100vw - 48px);\n}\n\n.omni-container.position-top-left:not(.flyout-left) .omni-loop-bar,\n.omni-container.position-top-left:not(.flyout-left) .omni-speed-bar,\n.omni-container.position-top-left:not(.flyout-left) .omni-volume-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-loop-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-speed-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-volume-bar,\n.omni-container.flyout-right .omni-loop-bar,\n.omni-container.flyout-right .omni-speed-bar,\n.omni-container.flyout-right .omni-volume-bar {\n  left: calc(100% + 10px);\n  right: auto;\n  transform-origin: left center;\n}\n\n.omni-container.position-top-right:not(.flyout-right) .omni-loop-bar,\n.omni-container.position-top-right:not(.flyout-right) .omni-speed-bar,\n.omni-container.position-top-right:not(.flyout-right) .omni-volume-bar,\n.omni-container.flyout-left .omni-loop-bar,\n.omni-container.flyout-left .omni-speed-bar,\n.omni-container.flyout-left .omni-volume-bar {\n  right: calc(100% + 10px);\n  left: auto;\n  transform-origin: right center;\n}\n\n.omni-loop-bar.collapsed,\n.omni-speed-bar.collapsed,\n.omni-volume-bar.collapsed {\n  display: none !important;\n}\n\n/* Speed Slider & Readout & Presets */\n.omni-speed-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 105px;\n  height: 4px;\n  flex-shrink: 0;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  outline: none;\n  margin: 0;\n  padding: 0;\n  cursor: pointer;\n}\n\n.omni-speed-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n  transition: transform 0.1s, box-shadow 0.1s;\n}\n\n.omni-speed-slider::-webkit-slider-thumb:hover {\n  transform: scale(1.2);\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8);\n}\n\n.omni-speed-slider::-moz-range-thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n}\n\n.omni-speed-readout {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 11px;\n  font-weight: 700;\n  min-width: 44px;\n  flex-shrink: 0;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: -0.2px;\n}\n\n.omni-speed-presets {\n  display: flex;\n  align-items: center;\n  flex-shrink: 0;\n  gap: 3px;\n}\n\n.omni-preset-btn {\n  background: var(--omni-preset-bg, rgba(255, 255, 255, 0.1));\n  border: 1px solid var(--omni-preset-border, rgba(255, 255, 255, 0.2));\n  border-radius: 4px;\n  color: var(--omni-preset-color, #e4e4e7);\n  font-size: 10px;\n  font-weight: 600;\n  padding: 2px 5px;\n  height: 20px;\n  line-height: 14px;\n  box-sizing: border-box;\n  cursor: pointer;\n  transition: all 0.15s ease;\n  user-select: none;\n}\n\n.omni-preset-btn:hover {\n  background: color-mix(in srgb, var(--omni-active-color, #38bdf8) 25%, transparent);\n  border-color: var(--omni-active-color, #38bdf8);\n  color: #ffffff;\n  transform: translateY(-1px);\n}\n\n.omni-preset-fav:hover,\n.omni-preset-super:hover,\n.omni-preset-boost:hover {\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 25%, transparent);\n  border-color: var(--omni-state-color, #a855f7);\n}\n\n.omni-preset-btn:active {\n  transform: translateY(0);\n}\n\n.omni-preset-btn.is-active {\n  background: var(--omni-active-color, #38bdf8);\n  border-color: #ffffff;\n  color: #0f111a;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n.omni-speed-bar.is-active-state .omni-preset-btn.is-active {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-speed-bar.is-active-state .omni-speed-slider::-webkit-slider-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-speed-bar.is-active-state .omni-speed-slider::-webkit-slider-thumb:hover {\n  box-shadow: 0 0 8px var(--omni-state-color, #a855f7);\n}\n\n.omni-speed-bar.is-active-state .omni-speed-slider::-moz-range-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n/* Volume Slider & Readout */\n.omni-volume-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 105px;\n  height: 4px;\n  flex-shrink: 0;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  outline: none;\n  margin: 0;\n  padding: 0;\n  cursor: pointer;\n}\n\n.omni-volume-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n  transition: transform 0.1s, box-shadow 0.1s;\n}\n\n.omni-volume-slider::-webkit-slider-thumb:hover {\n  transform: scale(1.2);\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8);\n}\n\n.omni-volume-slider::-moz-range-thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n}\n\n.omni-volume-slider.is-muted::-webkit-slider-thumb {\n  background: var(--omni-active-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-active-state-color, #a855f7);\n}\n\n.omni-volume-slider.is-muted::-webkit-slider-thumb:hover {\n  box-shadow: 0 0 8px var(--omni-active-state-color, #a855f7);\n}\n\n.omni-volume-slider.is-muted::-moz-range-thumb {\n  background: var(--omni-active-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-active-state-color, #a855f7);\n}\n\n.omni-contrast-bar.is-active-state .omni-contrast-slider::-webkit-slider-thumb,\n.omni-brightness-bar.is-active-state .omni-brightness-slider::-webkit-slider-thumb,\n.omni-cinema-bar.is-active-state .omni-cinema-slider::-webkit-slider-thumb,\n.omni-filter-bar.is-active-state .omni-filter-slider::-webkit-slider-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-contrast-bar.is-active-state .omni-contrast-slider::-webkit-slider-thumb:hover,\n.omni-brightness-bar.is-active-state .omni-brightness-slider::-webkit-slider-thumb:hover,\n.omni-cinema-bar.is-active-state .omni-cinema-slider::-webkit-slider-thumb:hover,\n.omni-filter-bar.is-active-state .omni-filter-slider::-webkit-slider-thumb:hover {\n  box-shadow: 0 0 8px var(--omni-state-color, #a855f7);\n}\n\n.omni-contrast-bar.is-active-state .omni-contrast-slider::-moz-range-thumb,\n.omni-brightness-bar.is-active-state .omni-brightness-slider::-moz-range-thumb,\n.omni-cinema-bar.is-active-state .omni-cinema-slider::-moz-range-thumb,\n.omni-filter-bar.is-active-state .omni-filter-slider::-moz-range-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-volume-readout {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 11px;\n  font-weight: 700;\n  min-width: 44px;\n  flex-shrink: 0;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: -0.2px;\n}\n\n.omni-loop-label {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 12px;\n  font-weight: 700;\n  letter-spacing: -0.2px;\n}\n\n.omni-loop-colon {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 13px;\n  font-weight: 700;\n  line-height: 1;\n}\n\n.omni-loop-input {\n  width: 26px;\n  height: 20px;\n  background: #ffffff;\n  color: #000000;\n  border: 1px solid #d1d5db;\n  border-radius: 2px;\n  font-size: 12px;\n  font-weight: 700;\n  text-align: center;\n  padding: 0;\n  outline: none;\n  font-family: inherit;\n  -moz-appearance: textfield;\n  appearance: textfield;\n}\n\n.omni-loop-input::-webkit-outer-spin-button,\n.omni-loop-input::-webkit-inner-spin-button {\n  -webkit-appearance: none;\n  appearance: none;\n  margin: 0;\n}\n\n.omni-loop-input:focus {\n  border-color: #3b82f6;\n  box-shadow: 0 0 0 1px #3b82f6;\n}\n\n/* Toggle Switch */\n.omni-loop-switch,\n.omni-volume-switch {\n  position: relative;\n  display: inline-block;\n  width: 30px;\n  height: 17px;\n  margin-right: 2px;\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n.omni-loop-switch input,\n.omni-volume-switch input {\n  opacity: 0;\n  width: 0;\n  height: 0;\n}\n\n.omni-loop-slider,\n.omni-volume-slider-knob {\n  position: absolute;\n  cursor: pointer;\n  top: 0;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  background-color: #4b5563;\n  transition: 0.22s ease;\n  border-radius: 17px;\n}\n\n.omni-loop-slider:before,\n.omni-volume-slider-knob:before {\n  position: absolute;\n  content: "";\n  height: 13px;\n  width: 13px;\n  left: 2px;\n  bottom: 2px;\n  background-color: white;\n  transition: 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);\n  border-radius: 50%;\n  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);\n}\n\n.omni-loop-switch input:checked + .omni-loop-slider {\n  background-color: var(--omni-state-color, #f43f5e);\n  box-shadow: 0 0 6px var(--omni-state-color, #f43f5e);\n}\n\n.omni-volume-switch input:checked + .omni-volume-slider-knob {\n  background-color: var(--omni-state-color, #f43f5e);\n  box-shadow: 0 0 6px var(--omni-state-color, #f43f5e);\n}\n\n.omni-loop-switch input:checked + .omni-loop-slider:before,\n.omni-volume-switch input:checked + .omni-volume-slider-knob:before {\n  transform: translateX(13px);\n}\n\n/* Modern Floating Video Controls Bar (Theme-Reactive, Instagram/Reels Style) */\n.omni-controls-bar {\n  position: fixed !important;\n  height: 30px;\n  background: var(--omni-btn-bg, rgba(18, 20, 32, 0.90));\n  opacity: var(--omni-opacity, 0.90);\n  transform: scale(var(--omni-scale, 1.0));\n  transform-origin: bottom left;\n  backdrop-filter: none;\n  -webkit-backdrop-filter: none;\n  border: 1px solid rgba(255, 255, 255, 0.16);\n  border-radius: 9px;\n  display: flex;\n  align-items: center;\n  padding: 0 8px;\n  gap: 6px;\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(0, 0, 0, 0.4);\n  z-index: 2147483647 !important;\n  pointer-events: auto;\n  user-select: none;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;\n  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), left 0.18s ease, width 0.18s ease;\n  box-sizing: border-box;\n  min-width: min-content;\n}\n\n.omni-controls-bar.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: translateY(6px) scale(calc(var(--omni-scale, 1.0) * 0.96)) !important;\n}\n\n.omni-controls-bar.hidden {\n  display: none !important;\n}\n\n.omni-cbar-btn {\n  background: transparent;\n  border: none;\n  padding: 0;\n  width: 24px;\n  height: 24px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 5px;\n  cursor: pointer;\n  color: #e2e8f0;\n  transition: background 0.15s, color 0.15s, transform 0.1s;\n  flex-shrink: 0;\n  position: relative;\n}\n\n.omni-cbar-btn::before {\n  content: "";\n  position: absolute;\n  top: -4px;\n  bottom: -4px;\n  left: -4px;\n  right: -4px;\n  pointer-events: auto;\n}\n\n.omni-cbar-btn svg,\n.omni-cbar-btn svg * {\n  width: 14px;\n  height: 14px;\n  fill: currentColor;\n  transition: fill 0.15s ease;\n  pointer-events: none !important;\n}\n\n.omni-cbar-btn:hover {\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-cbar-btn:active {\n  transform: scale(0.96);\n}\n\n.omni-cbar-btn.omni-cbar-hide-btn svg {\n  transition: fill 0.15s ease, transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-cbar-btn.omni-cbar-hide-btn:hover svg {\n  transform: rotate(180deg);\n}\n\n.omni-cbar-btn.omni-cbar-play-btn svg {\n  transform-origin: center;\n  transition: fill 0.15s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-cbar-btn.omni-cbar-play-btn.is-paused:hover svg {\n  transform: rotate(120deg);\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn {\n  opacity: 0.60;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn.is-active {\n  opacity: 1;\n  color: var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn:hover {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-cc-btn.is-active {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-btn.omni-cbar-cc-settings-btn {\n  opacity: 0.60;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-cc-settings-btn:hover,\n.omni-cbar-btn.omni-cbar-cc-settings-btn.is-open {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-cc-settings-btn.is-open {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn {\n  opacity: 0.65;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn.is-active {\n  opacity: 1;\n  color: var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn:hover {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-lock-btn.is-active {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-time {\n  font-size: 10.5px;\n  font-weight: 700;\n  color: var(--omni-text-color, #f1f5f9);\n  letter-spacing: -0.2px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  user-select: none;\n  flex-shrink: 0;\n}\n\n.omni-cbar-timeline-wrap {\n  flex: 1;\n  min-width: 60px;\n  height: 18px;\n  display: flex;\n  align-items: center;\n  position: relative;\n  cursor: pointer;\n  touch-action: none;\n}\n\n.omni-cbar-timeline-track {\n  width: 100%;\n  height: 3px;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  position: relative;\n  transition: height 0.15s ease;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-timeline-track,\n.omni-cbar-timeline-wrap.scrubbing .omni-cbar-timeline-track {\n  height: 4.5px;\n}\n\n.omni-cbar-buffered {\n  position: absolute;\n  top: 0;\n  left: 0;\n  height: 100%;\n  background: rgba(255, 255, 255, 0.35);\n  border-radius: 2px;\n  width: 0%;\n  pointer-events: none;\n}\n\n.omni-cbar-progress {\n  position: absolute;\n  top: 0;\n  left: 0;\n  height: 100%;\n  background: var(--omni-active-color, #38bdf8);\n  border-radius: 2px;\n  width: 0%;\n  pointer-events: none;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-thumb {\n  position: absolute;\n  top: 50%;\n  left: 0%;\n  transform: translate(-50%, -50%) scale(0);\n  width: 9px;\n  height: 9px;\n  border-radius: 50%;\n  background: #ffffff;\n  border: 1.5px solid var(--omni-active-color, #38bdf8);\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  pointer-events: none;\n  transition: transform 0.15s ease;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-thumb,\n.omni-cbar-timeline-wrap.scrubbing .omni-cbar-thumb {\n  transform: translate(-50%, -50%) scale(1);\n}\n\n.omni-cbar-time-tooltip {\n  position: absolute;\n  bottom: calc(100% + 5px);\n  left: 0;\n  transform: translateX(-50%);\n  background: var(--omni-tooltip-bg, rgba(15, 17, 26, 0.95));\n  border: 1px solid var(--omni-tooltip-border, rgba(255, 255, 255, 0.2));\n  color: var(--omni-tooltip-color, #ffffff);\n  font-size: 10px;\n  font-weight: 700;\n  padding: 2px 6px;\n  border-radius: 4px;\n  pointer-events: none;\n  opacity: 0;\n  transition: opacity 0.1s ease;\n  white-space: nowrap;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-time-tooltip {\n  opacity: 1;\n}\n\n.omni-cbar-vol-slider-wrap {\n  width: 0px;\n  overflow: hidden;\n  transition: width 0.2s ease, margin 0.2s ease;\n  display: flex;\n  align-items: center;\n}\n\n.omni-cbar-vol-wrap:hover .omni-cbar-vol-slider-wrap,\n.omni-cbar-vol-wrap.active .omni-cbar-vol-slider-wrap {\n  width: 55px;\n  margin-left: 4px;\n  margin-right: 2px;\n}\n\n.omni-cbar-vol-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 55px;\n  height: 4px;\n  background: rgba(255, 255, 255, 0.25);\n  border-radius: 2px;\n  outline: none;\n  cursor: pointer;\n  margin: 0;\n  padding: 0;\n}\n\n.omni-cbar-vol-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 10px;\n  height: 10px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  cursor: pointer;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n/* Responsive Compact Modes for Constrained / Narrow Video Players */\n.omni-controls-bar.is-compact {\n  padding: 0 6px !important;\n  gap: 4px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-lock-btn,\n.omni-controls-bar.is-compact .omni-cbar-fs-btn,\n.omni-controls-bar.is-compact .omni-cbar-cc-settings-btn {\n  display: none !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-btn {\n  width: 22px !important;\n  height: 22px !important;\n  border-radius: 4px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-btn svg,\n.omni-controls-bar.is-compact .omni-cbar-btn svg * {\n  width: 12px !important;\n  height: 12px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-timeline-wrap {\n  min-width: 36px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-time {\n  font-size: 10px !important;\n}\n\n/* Ultra-Compact Layout (< 210px) */\n.omni-controls-bar.is-ultra-compact {\n  padding: 0 4px !important;\n  gap: 3px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn::before {\n  left: -1px !important;\n  right: -1px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-dur-time,\n.omni-controls-bar.is-ultra-compact .omni-cbar-cc-btn {\n  display: none !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn {\n  width: 20px !important;\n  height: 20px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn svg,\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn svg * {\n  width: 11px !important;\n  height: 11px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-timeline-wrap {\n  min-width: 26px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-time {\n  font-size: 9.5px !important;\n}\n\n/* Micro Layout (< 160px) */\n.omni-controls-bar.is-micro .omni-cbar-hide-btn {\n  display: none !important;\n}\n\n/* Fullscreen Controls Bar Styles (Full-width, Thicker Scrubber, Larger Buttons) */\n.omni-controls-bar.is-fullscreen {\n  height: 48px !important;\n  border-radius: 12px !important;\n  padding: 0 16px !important;\n  gap: 12px !important;\n  transform: none !important;\n  backdrop-filter: none !important;\n  -webkit-backdrop-filter: none !important;\n  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.75), 0 0 16px rgba(0, 0, 0, 0.45) !important;\n}\n\n.omni-controls-bar.is-fullscreen.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: translateY(10px) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-btn {\n  width: 34px !important;\n  height: 34px !important;\n  border-radius: 7px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-btn svg,\n.omni-controls-bar.is-fullscreen .omni-cbar-btn svg * {\n  width: 18px !important;\n  height: 18px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-time {\n  font-size: 13.5px !important;\n  font-weight: 700 !important;\n  letter-spacing: 0px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap {\n  height: 28px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-track {\n  height: 6px !important;\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap:hover .omni-cbar-timeline-track,\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap.scrubbing .omni-cbar-timeline-track {\n  height: 9px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-buffered,\n.omni-controls-bar.is-fullscreen .omni-cbar-progress {\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-progress {\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-thumb {\n  width: 14px !important;\n  height: 14px !important;\n  border-width: 2px !important;\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-time-tooltip {\n  font-size: 12px !important;\n  padding: 3px 8px !important;\n  bottom: calc(100% + 8px) !important;\n  border-radius: 5px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-wrap:hover .omni-cbar-vol-slider-wrap,\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-wrap.active .omni-cbar-vol-slider-wrap {\n  width: 75px !important;\n  margin-left: 6px !important;\n  margin-right: 4px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-slider {\n  width: 75px !important;\n  height: 6px !important;\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-slider::-webkit-slider-thumb {\n  width: 13px !important;\n  height: 13px !important;\n}\n\n\n/* No-Glow Mode */\n.omni-container.no-glow .omni-minimized,\n.omni-container.no-glow.expanded .omni-minimized {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-minimized:hover,\n.omni-container.no-glow.expanded .omni-minimized:hover {\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-minimized.omni-pulsing,\n.omni-container.no-glow.expanded .omni-minimized.omni-pulsing {\n  animation: none !important;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-minimized.omni-pulsing:hover,\n.omni-container.no-glow.expanded .omni-minimized.omni-pulsing:hover {\n  animation: none !important;\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-minimized.trigger-flash {\n  animation: none !important;\n}\n\n.omni-container.no-glow .omni-sub-btn,\n.omni-container.no-glow .omni-sub-btn.is-expanded,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"].is-looping,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"].is-active,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"].is-muted,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"].is-active,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"].is-active,\n.omni-container.no-glow .omni-sub-btn.is-looping,\n.omni-container.no-glow .omni-sub-btn.is-active,\n.omni-container.no-glow .omni-sub-btn.is-muted {\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-sub-btn:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="hide"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="settings"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"].is-muted:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn.is-looping:hover,\n.omni-container.no-glow .omni-sub-btn.is-active:hover,\n.omni-container.no-glow .omni-sub-btn.is-muted:hover {\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-sub-btn.omni-pulsing,\n.omni-container.no-glow .omni-sub-btn.omni-pulsing:hover,\n.omni-container.no-glow .omni-sub-btn.trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"].trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="hide"].trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="settings"].trigger-anim {\n  animation: none !important;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-speed-slider::-webkit-slider-thumb,\n.omni-container.no-glow .omni-speed-slider::-webkit-slider-thumb:hover,\n.omni-container.no-glow .omni-speed-slider::-moz-range-thumb,\n.omni-container.no-glow .omni-volume-slider::-webkit-slider-thumb,\n.omni-container.no-glow .omni-volume-slider::-webkit-slider-thumb:hover,\n.omni-container.no-glow .omni-volume-slider::-moz-range-thumb,\n.omni-container.no-glow .omni-loop-switch input:checked + .omni-loop-slider,\n.omni-container.no-glow .omni-volume-switch input:checked + .omni-volume-slider-knob,\n.omni-container.no-glow .omni-preset-btn.is-active,\n.omni-controls-bar.no-glow .omni-cbar-progress,\n.omni-controls-bar.no-glow .omni-cbar-thumb,\n.omni-controls-bar.no-glow .omni-cbar-vol-slider::-webkit-slider-thumb {\n  box-shadow: none !important;\n}\n\n.omni-hud.no-glow {\n  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 2px 5px rgba(0, 0, 0, 0.85) !important;\n}\n\n.omni-hud.no-glow .hud-icon {\n  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) !important;\n}\n\n`;
+    const OMNI_CSS = `/* Universal Video Controller - Injected Shadow DOM Styles */\n\n:host {\n  all: initial !important;\n  position: absolute !important;\n  top: 0 !important;\n  left: 0 !important;\n  width: 0 !important;\n  height: 0 !important;\n  z-index: 2147483647 !important;\n  pointer-events: none !important;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;\n  font-size: 14px !important;\n  line-height: normal !important;\n  direction: ltr !important;\n  text-align: left !important;\n  letter-spacing: normal !important;\n  user-select: none !important;\n  -webkit-user-select: none !important;\n}\n\n* {\n  box-sizing: border-box;\n}\n\n.omni-container {\n  position: fixed !important;\n  cursor: default;\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  pointer-events: auto !important;\n  z-index: 2147483647 !important;\n  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s;\n  opacity: var(--omni-opacity, 0.90);\n  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.45));\n  visibility: visible;\n  transform: scale(var(--omni-scale, 1.0));\n  transform-origin: top left;\n}\n\n.omni-container::before {\n  display: none;\n  content: "";\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: calc(36px / var(--omni-scale, 1.0));\n  height: calc(36px / var(--omni-scale, 1.0));\n  pointer-events: auto;\n  z-index: 0;\n}\n\n.omni-container.expanded {\n  width: calc(36px / var(--omni-scale, 1.0));\n  min-width: 36px;\n  height: auto;\n  border-radius: 0;\n}\n\n.omni-container.expanded::before {\n  display: block;\n}\n\n.omni-container.position-top-left {\n  transform-origin: top left;\n}\n\n.omni-container.position-top-right {\n  transform-origin: top right;\n}\n\n.omni-container.position-top-right::before {\n  left: auto;\n  right: 0;\n}\n\n.omni-container.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: scale(calc(var(--omni-scale, 1.0) * 0.85)) !important;\n}\n\n.omni-container.hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: scale(calc(var(--omni-scale, 1.0) * 0.85)) !important;\n}\n\n.omni-container.omni-cursor-hidden,\n.omni-container.omni-cursor-hidden *,\n.omni-controls-bar.omni-cursor-hidden,\n.omni-controls-bar.omni-cursor-hidden * {\n  cursor: none !important;\n}\n\n:host-context(html.omni-cursor-hidden) *,\n:host-context(body.omni-cursor-hidden) * {\n  cursor: none !important;\n}\n\n@keyframes omniPulse {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 transparent; }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 17px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 transparent; }\n}\n\n@keyframes omniPulseHover {\n  0% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 0 transparent; }\n  50% { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.62), 0 0 22px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 0 transparent; }\n}\n\n@keyframes omniPulseExpanded {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8); }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 17px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8); }\n}\n\n@keyframes omniPulseHoverExpanded {\n  0% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8); }\n  50% { box-shadow: 0 6px 22px rgba(0, 0, 0, 0.62), 0 0 22px var(--omni-active-color, #38bdf8); }\n  100% { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8); }\n}\n\n@keyframes omniSubPulse {\n  0% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px currentColor; }\n  50% { box-shadow: 0 3px 14px rgba(0, 0, 0, 0.6), 0 0 16px currentColor; }\n  100% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px currentColor; }\n}\n\n@keyframes omniSubPulseHover {\n  0% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor; }\n  50% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), 0 0 18px currentColor; }\n  100% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor; }\n}\n\n/* Controller Button (32px circular icon) */\n.omni-minimized {\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  background: var(--omni-btn-bg, #181926);\n  border: 1.5px solid var(--omni-active-color, #38bdf8);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);\n  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s, box-shadow 0.2s;\n  overflow: hidden;\n  position: relative;\n  z-index: 5;\n  pointer-events: auto;\n  touch-action: none;\n  -webkit-user-drag: none;\n}\n\n.omni-minimized:hover {\n  transform: scale(1.18);\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);\n  background: var(--omni-btn-hover-bg, #24273a);\n}\n\n.omni-minimized.omni-pulsing {\n  animation: omniPulse 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-minimized.omni-pulsing:hover {\n  animation: omniPulseHover 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n/* Controller button glows when controls are expanded */\n.omni-container.expanded .omni-minimized {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px var(--omni-active-color, #38bdf8);\n}\n\n.omni-container.expanded .omni-minimized:hover {\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 16px var(--omni-active-color, #38bdf8);\n}\n\n.omni-container.expanded .omni-minimized.omni-pulsing {\n  animation: omniPulseExpanded 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-container.expanded .omni-minimized.omni-pulsing:hover {\n  animation: omniPulseHoverExpanded 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n/* Sub-controls pulsing when hovered or clicked */\n.omni-sub-btn.omni-pulsing {\n  animation: omniSubPulse 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-sub-btn.omni-pulsing:hover {\n  animation: omniSubPulseHover 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-minimized svg {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  translate: -50% -50%;\n  width: 16px;\n  height: 16px;\n  fill: var(--omni-active-color, #38bdf8);\n  display: block;\n  transform-origin: center;\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-minimized:hover svg {\n  transform: rotate(120deg);\n}\n\n/* Sub-controls column container */\n.omni-sub-controls {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  margin-top: 8px;\n  padding-bottom: 6px;\n  width: 32px;\n  opacity: 0;\n  visibility: hidden;\n  pointer-events: none;\n  transform-origin: top center;\n  transform: translateY(-20px) scale(0.75);\n  transition: opacity 0.20s cubic-bezier(0.4, 0, 1, 1), transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.22s;\n  position: relative;\n  z-index: 1;\n}\n\n.omni-sub-controls.visible {\n  opacity: 1;\n  visibility: visible;\n  pointer-events: auto;\n  transform-origin: top center;\n  transform: translateY(0) scale(1);\n  transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.24s;\n}\n\n.omni-container.position-top-right .omni-sub-controls {\n  align-items: center;\n}\n\n.omni-container.position-top-left .omni-sub-controls {\n  align-items: center;\n}\n\n@keyframes omniTriggerFlash {\n  0% { transform: scale(1); filter: brightness(1); }\n  50% { transform: scale(0.92); filter: brightness(1.5) drop-shadow(0 0 10px var(--omni-active-color, #38bdf8)); }\n  100% { transform: scale(1); filter: brightness(1); }\n}\n\n.omni-minimized.trigger-flash {\n  animation: omniTriggerFlash 0.28s ease-out;\n}\n\n/* Sub-control circular action buttons (~26px diameter) - Color 2: Controls Default */\n.omni-sub-btn {\n  width: 26px;\n  height: 26px;\n  border-radius: 50%;\n  background: var(--omni-btn-bg, #181926);\n  border: 1.5px solid var(--omni-controls-color, #38bdf8);\n  color: var(--omni-controls-color, #38bdf8);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  padding: 0;\n  outline: none;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 6px color-mix(in srgb, var(--omni-controls-color, #38bdf8) 45%, transparent);\n  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;\n  flex-shrink: 0;\n  line-height: 1;\n  position: relative;\n  box-sizing: border-box;\n}\n\n@keyframes omniCtrlJiggle {\n  0%, 100% { transform: rotate(-4.5deg) translateY(0px); }\n  25% { transform: rotate(5deg) translateY(-0.6px); }\n  50% { transform: rotate(-5deg) translateY(0.5px); }\n  75% { transform: rotate(4.5deg) translateY(-0.4px); }\n}\n\n.omni-sub-controls.is-reordering .omni-sub-item:not(.is-dragging-ctrl) .omni-sub-btn {\n  animation: omniCtrlJiggle 0.26s ease-in-out infinite;\n}\n\n.omni-sub-controls.is-reordering .omni-sub-item:nth-child(even):not(.is-dragging-ctrl) .omni-sub-btn {\n  animation-delay: -0.13s;\n}\n\n.omni-sub-item.is-dragging-ctrl {\n  position: relative;\n  z-index: 25;\n  pointer-events: none;\n}\n\n.omni-sub-controls.is-reordering,\n.omni-container.dragging {\n  cursor: grabbing !important;\n}\n\n.omni-sub-item.is-dragging-ctrl .omni-sub-btn {\n  cursor: grabbing !important;\n  border-color: var(--omni-active-color, #38bdf8);\n  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 0 12px var(--omni-active-color, #38bdf8);\n}\n\n.omni-sub-btn svg {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  translate: -50% -50%;\n  width: 14px;\n  height: 14px;\n  fill: currentColor;\n  display: block;\n}\n\n.omni-sub-btn[data-control="loop"] svg {\n  fill: none;\n  stroke: currentColor;\n  stroke-width: 2.6;\n}\n\n.omni-sub-btn[data-control="brightness"] svg {\n  transform-origin: center;\n  transform: rotate(0deg);\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-sub-btn[data-control="brightness"]:hover svg {\n  transform: rotate(90deg);\n}\n\n/* Slick hover micro-animations */\n.omni-sub-btn:hover {\n  transform: scale(1.18) translateY(-1px);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n  background: var(--omni-btn-hover-bg, #24273a);\n}\n\n.omni-sub-btn[data-control="loop"]:hover {\n  transform: rotate(180deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="rotate"]:hover,\n.omni-sub-btn[data-control="contrast"]:hover {\n  transform: rotate(360deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="hueRotate"]:hover {\n  transform: rotate(120deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="grayscale"]:hover,\n.omni-sub-btn[data-control="blur"]:hover {\n  transform: rotate(90deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="settings"]:hover {\n  transform: rotate(60deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="speed"]:hover,\n.omni-sub-btn[data-control="volume"]:hover,\n.omni-sub-btn[data-control="pip"]:hover,\n.omni-sub-btn[data-control="progressBar"]:hover {\n  transform: scale(1.18) translateY(-1px);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n.omni-sub-btn[data-control="hide"]:hover {\n  transform: rotate(180deg) scale(1.15);\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 10px currentColor;\n}\n\n@keyframes omniBtnPopGlow {\n  0% { transform: scale(1); }\n  50% { transform: scale(1.22) translateY(-1px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1); }\n}\n\n@keyframes omniBtnSpinLoop {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.24) rotate(180deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px currentColor; background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(360deg); }\n}\n\n@keyframes omniBtnSpin180 {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.2) rotate(180deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(0deg); }\n}\n\n@keyframes omniBtnSpinSettings {\n  0% { transform: scale(1) rotate(0deg); }\n  50% { transform: scale(1.2) rotate(60deg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-active-color, #38bdf8); background: var(--omni-btn-hover-bg, #24273a); }\n  100% { transform: scale(1) rotate(0deg); }\n}\n\n.omni-sub-btn.trigger-anim {\n  animation: omniBtnPopGlow 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="loop"].trigger-anim {\n  animation: omniBtnSpinLoop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="hide"].trigger-anim {\n  animation: omniBtnSpin180 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n.omni-sub-btn[data-control="settings"].trigger-anim {\n  animation: omniBtnSpinSettings 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;\n}\n\n/* Active State: Color for Loop Active, Speed != 1x, Muted, PiP, and Progress Bar */\n.omni-sub-btn[data-control="loop"].is-looping,\n.omni-sub-btn[data-control="speed"].is-active,\n.omni-sub-btn[data-control="volume"].is-muted,\n.omni-sub-btn[data-control="pip"].is-active,\n.omni-sub-btn[data-control="progressBar"].is-active,\n.omni-sub-btn.is-looping,\n.omni-sub-btn.is-active,\n.omni-sub-btn.is-muted {\n  border-color: var(--omni-state-color, #a855f7) !important;\n  color: var(--omni-state-color, #a855f7) !important;\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 22%, var(--omni-btn-bg, #181926)) !important;\n  box-shadow: 0 0 10px var(--omni-state-color, #a855f7);\n}\n\n.omni-sub-btn[data-control="loop"].is-looping:hover,\n.omni-sub-btn[data-control="speed"].is-active:hover,\n.omni-sub-btn[data-control="volume"].is-muted:hover,\n.omni-sub-btn[data-control="pip"].is-active:hover,\n.omni-sub-btn[data-control="progressBar"].is-active:hover,\n.omni-sub-btn.is-looping:hover,\n.omni-sub-btn.is-active:hover,\n.omni-sub-btn.is-muted:hover {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7);\n  border-color: var(--omni-state-color, #a855f7) !important;\n  color: var(--omni-state-color, #a855f7) !important;\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 32%, var(--omni-btn-bg, #181926)) !important;\n}\n\n/* Active buttons pulse with their active state color */\n.omni-sub-btn.is-looping.omni-pulsing,\n.omni-sub-btn.is-active.omni-pulsing,\n.omni-sub-btn.is-muted.omni-pulsing {\n  animation: omniSubPulseActive 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n.omni-sub-btn.is-looping.omni-pulsing:hover,\n.omni-sub-btn.is-active.omni-pulsing:hover,\n.omni-sub-btn.is-muted.omni-pulsing:hover {\n  animation: omniSubPulseActiveHover 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;\n}\n\n@keyframes omniSubPulseActive {\n  0% { box-shadow: 0 0 10px var(--omni-state-color, #a855f7); }\n  50% { box-shadow: 0 2px 14px rgba(0, 0, 0, 0.6), 0 0 18px var(--omni-state-color, #a855f7); }\n  100% { box-shadow: 0 0 10px var(--omni-state-color, #a855f7); }\n}\n\n@keyframes omniSubPulseActiveHover {\n  0% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7); }\n  50% { box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65), 0 0 22px var(--omni-state-color, #a855f7); }\n  100% { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 14px var(--omni-state-color, #a855f7); }\n}\n\n/* Expanded state for open sliders when not active */\n.omni-sub-btn.is-expanded:not(.is-looping):not(.is-active):not(.is-muted) {\n  border-color: var(--omni-controls-color, #38bdf8);\n  background: color-mix(in srgb, var(--omni-controls-color, #38bdf8) 20%, var(--omni-btn-bg, #181926));\n  box-shadow: 0 0 8px var(--omni-controls-color, #38bdf8);\n}\n\n/* ON-SCREEN DISPLAY (OSD / HUD TOAST) */\n.omni-hud {\n  position: fixed;\n  top: 24px;\n  left: 50%;\n  max-width: calc(100% - 24px);\n  box-sizing: border-box;\n  white-space: nowrap;\n  transform: translateX(-50%) translateY(-6px) scale(var(--omni-hud-scale, 1));\n  transform-origin: center top;\n  background: transparent;\n  border: none;\n  color: #ffffff;\n  padding: 0;\n  border-radius: 0;\n  font-size: 14px;\n  font-weight: 700;\n  letter-spacing: 0.3px;\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  box-shadow: none;\n  backdrop-filter: none;\n  -webkit-backdrop-filter: none;\n  pointer-events: none;\n  opacity: 0;\n  text-shadow: 0 0 8px color-mix(in srgb, var(--omni-active-color, #38bdf8) 45%, transparent),\n               0 1px 2px rgba(0, 0, 0, 0.9),\n               0 2px 5px rgba(0, 0, 0, 0.85);\n  transition: opacity 0.25s ease-out, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);\n  z-index: 2147483647 !important;\n}\n\n.omni-hud.active {\n  opacity: var(--omni-opacity, 0.95);\n  transform: translateX(-50%) translateY(0) scale(var(--omni-hud-scale, 1));\n}\n\n.omni-hud.is-center-icon {\n  gap: 0;\n  transform-origin: center center;\n  transform: translate(-50%, -50%) scale(var(--omni-hud-scale, 1));\n  transition: opacity 0.2s ease-out;\n}\n\n.omni-hud.is-center-icon.active {\n  transform: translate(-50%, -50%) scale(var(--omni-hud-scale, 1));\n}\n\n.omni-hud.is-center-icon .hud-text {\n  display: none;\n}\n\n.omni-hud.is-center-icon .hud-icon {\n  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--omni-active-color, #38bdf8) 55%, transparent)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));\n}\n\n.omni-hud.is-center-icon .hud-icon svg {\n  width: 84px;\n  height: 84px;\n}\n\n.omni-hud .hud-icon-chevron {\n  display: none;\n}\n\n.omni-hud.is-skip-hud {\n  gap: 10px;\n  font-size: 30px;\n  font-weight: 700;\n  line-height: 1;\n  letter-spacing: 0.4px;\n  transform-origin: center center;\n  transform: translate(-50%, -50%) scale(var(--omni-hud-scale, 1));\n  transition: opacity 0.2s ease-out;\n}\n\n.omni-hud.is-skip-hud .hud-text {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  line-height: 1;\n}\n\n.omni-hud.is-skip-hud .hud-skip-sign {\n  display: inline-block;\n  line-height: 1;\n  transform: translateY(-0.07em);\n}\n\n.omni-hud.is-skip-hud .hud-skip-num {\n  display: inline-block;\n  line-height: 1;\n}\n\n.omni-hud.is-skip-hud.active {\n  transform: translate(-50%, -50%) scale(var(--omni-hud-scale, 1));\n}\n\n.omni-hud.is-skip-hud .hud-icon {\n  display: none;\n}\n\n.omni-hud.is-skip-hud .hud-icon-chevron {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--omni-active-color, #38bdf8);\n  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--omni-active-color, #38bdf8) 50%, transparent)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));\n}\n\n.omni-hud.is-skip-hud .hud-icon-chevron svg {\n  width: 32px;\n  height: 32px;\n  fill: none;\n  stroke: currentColor;\n  transform: translateY(1px);\n}\n\n.omni-hud.is-skip-backward {\n  flex-direction: row-reverse;\n}\n\n.omni-hud.is-skip-backward .hud-icon-chevron svg {\n  transform: translateY(1px) rotate(180deg);\n}\n\n.omni-hud.is-skip-forward .hud-icon-chevron.is-drifting {\n  animation: omniHudChevronDriftRight 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;\n}\n\n.omni-hud.is-skip-backward .hud-icon-chevron.is-drifting {\n  animation: omniHudChevronDriftLeft 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;\n}\n\n@keyframes omniHudChevronDriftRight {\n  0% {\n    transform: translateX(-3px);\n  }\n  100% {\n    transform: translateX(7px);\n  }\n}\n\n@keyframes omniHudChevronDriftLeft {\n  0% {\n    transform: translateX(3px);\n  }\n  100% {\n    transform: translateX(-7px);\n  }\n}\n\n.omni-hud .hud-icon {\n  position: relative;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--omni-active-color, #38bdf8) 45%, transparent)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));\n}\n\n.omni-hud .hud-icon-omni,\n.omni-hud .hud-icon-pause,\n.omni-hud .hud-icon-muted,\n.omni-hud .hud-icon-unmuted {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.omni-hud .hud-icon-pause,\n.omni-hud .hud-icon-muted,\n.omni-hud .hud-icon-unmuted {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  visibility: hidden;\n  opacity: 0;\n}\n\n.omni-hud.is-paused .hud-icon-omni,\n.omni-hud.is-muted .hud-icon-omni,\n.omni-hud.is-unmuted .hud-icon-omni {\n  visibility: hidden;\n  opacity: 0;\n}\n\n.omni-hud.is-paused .hud-icon-pause,\n.omni-hud.is-muted .hud-icon-muted,\n.omni-hud.is-unmuted .hud-icon-unmuted {\n  visibility: visible;\n  opacity: 1;\n}\n\n.omni-hud .hud-icon svg {\n  width: 17px;\n  height: 17px;\n  fill: var(--omni-active-color, #38bdf8);\n  transform-origin: center;\n  will-change: transform;\n}\n\n.omni-hud .hud-icon-omni svg {\n  transform: rotate(0deg);\n  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-hud .hud-icon-pause svg,\n.omni-hud .hud-icon-muted svg,\n.omni-hud .hud-icon-unmuted svg {\n  transform: none !important;\n  transition: none !important;\n}\n\n.omni-hud .hud-icon svg.is-spinning {\n  animation: omniHudTriangleSpin 0.48s linear infinite !important;\n  transition: none !important;\n}\n\n.omni-hud .hud-icon svg.is-spinning.reverse {\n  animation: omniHudTriangleSpinReverse 0.48s linear infinite !important;\n  transition: none !important;\n}\n\n@keyframes omniHudTriangleSpin {\n  0% {\n    transform: rotate(0deg);\n  }\n  100% {\n    transform: rotate(360deg);\n  }\n}\n\n@keyframes omniHudTriangleSpinReverse {\n  0% {\n    transform: rotate(0deg);\n  }\n  100% {\n    transform: rotate(-360deg);\n  }\n}\n\n/* TOP-RIGHT LOOP OVERLAY */\n/* Sub-controls item wrapper */\n.omni-sub-item {\n  position: relative;\n  width: 26px;\n  height: 26px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n/* Loop Timer Bar (anchored horizontally adjacent to loop button) */\n.omni-loop-bar,\n.omni-speed-bar,\n.omni-volume-bar {\n  position: absolute;\n  top: 50%;\n  transform: translateY(-50%);\n  display: flex;\n  align-items: center;\n  height: 28px;\n  box-sizing: border-box;\n  gap: 6px;\n  background: var(--omni-panel-bg, rgba(24, 25, 38, 0.95));\n  border: 1px solid var(--omni-panel-border, rgba(255, 255, 255, 0.18));\n  color: var(--omni-text-color, #ffffff);\n  border-radius: 6px;\n  padding: 3px 8px;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);\n  backdrop-filter: none;\n  -webkit-backdrop-filter: none;\n  white-space: nowrap;\n  z-index: 2147483647 !important;\n  pointer-events: auto;\n  user-select: none;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;\n  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);\n  max-width: calc(100vw - 48px);\n}\n\n.omni-container.position-top-left:not(.flyout-left) .omni-loop-bar,\n.omni-container.position-top-left:not(.flyout-left) .omni-speed-bar,\n.omni-container.position-top-left:not(.flyout-left) .omni-volume-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-loop-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-speed-bar,\n.omni-container:not(.position-top-right):not(.flyout-left) .omni-volume-bar,\n.omni-container.flyout-right .omni-loop-bar,\n.omni-container.flyout-right .omni-speed-bar,\n.omni-container.flyout-right .omni-volume-bar {\n  left: calc(100% + 10px);\n  right: auto;\n  transform-origin: left center;\n}\n\n.omni-container.position-top-right:not(.flyout-right) .omni-loop-bar,\n.omni-container.position-top-right:not(.flyout-right) .omni-speed-bar,\n.omni-container.position-top-right:not(.flyout-right) .omni-volume-bar,\n.omni-container.flyout-left .omni-loop-bar,\n.omni-container.flyout-left .omni-speed-bar,\n.omni-container.flyout-left .omni-volume-bar {\n  right: calc(100% + 10px);\n  left: auto;\n  transform-origin: right center;\n}\n\n.omni-loop-bar.collapsed,\n.omni-speed-bar.collapsed,\n.omni-volume-bar.collapsed {\n  display: none !important;\n}\n\n/* Speed Slider & Readout & Presets */\n.omni-speed-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 105px;\n  height: 4px;\n  flex-shrink: 0;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  outline: none;\n  margin: 0;\n  padding: 0;\n  cursor: pointer;\n}\n\n.omni-speed-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n  transition: transform 0.1s, box-shadow 0.1s;\n}\n\n.omni-speed-slider::-webkit-slider-thumb:hover {\n  transform: scale(1.2);\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8);\n}\n\n.omni-speed-slider::-moz-range-thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n}\n\n.omni-speed-readout {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 11px;\n  font-weight: 700;\n  min-width: 44px;\n  flex-shrink: 0;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: -0.2px;\n}\n\n.omni-speed-presets {\n  display: flex;\n  align-items: center;\n  flex-shrink: 0;\n  gap: 3px;\n}\n\n.omni-preset-btn {\n  background: var(--omni-preset-bg, rgba(255, 255, 255, 0.1));\n  border: 1px solid var(--omni-preset-border, rgba(255, 255, 255, 0.2));\n  border-radius: 4px;\n  color: var(--omni-preset-color, #e4e4e7);\n  font-size: 10px;\n  font-weight: 600;\n  padding: 2px 5px;\n  height: 20px;\n  line-height: 14px;\n  box-sizing: border-box;\n  cursor: pointer;\n  transition: all 0.15s ease;\n  user-select: none;\n}\n\n.omni-preset-btn:hover {\n  background: color-mix(in srgb, var(--omni-active-color, #38bdf8) 25%, transparent);\n  border-color: var(--omni-active-color, #38bdf8);\n  color: #ffffff;\n  transform: translateY(-1px);\n}\n\n.omni-preset-fav:hover,\n.omni-preset-super:hover,\n.omni-preset-boost:hover {\n  background: color-mix(in srgb, var(--omni-state-color, #a855f7) 25%, transparent);\n  border-color: var(--omni-state-color, #a855f7);\n}\n\n.omni-preset-btn:active {\n  transform: translateY(0);\n}\n\n.omni-preset-btn.is-active {\n  background: var(--omni-active-color, #38bdf8);\n  border-color: #ffffff;\n  color: #0f111a;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n.omni-speed-bar.is-active-state .omni-preset-btn.is-active {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-speed-bar.is-active-state .omni-speed-slider::-webkit-slider-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-speed-bar.is-active-state .omni-speed-slider::-webkit-slider-thumb:hover {\n  box-shadow: 0 0 8px var(--omni-state-color, #a855f7);\n}\n\n.omni-speed-bar.is-active-state .omni-speed-slider::-moz-range-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n/* Volume Slider & Readout */\n.omni-volume-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 105px;\n  height: 4px;\n  flex-shrink: 0;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  outline: none;\n  margin: 0;\n  padding: 0;\n  cursor: pointer;\n}\n\n.omni-volume-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n  transition: transform 0.1s, box-shadow 0.1s;\n}\n\n.omni-volume-slider::-webkit-slider-thumb:hover {\n  transform: scale(1.2);\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8);\n}\n\n.omni-volume-slider::-moz-range-thumb {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  cursor: pointer;\n}\n\n.omni-volume-slider.is-muted::-webkit-slider-thumb {\n  background: var(--omni-active-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-active-state-color, #a855f7);\n}\n\n.omni-volume-slider.is-muted::-webkit-slider-thumb:hover {\n  box-shadow: 0 0 8px var(--omni-active-state-color, #a855f7);\n}\n\n.omni-volume-slider.is-muted::-moz-range-thumb {\n  background: var(--omni-active-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-active-state-color, #a855f7);\n}\n\n.omni-contrast-bar.is-active-state .omni-contrast-slider::-webkit-slider-thumb,\n.omni-brightness-bar.is-active-state .omni-brightness-slider::-webkit-slider-thumb,\n.omni-cinema-bar.is-active-state .omni-cinema-slider::-webkit-slider-thumb,\n.omni-filter-bar.is-active-state .omni-filter-slider::-webkit-slider-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-contrast-bar.is-active-state .omni-contrast-slider::-webkit-slider-thumb:hover,\n.omni-brightness-bar.is-active-state .omni-brightness-slider::-webkit-slider-thumb:hover,\n.omni-cinema-bar.is-active-state .omni-cinema-slider::-webkit-slider-thumb:hover,\n.omni-filter-bar.is-active-state .omni-filter-slider::-webkit-slider-thumb:hover {\n  box-shadow: 0 0 8px var(--omni-state-color, #a855f7);\n}\n\n.omni-contrast-bar.is-active-state .omni-contrast-slider::-moz-range-thumb,\n.omni-brightness-bar.is-active-state .omni-brightness-slider::-moz-range-thumb,\n.omni-cinema-bar.is-active-state .omni-cinema-slider::-moz-range-thumb,\n.omni-filter-bar.is-active-state .omni-filter-slider::-moz-range-thumb {\n  background: var(--omni-state-color, #a855f7);\n  box-shadow: 0 0 6px var(--omni-state-color, #a855f7);\n}\n\n.omni-volume-readout {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 11px;\n  font-weight: 700;\n  min-width: 44px;\n  flex-shrink: 0;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: -0.2px;\n}\n\n.omni-loop-label {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 12px;\n  font-weight: 700;\n  letter-spacing: -0.2px;\n}\n\n.omni-loop-colon {\n  color: var(--omni-text-color, #ffffff);\n  font-size: 13px;\n  font-weight: 700;\n  line-height: 1;\n}\n\n.omni-loop-input {\n  width: 26px;\n  height: 20px;\n  background: #ffffff;\n  color: #000000;\n  border: 1px solid #d1d5db;\n  border-radius: 2px;\n  font-size: 12px;\n  font-weight: 700;\n  text-align: center;\n  padding: 0;\n  outline: none;\n  font-family: inherit;\n  -moz-appearance: textfield;\n  appearance: textfield;\n}\n\n.omni-loop-input::-webkit-outer-spin-button,\n.omni-loop-input::-webkit-inner-spin-button {\n  -webkit-appearance: none;\n  appearance: none;\n  margin: 0;\n}\n\n.omni-loop-input:focus {\n  border-color: #3b82f6;\n  box-shadow: 0 0 0 1px #3b82f6;\n}\n\n/* Toggle Switch */\n.omni-loop-switch,\n.omni-volume-switch {\n  position: relative;\n  display: inline-block;\n  width: 30px;\n  height: 17px;\n  margin-right: 2px;\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n.omni-loop-switch input,\n.omni-volume-switch input {\n  opacity: 0;\n  width: 0;\n  height: 0;\n}\n\n.omni-loop-slider,\n.omni-volume-slider-knob {\n  position: absolute;\n  cursor: pointer;\n  top: 0;\n  left: 0;\n  right: 0;\n  bottom: 0;\n  background-color: #4b5563;\n  transition: 0.22s ease;\n  border-radius: 17px;\n}\n\n.omni-loop-slider:before,\n.omni-volume-slider-knob:before {\n  position: absolute;\n  content: "";\n  height: 13px;\n  width: 13px;\n  left: 2px;\n  bottom: 2px;\n  background-color: white;\n  transition: 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);\n  border-radius: 50%;\n  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);\n}\n\n.omni-loop-switch input:checked + .omni-loop-slider {\n  background-color: var(--omni-state-color, #f43f5e);\n  box-shadow: 0 0 6px var(--omni-state-color, #f43f5e);\n}\n\n.omni-volume-switch input:checked + .omni-volume-slider-knob {\n  background-color: var(--omni-state-color, #f43f5e);\n  box-shadow: 0 0 6px var(--omni-state-color, #f43f5e);\n}\n\n.omni-loop-switch input:checked + .omni-loop-slider:before,\n.omni-volume-switch input:checked + .omni-volume-slider-knob:before {\n  transform: translateX(13px);\n}\n\n/* Modern Floating Video Controls Bar (Theme-Reactive, Instagram/Reels Style) */\n.omni-controls-bar {\n  position: fixed !important;\n  height: 30px;\n  background: var(--omni-btn-bg, rgba(18, 20, 32, 0.90));\n  opacity: var(--omni-opacity, 0.90);\n  transform: scale(var(--omni-scale, 1.0));\n  transform-origin: bottom left;\n  backdrop-filter: none;\n  -webkit-backdrop-filter: none;\n  border: 1px solid rgba(255, 255, 255, 0.16);\n  border-radius: 9px;\n  display: flex;\n  align-items: center;\n  padding: 0 8px;\n  gap: 6px;\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(0, 0, 0, 0.4);\n  z-index: 2147483647 !important;\n  pointer-events: auto;\n  user-select: none;\n  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;\n  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), left 0.18s ease, width 0.18s ease;\n  box-sizing: border-box;\n  min-width: min-content;\n}\n\n.omni-controls-bar.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: translateY(6px) scale(calc(var(--omni-scale, 1.0) * 0.96)) !important;\n}\n\n.omni-controls-bar.hidden {\n  display: none !important;\n}\n\n.omni-cbar-btn {\n  background: transparent;\n  border: none;\n  padding: 0;\n  width: 24px;\n  height: 24px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 5px;\n  cursor: pointer;\n  color: #e2e8f0;\n  transition: background 0.15s, color 0.15s, transform 0.1s;\n  flex-shrink: 0;\n  position: relative;\n}\n\n.omni-cbar-btn::before {\n  content: "";\n  position: absolute;\n  top: -4px;\n  bottom: -4px;\n  left: -4px;\n  right: -4px;\n  pointer-events: auto;\n}\n\n.omni-cbar-btn svg,\n.omni-cbar-btn svg * {\n  width: 14px;\n  height: 14px;\n  fill: currentColor;\n  transition: fill 0.15s ease;\n  pointer-events: none !important;\n}\n\n.omni-cbar-btn:hover {\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-cbar-btn:active {\n  transform: scale(0.96);\n}\n\n.omni-cbar-btn.omni-cbar-hide-btn svg {\n  transition: fill 0.15s ease, transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-cbar-btn.omni-cbar-hide-btn:hover svg {\n  transform: rotate(180deg);\n}\n\n.omni-cbar-btn.omni-cbar-play-btn svg {\n  transform-origin: center;\n  transition: fill 0.15s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);\n}\n\n.omni-cbar-btn.omni-cbar-play-btn.is-paused:hover svg {\n  transform: rotate(120deg);\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn {\n  opacity: 0.60;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn.is-active {\n  opacity: 1;\n  color: var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-btn.omni-cbar-cc-btn:hover {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-cc-btn.is-active {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-btn.omni-cbar-cc-settings-btn {\n  opacity: 0.60;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-cc-settings-btn:hover,\n.omni-cbar-btn.omni-cbar-cc-settings-btn.is-open {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-cc-settings-btn.is-open {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn {\n  opacity: 0.65;\n  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.1s;\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn.is-active {\n  opacity: 1;\n  color: var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-btn.omni-cbar-lock-btn:hover {\n  opacity: 1;\n  background: rgba(255, 255, 255, 0.14);\n  color: var(--omni-active-color, #38bdf8);\n  transform: scale(1.08);\n}\n\n.omni-controls-bar:not(.no-glow) .omni-cbar-lock-btn.is-active {\n  filter: drop-shadow(0 0 5px var(--omni-active-color, #38bdf8));\n}\n\n.omni-cbar-time {\n  font-size: 10.5px;\n  font-weight: 700;\n  color: var(--omni-text-color, #f1f5f9);\n  letter-spacing: -0.2px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  user-select: none;\n  flex-shrink: 0;\n}\n\n.omni-cbar-timeline-wrap {\n  flex: 1;\n  min-width: 60px;\n  height: 18px;\n  display: flex;\n  align-items: center;\n  position: relative;\n  cursor: pointer;\n  touch-action: none;\n}\n\n.omni-cbar-timeline-track {\n  width: 100%;\n  height: 3px;\n  background: rgba(255, 255, 255, 0.22);\n  border-radius: 2px;\n  position: relative;\n  transition: height 0.15s ease;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-timeline-track,\n.omni-cbar-timeline-wrap.scrubbing .omni-cbar-timeline-track {\n  height: 4.5px;\n}\n\n.omni-cbar-buffered {\n  position: absolute;\n  top: 0;\n  left: 0;\n  height: 100%;\n  background: rgba(255, 255, 255, 0.35);\n  border-radius: 2px;\n  width: 0%;\n  pointer-events: none;\n}\n\n.omni-cbar-progress {\n  position: absolute;\n  top: 0;\n  left: 0;\n  height: 100%;\n  background: var(--omni-active-color, #38bdf8);\n  border-radius: 2px;\n  width: 0%;\n  pointer-events: none;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n.omni-cbar-thumb {\n  position: absolute;\n  top: 50%;\n  left: 0%;\n  transform: translate(-50%, -50%) scale(0);\n  width: 9px;\n  height: 9px;\n  border-radius: 50%;\n  background: #ffffff;\n  border: 1.5px solid var(--omni-active-color, #38bdf8);\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n  pointer-events: none;\n  transition: transform 0.15s ease;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-thumb,\n.omni-cbar-timeline-wrap.scrubbing .omni-cbar-thumb {\n  transform: translate(-50%, -50%) scale(1);\n}\n\n.omni-cbar-time-tooltip {\n  position: absolute;\n  bottom: calc(100% + 5px);\n  left: 0;\n  transform: translateX(-50%);\n  background: var(--omni-tooltip-bg, rgba(15, 17, 26, 0.95));\n  border: 1px solid var(--omni-tooltip-border, rgba(255, 255, 255, 0.2));\n  color: var(--omni-tooltip-color, #ffffff);\n  font-size: 10px;\n  font-weight: 700;\n  padding: 2px 6px;\n  border-radius: 4px;\n  pointer-events: none;\n  opacity: 0;\n  transition: opacity 0.1s ease;\n  white-space: nowrap;\n}\n\n.omni-cbar-timeline-wrap:hover .omni-cbar-time-tooltip {\n  opacity: 1;\n}\n\n.omni-cbar-vol-slider-wrap {\n  width: 0px;\n  overflow: hidden;\n  transition: width 0.2s ease, margin 0.2s ease;\n  display: flex;\n  align-items: center;\n}\n\n.omni-cbar-vol-wrap:hover .omni-cbar-vol-slider-wrap,\n.omni-cbar-vol-wrap.active .omni-cbar-vol-slider-wrap {\n  width: 55px;\n  margin-left: 4px;\n  margin-right: 2px;\n}\n\n.omni-cbar-vol-slider {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 55px;\n  height: 4px;\n  background: rgba(255, 255, 255, 0.25);\n  border-radius: 2px;\n  outline: none;\n  cursor: pointer;\n  margin: 0;\n  padding: 0;\n}\n\n.omni-cbar-vol-slider::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 10px;\n  height: 10px;\n  border-radius: 50%;\n  background: var(--omni-active-color, #38bdf8);\n  border: 1.5px solid #ffffff;\n  cursor: pointer;\n  box-shadow: 0 0 6px var(--omni-active-color, #38bdf8);\n}\n\n/* Responsive Compact Modes for Constrained / Narrow Video Players */\n.omni-controls-bar.is-compact {\n  padding: 0 6px !important;\n  gap: 4px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-lock-btn,\n.omni-controls-bar.is-compact .omni-cbar-fs-btn,\n.omni-controls-bar.is-compact .omni-cbar-cc-settings-btn {\n  display: none !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-btn {\n  width: 22px !important;\n  height: 22px !important;\n  border-radius: 4px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-btn svg,\n.omni-controls-bar.is-compact .omni-cbar-btn svg * {\n  width: 12px !important;\n  height: 12px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-timeline-wrap {\n  min-width: 36px !important;\n}\n\n.omni-controls-bar.is-compact .omni-cbar-time {\n  font-size: 10px !important;\n}\n\n/* Ultra-Compact Layout (< 210px) */\n.omni-controls-bar.is-ultra-compact {\n  padding: 0 4px !important;\n  gap: 3px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn::before {\n  left: -1px !important;\n  right: -1px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-dur-time,\n.omni-controls-bar.is-ultra-compact .omni-cbar-cc-btn {\n  display: none !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn {\n  width: 20px !important;\n  height: 20px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn svg,\n.omni-controls-bar.is-ultra-compact .omni-cbar-btn svg * {\n  width: 11px !important;\n  height: 11px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-timeline-wrap {\n  min-width: 26px !important;\n}\n\n.omni-controls-bar.is-ultra-compact .omni-cbar-time {\n  font-size: 9.5px !important;\n}\n\n/* Micro Layout (< 160px) */\n.omni-controls-bar.is-micro .omni-cbar-hide-btn {\n  display: none !important;\n}\n\n/* Fullscreen Controls Bar Styles (Full-width, Thicker Scrubber, Larger Buttons) */\n.omni-controls-bar.is-fullscreen {\n  height: 48px !important;\n  border-radius: 12px !important;\n  padding: 0 16px !important;\n  gap: 12px !important;\n  transform: none !important;\n  backdrop-filter: none !important;\n  -webkit-backdrop-filter: none !important;\n  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.75), 0 0 16px rgba(0, 0, 0, 0.45) !important;\n}\n\n.omni-controls-bar.is-fullscreen.hover-hidden {\n  opacity: 0 !important;\n  pointer-events: none !important;\n  visibility: hidden !important;\n  transform: translateY(10px) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-btn {\n  width: 34px !important;\n  height: 34px !important;\n  border-radius: 7px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-btn svg,\n.omni-controls-bar.is-fullscreen .omni-cbar-btn svg * {\n  width: 18px !important;\n  height: 18px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-time {\n  font-size: 13.5px !important;\n  font-weight: 700 !important;\n  letter-spacing: 0px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap {\n  height: 28px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-track {\n  height: 6px !important;\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap:hover .omni-cbar-timeline-track,\n.omni-controls-bar.is-fullscreen .omni-cbar-timeline-wrap.scrubbing .omni-cbar-timeline-track {\n  height: 9px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-buffered,\n.omni-controls-bar.is-fullscreen .omni-cbar-progress {\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-progress {\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-thumb {\n  width: 14px !important;\n  height: 14px !important;\n  border-width: 2px !important;\n  box-shadow: 0 0 8px var(--omni-active-color, #38bdf8) !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-time-tooltip {\n  font-size: 12px !important;\n  padding: 3px 8px !important;\n  bottom: calc(100% + 8px) !important;\n  border-radius: 5px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-wrap:hover .omni-cbar-vol-slider-wrap,\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-wrap.active .omni-cbar-vol-slider-wrap {\n  width: 75px !important;\n  margin-left: 6px !important;\n  margin-right: 4px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-slider {\n  width: 75px !important;\n  height: 6px !important;\n  border-radius: 3px !important;\n}\n\n.omni-controls-bar.is-fullscreen .omni-cbar-vol-slider::-webkit-slider-thumb {\n  width: 13px !important;\n  height: 13px !important;\n}\n\n\n/* No-Glow Mode */\n.omni-container.no-glow .omni-minimized,\n.omni-container.no-glow.expanded .omni-minimized {\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-minimized:hover,\n.omni-container.no-glow.expanded .omni-minimized:hover {\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-minimized.omni-pulsing,\n.omni-container.no-glow.expanded .omni-minimized.omni-pulsing {\n  animation: none !important;\n  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-minimized.omni-pulsing:hover,\n.omni-container.no-glow.expanded .omni-minimized.omni-pulsing:hover {\n  animation: none !important;\n  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-minimized.trigger-flash {\n  animation: none !important;\n}\n\n.omni-container.no-glow .omni-sub-btn,\n.omni-container.no-glow .omni-sub-btn.is-expanded,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"].is-looping,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"].is-active,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"].is-muted,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"].is-active,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"].is-active,\n.omni-container.no-glow .omni-sub-btn.is-looping,\n.omni-container.no-glow .omni-sub-btn.is-active,\n.omni-container.no-glow .omni-sub-btn.is-muted {\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-sub-btn:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="hide"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="settings"]:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="speed"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="volume"].is-muted:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="pip"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn[data-control="progressBar"].is-active:hover,\n.omni-container.no-glow .omni-sub-btn.is-looping:hover,\n.omni-container.no-glow .omni-sub-btn.is-active:hover,\n.omni-container.no-glow .omni-sub-btn.is-muted:hover {\n  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6) !important;\n}\n\n.omni-container.no-glow .omni-sub-btn.omni-pulsing,\n.omni-container.no-glow .omni-sub-btn.omni-pulsing:hover,\n.omni-container.no-glow .omni-sub-btn.trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="loop"].trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="hide"].trigger-anim,\n.omni-container.no-glow .omni-sub-btn[data-control="settings"].trigger-anim {\n  animation: none !important;\n  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;\n}\n\n.omni-container.no-glow .omni-speed-slider::-webkit-slider-thumb,\n.omni-container.no-glow .omni-speed-slider::-webkit-slider-thumb:hover,\n.omni-container.no-glow .omni-speed-slider::-moz-range-thumb,\n.omni-container.no-glow .omni-volume-slider::-webkit-slider-thumb,\n.omni-container.no-glow .omni-volume-slider::-webkit-slider-thumb:hover,\n.omni-container.no-glow .omni-volume-slider::-moz-range-thumb,\n.omni-container.no-glow .omni-loop-switch input:checked + .omni-loop-slider,\n.omni-container.no-glow .omni-volume-switch input:checked + .omni-volume-slider-knob,\n.omni-container.no-glow .omni-preset-btn.is-active,\n.omni-controls-bar.no-glow .omni-cbar-progress,\n.omni-controls-bar.no-glow .omni-cbar-thumb,\n.omni-controls-bar.no-glow .omni-cbar-vol-slider::-webkit-slider-thumb {\n  box-shadow: none !important;\n}\n\n.omni-hud.no-glow {\n  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 2px 5px rgba(0, 0, 0, 0.85) !important;\n}\n\n.omni-hud.no-glow .hud-icon {\n  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) !important;\n}\n\n`;
     let activeCinemaCtrl = null;
     let cinemaBackdropHost = null;
     let cinemaPanels = null;
@@ -3514,7 +3716,7 @@
             this.container.className = "omni-container" + (currentConfig.glowEnabled === false ? " no-glow" : "");
             this.minBubble = document.createElement("div");
             this.minBubble.className = "omni-minimized";
-            this.minBubble.innerHTML = ICONS.omni;
+            setSvgIcon(this.minBubble, ICONS.omni);
             this.minBubble.title = "Universal Video Controller";
             this.loopBar = document.createElement("div");
             this.loopBar.className = "omni-loop-bar collapsed";
@@ -3550,8 +3752,9 @@
             this.volumeBar = document.createElement("div");
             this.volumeBar.className = "omni-volume-bar collapsed";
             const maxVolPct = currentConfig.volumeBoostEnabled ? 600 : 100;
-            this.volumeBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Mute (M)">\n          <input type="checkbox" class="omni-volume-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider" min="0" max="${maxVolPct}" step="1" value="100" title="Volume" />\n        <span class="omni-volume-readout">100%</span>\n      `;
+            this.volumeBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Mute (M)">\n          <input type="checkbox" class="omni-volume-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider" min="0" max="100" step="1" value="100" title="Volume" />\n        <span class="omni-volume-readout">100%</span>\n      `;
             this.volumeSlider = this.volumeBar.querySelector(".omni-volume-slider");
+            if (this.volumeSlider) this.volumeSlider.max = String(maxVolPct);
             this.volumeReadout = this.volumeBar.querySelector(".omni-volume-readout");
             this.volumeToggle = this.volumeBar.querySelector(".omni-volume-toggle");
             this.contrastBar = document.createElement("div");
@@ -3590,22 +3793,51 @@
                 const st = this.extraFilters[spec.id];
                 const bar = document.createElement("div");
                 bar.className = `omni-volume-bar omni-filter-bar omni-${spec.id}-bar collapsed`;
-                bar.innerHTML = `\n          <label class="omni-volume-switch" title="Toggle ${spec.label}">\n            <input type="checkbox" class="omni-filter-toggle" />\n            <span class="omni-volume-slider-knob"></span>\n          </label>\n          <input type="range" class="omni-volume-slider omni-filter-slider" min="${spec.min}" max="${spec.max}" step="${spec.step}" value="${spec.defaultVal}" title="${spec.label}" />\n          <span class="omni-volume-readout omni-filter-readout" style="cursor:pointer" title="Click to reset to ${spec.resetVal}${spec.unit}">${spec.defaultVal}${spec.unit}</span>\n        `;
+                const fLabel = document.createElement("label");
+                fLabel.className = "omni-volume-switch";
+                fLabel.title = `Toggle ${spec.label}`;
+                const fToggle = document.createElement("input");
+                fToggle.type = "checkbox";
+                fToggle.className = "omni-filter-toggle";
+                const fKnob = document.createElement("span");
+                fKnob.className = "omni-volume-slider-knob";
+                fLabel.appendChild(fToggle);
+                fLabel.appendChild(fKnob);
+                const fSlider = document.createElement("input");
+                fSlider.type = "range";
+                fSlider.className = "omni-volume-slider omni-filter-slider";
+                fSlider.min = String(spec.min);
+                fSlider.max = String(spec.max);
+                fSlider.step = String(spec.step);
+                fSlider.value = String(spec.defaultVal);
+                fSlider.title = spec.label;
+                const fReadout = document.createElement("span");
+                fReadout.className = "omni-volume-readout omni-filter-readout";
+                fReadout.style.cursor = "pointer";
+                fReadout.title = `Click to reset to ${spec.resetVal}${spec.unit}`;
+                fReadout.textContent = `${spec.defaultVal}${spec.unit}`;
+                bar.appendChild(fLabel);
+                bar.appendChild(fSlider);
+                bar.appendChild(fReadout);
                 st.bar = bar;
-                st.slider = bar.querySelector(".omni-filter-slider");
-                st.readout = bar.querySelector(".omni-filter-readout");
-                st.toggle = bar.querySelector(".omni-filter-toggle");
+                st.slider = fSlider;
+                st.readout = fReadout;
+                st.toggle = fToggle;
             });
             this.subControlsContainer = document.createElement("div");
             this.subControlsContainer.className = "omni-sub-controls";
             this.buildSubControls();
             this.hud = document.createElement("div");
             this.hud.className = "omni-hud" + (currentConfig.glowEnabled === false ? " no-glow" : "");
-            this.hud.innerHTML = `<span class="hud-icon"><span class="hud-icon-omni">${ICONS.omni}</span><span class="hud-icon-pause">${ICONS.pause}</span></span><span class="hud-text"></span>`;
+            buildHudContents(this.hud);
+            this.auxHud = document.createElement("div");
+            this.auxHud.className = "omni-hud" + (currentConfig.glowEnabled === false ? " no-glow" : "");
+            buildHudContents(this.auxHud);
             this.container.appendChild(this.minBubble);
             this.container.appendChild(this.subControlsContainer);
             this.shadow.appendChild(this.container);
             this.shadow.appendChild(this.hud);
+            this.shadow.appendChild(this.auxHud);
             this.buildControlsBar();
         }
         formatVideoTime(seconds) {
@@ -3629,7 +3861,7 @@
             this.cbarPlayBtn.type = "button";
             this.cbarPlayBtn.className = "omni-cbar-btn omni-cbar-play-btn";
             this.cbarPlayBtn.title = "Play / Pause (Space)";
-            this.cbarPlayBtn.innerHTML = ICONS.play;
+            setSvgIcon(this.cbarPlayBtn, ICONS.play);
             this.cbarTime = document.createElement("span");
             this.cbarTime.className = "omni-cbar-time";
             this.cbarCurTime = document.createElement("span");
@@ -3662,17 +3894,17 @@
             this.cbarHideBtn.type = "button";
             this.cbarHideBtn.className = "omni-cbar-btn omni-cbar-hide-btn";
             this.cbarHideBtn.title = "Hide Progress Bar";
-            this.cbarHideBtn.innerHTML = ICONS.hide;
+            setSvgIcon(this.cbarHideBtn, ICONS.hide);
             this.cbarLockBtn = document.createElement("button");
             this.cbarLockBtn.type = "button";
             this.cbarLockBtn.className = "omni-cbar-btn omni-cbar-lock-btn" + (this.isControlsBarPinned ? " is-active" : "");
             this.cbarLockBtn.title = this.isControlsBarPinned ? "Unlock Progress Bar (Auto-Hide)" : "Lock Progress Bar (Keep Visible)";
-            this.cbarLockBtn.innerHTML = this.isControlsBarPinned ? ICONS.lock : ICONS.unlock;
+            setSvgIcon(this.cbarLockBtn, this.isControlsBarPinned ? ICONS.lock : ICONS.unlock);
             this.cbarFsBtn = document.createElement("button");
             this.cbarFsBtn.type = "button";
             this.cbarFsBtn.className = "omni-cbar-btn omni-cbar-fs-btn";
             this.cbarFsBtn.title = "Fullscreen";
-            this.cbarFsBtn.innerHTML = ICONS.fullscreen;
+            setSvgIcon(this.cbarFsBtn, ICONS.fullscreen);
             this.controlsBar.appendChild(this.cbarPlayBtn);
             this.controlsBar.appendChild(this.cbarTime);
             this.controlsBar.appendChild(this.cbarTimelineWrap);
@@ -3767,14 +3999,14 @@
         updateControlsBarState(forceFullscreen = false) {
             if (!this.controlsBar || !this.video) return;
             if (this.cbarPlayBtn) {
-                this.cbarPlayBtn.innerHTML = this.video.paused ? ICONS.play : ICONS.pause;
+                setSvgIcon(this.cbarPlayBtn, this.video.paused ? ICONS.play : ICONS.pause);
                 this.cbarPlayBtn.title = this.video.paused ? "Play (Space)" : "Pause (Space)";
                 this.cbarPlayBtn.classList.toggle("is-paused", !!this.video.paused);
             }
             this.updateControlsBarProgress();
             const isFs = this.getIsFullscreen(forceFullscreen);
             if (this.cbarFsBtn) {
-                this.cbarFsBtn.innerHTML = isFs ? ICONS.fullscreenExit : ICONS.fullscreen;
+                setSvgIcon(this.cbarFsBtn, isFs ? ICONS.fullscreenExit : ICONS.fullscreen);
                 this.cbarFsBtn.title = isFs ? "Exit Fullscreen" : "Fullscreen";
             }
             if (this.controlsBar) {
@@ -3782,7 +4014,7 @@
             }
             this.updateProgressBarButtonState();
             if (this.cbarLockBtn) {
-                this.cbarLockBtn.innerHTML = this.isControlsBarPinned ? ICONS.lock : ICONS.unlock;
+                setSvgIcon(this.cbarLockBtn, this.isControlsBarPinned ? ICONS.lock : ICONS.unlock);
                 this.cbarLockBtn.title = this.isControlsBarPinned ? "Unlock Progress Bar (Auto-Hide)" : "Lock Progress Bar (Keep Visible)";
                 this.cbarLockBtn.classList.toggle("is-active", !!this.isControlsBarPinned);
             }
@@ -3999,6 +4231,9 @@
                     return;
                 }
                 this.controlsBar.classList.add("hover-hidden");
+                if (currentConfig.hideCursorOnInactivity && !isCursorCurrentlyHidden && typeof scheduleCursorInactivityTimer === "function") {
+                    scheduleCursorInactivityTimer();
+                }
             }, delay);
         }
         toggleControlsBarLock() {
@@ -4006,36 +4241,65 @@
             this.isControlsBarPinned = newState;
             isControlsBarPinnedGlobal = newState;
             currentConfig.controlsBarPinned = newState;
-            try {
-                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync && !cleanupIfInvalidated()) {
-                    selfWriteInProgress = true;
-                    chrome.storage.sync.get("config", data => {
-                        if (cleanupIfInvalidated()) {
-                            selfWriteInProgress = false;
-                            return;
+            if (typeof chrome !== "undefined" && chrome.storage && !cleanupIfInvalidated()) {
+                (async () => {
+                    try {
+                        let mergedStored = {};
+                        if (chrome.storage.sync) {
+                            try {
+                                const syncRes = await chrome.storage.sync.get("config");
+                                if (syncRes && syncRes.config) mergedStored = Object.assign(mergedStored, syncRes.config);
+                            } catch (_) {}
                         }
-                        const cfg = data && data.config ? Object.assign({}, data.config) : Object.assign({}, currentConfig);
-                        cfg.controlsBarPinned = newState;
+                        if (chrome.storage.local) {
+                            try {
+                                const localRes = await chrome.storage.local.get("config");
+                                if (localRes && localRes.config) mergedStored = Object.assign(mergedStored, localRes.config);
+                            } catch (_) {}
+                        }
+                        if (cleanupIfInvalidated()) return;
+                        const nextCfg = Object.assign({}, DEFAULT_CONFIG, currentConfig, mergedStored, {
+                            controlsBarPinned: newState
+                        });
                         currentConfig.controlsBarPinned = newState;
-                        const onDone = () => {
+                        selfWriteInProgress = true;
+                        try {
+                            if (chrome.storage.sync) {
+                                await chrome.storage.sync.set({
+                                    config: nextCfg
+                                });
+                                cachedSyncConfig = Object.assign({}, nextCfg);
+                                if (chrome.storage.local) {
+                                    try {
+                                        const remP = chrome.storage.local.remove("config");
+                                        if (remP && typeof remP.catch === "function") await remP.catch(() => {});
+                                    } catch (_) {}
+                                    cachedLocalConfig = null;
+                                }
+                            } else if (chrome.storage.local) {
+                                await chrome.storage.local.set({
+                                    config: nextCfg
+                                });
+                                cachedLocalConfig = Object.assign({}, nextCfg);
+                            }
+                        } catch (_) {
+                            if (chrome.storage.local) {
+                                try {
+                                    await chrome.storage.local.set({
+                                        config: nextCfg
+                                    });
+                                    cachedLocalConfig = Object.assign({}, nextCfg);
+                                } catch (_2) {}
+                            }
+                        } finally {
                             setTimeout(() => {
                                 selfWriteInProgress = false;
-                            }, 50);
-                        };
-                        try {
-                            const p = chrome.storage.sync.set({
-                                config: cfg
-                            }, onDone);
-                            if (p && typeof p.finally === "function") {
-                                p.finally(onDone);
-                            }
-                        } catch (err) {
-                            selfWriteInProgress = false;
+                            }, 100);
                         }
-                    });
-                }
-            } catch (e) {
-                selfWriteInProgress = false;
+                    } catch (_) {
+                        selfWriteInProgress = false;
+                    }
+                })();
             }
             activeControllers.forEach(ctrl => {
                 ctrl.isControlsBarPinned = newState;
@@ -4047,7 +4311,7 @@
         }
         updateControlsBarLockState() {
             if (this.cbarLockBtn) {
-                this.cbarLockBtn.innerHTML = this.isControlsBarPinned ? ICONS.lock : ICONS.unlock;
+                setSvgIcon(this.cbarLockBtn, this.isControlsBarPinned ? ICONS.lock : ICONS.unlock);
                 this.cbarLockBtn.title = this.isControlsBarPinned ? "Unlock Progress Bar (Auto-Hide)" : "Lock Progress Bar (Keep Visible)";
                 this.cbarLockBtn.classList.toggle("is-active", !!this.isControlsBarPinned);
             }
@@ -4161,7 +4425,7 @@
                     break;
                 }
                 btn.title = title;
-                btn.innerHTML = svg;
+                setSvgIcon(btn, svg);
                 item.appendChild(btn);
                 if (ctrlId === "loop") {
                     this.loopBtn = btn;
@@ -4566,7 +4830,7 @@
                     this.resetPerVideoVisualState();
                 }
                 if (lastClientX >= 0 && lastClientY >= 0) {
-                    updateHoveredVideo(lastClientX, lastClientY);
+                    updateHoveredVideo(lastClientX, lastClientY, false);
                 }
                 const isNativeLoopPlatform = this.isPlatformDefaultLoop();
                 if (isNativeLoopPlatform && this.video.duration && isFinite(this.video.duration) && Math.abs(this.video.currentTime - this.video.duration) < .05) {
@@ -4597,10 +4861,7 @@
                     return;
                 }
                 if (lastClientX >= 0 && lastClientY >= 0) {
-                    updateHoveredVideo(lastClientX, lastClientY);
-                }
-                if (lastClientX >= 0 && lastClientY >= 0) {
-                    updateHoveredVideo(lastClientX, lastClientY);
+                    updateHoveredVideo(lastClientX, lastClientY, false);
                 }
                 followVideoUntilStable(this);
                 triggerSingleVideoFocusMode(this);
@@ -4633,7 +4894,7 @@
             this._boundLoadedMetadata = () => {
                 this.updatePosition();
                 if (!this.isHovered && lastClientX >= 0 && lastClientY >= 0) {
-                    updateHoveredVideo(lastClientX, lastClientY);
+                    updateHoveredVideo(lastClientX, lastClientY, false);
                 }
                 const currentSrc = this.video.currentSrc || this.video.src || "";
                 if (this._lastVideoSrc && currentSrc && this._lastVideoSrc !== currentSrc) {
@@ -4765,26 +5026,20 @@
                 if (this.subButtons && this.subButtons["pip"]) {
                     this.subButtons["pip"].classList.add("is-active");
                 }
+                this.startPiPSubtitleBridge();
             };
             this._boundLeavePiP = () => {
                 if (this.pipBtn) this.pipBtn.classList.remove("is-active");
                 if (this.subButtons && this.subButtons["pip"]) {
                     this.subButtons["pip"].classList.remove("is-active");
                 }
+                this.stopPiPSubtitleBridge();
             };
             this.video.addEventListener("enterpictureinpicture", this._boundEnterPiP);
             this.video.addEventListener("leavepictureinpicture", this._boundLeavePiP);
             this._boundVideoPointerDown = () => {
                 this._userExplicitlyToggledPlay = true;
                 this._hasAppliedInitialPlayState = true;
-                if (this.controlsBar && this.isControlsForced) {
-                    this.controlsBar.classList.remove("hidden");
-                    this.controlsBar.classList.remove("hover-hidden");
-                    this.updatePosition();
-                    if (currentConfig.autoHideButtons !== false) {
-                        this.scheduleControlsBarAutoHide();
-                    }
-                }
             };
             this.video.addEventListener("pointerdown", this._boundVideoPointerDown, {
                 passive: true
@@ -6764,7 +7019,7 @@
             const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
             const isAnyFs = !!fsEl;
             const isThisVideoInFs = isVideoInFullscreen(this.video, fsEl);
-            if (isGloballyPaused || isDomainExcluded() || isGloballyHidden || isSupportActive || isAnyFs && !isThisVideoInFs) {
+            if (isGloballyPaused || isDomainExcluded() || isGloballyHidden || isSupportActive || this._isCleanViewActive || isAnyFs && !isThisVideoInFs) {
                 this.container.classList.add("hidden");
                 if (this.controlsBar) this.controlsBar.classList.add("hidden");
             } else {
@@ -6865,6 +7120,9 @@
             }
             if (this.hud) {
                 this.hud.classList.toggle("no-glow", currentConfig.glowEnabled === false);
+            }
+            if (this.auxHud) {
+                this.auxHud.classList.toggle("no-glow", currentConfig.glowEnabled === false);
             }
             this.syncTooltipsVisibility();
             if (this.presetBoostBtn) {
@@ -7207,6 +7465,7 @@
             if (this._internalMuteResetTimer) {
                 clearTimeout(this._internalMuteResetTimer);
                 this._internalMuteResetTimer = null;
+                this._isInternalMuteChange = false;
             }
             this._isApplyingVolume = true;
             try {
@@ -7282,9 +7541,9 @@
                     this._userConfiguredVolume = newVol;
                     const displayPct = Math.round(newVol * 100);
                     const prevPct = Math.round(prevVol * 100);
-                    let hudMsg = newVol > 1 ? `Volume: ${displayPct}% (Boost)` : `Volume: ${displayPct}%`;
+                    let hudMsg = `${displayPct}%`;
                     if (!currentConfig.volumeBoostEnabled && displayPct === 100 && targetVol > 1) {
-                        hudMsg = `Volume: 100% (Boost Off)`;
+                        hudMsg = `100% (Boost Off)`;
                     }
                     const isAtLimit = displayPct === 0 || !currentConfig.volumeBoostEnabled && displayPct === 100 || newVol >= maxVol - .005;
                     const volChanged = displayPct !== prevPct;
@@ -7502,27 +7761,79 @@
                     this._wasAudibleBeforePause = false;
                 }
                 let siteButtonClicked = false;
-                const playerContainer = this.video.closest && this.video.closest("#movie_player, .html5-video-player, ytd-player, ytd-shorts, ytd-reel-video-renderer, " + 'article, [role="presentation"], [data-testid="videoComponent"], .vp-video-wrapper, [data-player], .video-card') || null;
-                const ytMuteBtn = playerContainer ? playerContainer.querySelector(".ytp-mute-button") : null;
-                if (ytMuteBtn) {
-                    ytMuteBtn.click();
-                    siteButtonClicked = true;
+                const tryClickNativeMute = el => {
+                    if (!el) return false;
+                    const btn = typeof el.closest === "function" && el.closest('button, [role="button"]') || el;
+                    if (!btn || typeof btn.closest === "function" && btn.closest(".omni-shadow-host")) return false;
+                    if (btn.disabled || typeof btn.getAttribute === "function" && btn.getAttribute("aria-disabled") === "true") return false;
+                    try {
+                        const br = typeof btn.getBoundingClientRect === "function" ? btn.getBoundingClientRect() : null;
+                        if (!br || br.width < 4 || br.height < 4) return false;
+                        const bcs = window.getComputedStyle(btn);
+                        if (!bcs || bcs.display === "none" || bcs.visibility === "hidden") return false;
+                    } catch (_) {}
+                    if (typeof btn.click === "function") {
+                        btn.click();
+                        return true;
+                    }
+                    return false;
+                };
+                const clickMatchingDeep = (root, selector, maxDepth = 4) => {
+                    if (!root) return false;
+                    try {
+                        if (typeof root.querySelectorAll === "function") {
+                            const matches = root.querySelectorAll(selector);
+                            for (let m = 0; m < matches.length; m++) {
+                                if (tryClickNativeMute(matches[m])) return true;
+                            }
+                        }
+                    } catch (_) {}
+                    if (maxDepth <= 0) return false;
+                    try {
+                        if (root.shadowRoot && clickMatchingDeep(root.shadowRoot, selector, maxDepth - 1)) {
+                            return true;
+                        }
+                        const nodes = typeof root.querySelectorAll === "function" ? root.querySelectorAll("*") : [];
+                        for (let i = 0; i < nodes.length && i < 250; i++) {
+                            if (nodes[i] && nodes[i].shadowRoot && clickMatchingDeep(nodes[i].shadowRoot, selector, maxDepth - 1)) {
+                                return true;
+                            }
+                        }
+                    } catch (_) {}
+                    return false;
+                };
+                const searchRoots = [];
+                const addRoot = r => {
+                    if (r && r !== document && r !== document.documentElement && r !== document.body && !searchRoots.includes(r)) {
+                        searchRoots.push(r);
+                    }
+                };
+                const videoRoot = typeof this.video.getRootNode === "function" ? this.video.getRootNode() : null;
+                if (videoRoot && videoRoot instanceof ShadowRoot) {
+                    addRoot(videoRoot);
+                    if (videoRoot.host) addRoot(videoRoot.host);
                 }
-                if (!siteButtonClicked && playerContainer) {
-                    if (!targetMuted) {
-                        const muteIndicator = playerContainer.querySelector('svg[aria-label="Audio is muted"], svg[aria-label="Audio is unavailable"], ' + '[data-e2e="video-sound-button"], button[data-testid="volume"], ' + 'button[aria-label*="unmute" i], button[title*="unmute" i], ' + 'button[aria-label*="volume off" i], button[aria-label*="sound off" i]');
-                        if (muteIndicator) {
-                            const btn = muteIndicator.closest('button, [role="button"]') || muteIndicator;
-                            btn.click();
-                            siteButtonClicked = true;
-                        }
-                    } else {
-                        const audioIndicator = playerContainer.querySelector('svg[aria-label="Audio is playing"], ' + '[data-e2e="video-sound-button"], ' + 'button[aria-label*="mute" i]:not([aria-label*="unmute" i]), ' + 'button[title*="mute" i]:not([title*="unmute" i])');
-                        if (audioIndicator) {
-                            const btn = audioIndicator.closest('button, [role="button"]') || audioIndicator;
-                            btn.click();
-                            siteButtonClicked = true;
-                        }
+                const primaryContainer = this.video.closest && this.video.closest("ytd-video-preview, #movie_player, .html5-video-player, ytd-player, ytd-shorts, ytd-reel-video-renderer, " + 'shreddit-player, shreddit-player-2, [data-testid="videoComponent"], [data-testid="videoPlayer"], ' + "[data-video-id], .vp-video-wrapper, [data-player], .video-js, .plyr, .jwplayer, .video-card, " + 'article, [role="presentation"]') || null;
+                addRoot(primaryContainer);
+                const ytPreviewRoot = this.video.closest && this.video.closest("ytd-video-preview") || null;
+                addRoot(ytPreviewRoot);
+                let walkEl = primaryContainer || this.video.parentElement;
+                for (let step = 0; step < 5 && walkEl && walkEl !== document.body && walkEl !== document.documentElement; step++) {
+                    try {
+                        const vidCount = typeof walkEl.querySelectorAll === "function" ? walkEl.querySelectorAll("video").length : 1;
+                        if (vidCount > 1) break;
+                        addRoot(walkEl);
+                    } catch (_) {
+                        break;
+                    }
+                    walkEl = walkEl.parentElement || (walkEl.getRootNode && walkEl.getRootNode() instanceof ShadowRoot ? walkEl.getRootNode().host : null);
+                }
+                const unmuteSelector = ".ytp-mute-button, " + 'svg[aria-label="Audio is muted"], svg[aria-label="Audio is unavailable"], ' + '[data-e2e="video-sound-button"], [data-testid="volume"], [data-a-target="player-mute-unmute-button"], ' + '.vjs-mute-control, [data-plyr="mute"], .jw-icon-volume, ' + 'button[aria-label="Toggle audio" i], [role="button"][aria-label="Toggle audio" i], ' + 'button[aria-label*="unmute" i], [role="button"][aria-label*="unmute" i], ' + 'button[title*="unmute" i], [role="button"][title*="unmute" i], ' + 'button[aria-label*="volume off" i], [role="button"][aria-label*="volume off" i], ' + 'button[aria-label*="sound off" i], [role="button"][aria-label*="sound off" i]';
+                const muteSelector = ".ytp-mute-button, " + 'svg[aria-label="Audio is playing"], ' + '[data-e2e="video-sound-button"], [data-testid="volume"], [data-a-target="player-mute-unmute-button"], ' + '.vjs-mute-control, [data-plyr="mute"], .jw-icon-volume, ' + 'button[aria-label="Toggle audio" i], [role="button"][aria-label="Toggle audio" i], ' + 'button[aria-label*="sound on" i], [role="button"][aria-label*="sound on" i], ' + 'button[aria-label*="mute" i]:not([aria-label*="unmute" i]), ' + '[role="button"][aria-label*="mute" i]:not([aria-label*="unmute" i]), ' + 'button[title*="mute" i]:not([title*="unmute" i]), ' + '[role="button"][title*="mute" i]:not([title*="unmute" i])';
+                const activeSelector = targetMuted ? muteSelector : unmuteSelector;
+                for (let i = 0; i < searchRoots.length && !siteButtonClicked; i++) {
+                    if (clickMatchingDeep(searchRoots[i], activeSelector)) {
+                        siteButtonClicked = true;
                     }
                 }
                 if (!siteButtonClicked) {
@@ -7767,9 +8078,9 @@
             const actual = this.getActualPlaybackRate(clampedExpected);
             const speedRejected = Math.abs(actual - clampedExpected) > .02;
             if (speedRejected) {
-                this.showHUD(`Speed: ${actual.toFixed(2)}x`, false, true);
+                this.showHUD(formatSpeedHUD(actual), false, true);
             } else {
-                this.showHUD(`${label}: ${actual.toFixed(2)}x`, isReverse, stopSpin);
+                this.showHUD(formatSpeedHUD(actual), isReverse, stopSpin);
             }
             if (this._speedVerifyTimer) {
                 clearTimeout(this._speedVerifyTimer);
@@ -7779,7 +8090,7 @@
                 if (!this.video || !this.video.isConnected) return;
                 const postActual = this.getActualPlaybackRate(clampedExpected);
                 if (Math.abs(postActual - clampedExpected) > .02 && this.hud && this.hud.classList.contains("active")) {
-                    this.showHUD(`Speed: ${postActual.toFixed(2)}x`, false, true);
+                    this.showHUD(formatSpeedHUD(postActual), false, true);
                     this.updateState();
                 }
             }, 120);
@@ -8502,7 +8813,7 @@
             this.applyVideoTransform();
             this.updateZoomUI();
             if (showHud) {
-                this.showHUD(z > 1.001 ? `Zoom: ${z.toFixed(1)}×` : "Zoom: Reset");
+                this.showHUD(z > 1.001 ? `Zoom: ${z.toFixed(1)}×` : "Zoom: 1×");
             }
         }
         resetZoomAndPan(showHud = false) {
@@ -8512,7 +8823,7 @@
             this._detachPanListeners();
             this.applyVideoTransform();
             this.updateZoomUI();
-            if (showHud) this.showHUD("Zoom: Reset");
+            if (showHud) this.showHUD("Zoom: 1×");
         }
         _clampPan() {
             if (!this.video || this._zoomLevel <= 1.001) {
@@ -8571,10 +8882,15 @@
                 }
                 this._panDidDrag = false;
             };
+            this._onPanBlur = ev => {
+                if (ev && ev.target !== window) return;
+                if (this._onPanUp) this._onPanUp();
+            };
             window.addEventListener("pointerdown", this._onPanDown, true);
             window.addEventListener("pointermove", this._onPanMove, true);
             window.addEventListener("pointerup", this._onPanUp, true);
             window.addEventListener("pointercancel", this._onPanUp, true);
+            window.addEventListener("blur", this._onPanBlur);
         }
         _detachPanListeners() {
             if (!this._panListenersAttached) return;
@@ -8588,6 +8904,7 @@
                 window.removeEventListener("pointerup", this._onPanUp, true);
                 window.removeEventListener("pointercancel", this._onPanUp, true);
             }
+            if (this._onPanBlur) window.removeEventListener("blur", this._onPanBlur);
         }
         toggleRotateBar() {
             const activeControls = Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : DEFAULT_CONFIG.videoControls || [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ];
@@ -8684,7 +9001,7 @@
                 const filename = `screenshot-${host}-${timeStr}.png`;
                 canvas.toBlob(blob => {
                     if (!blob) {
-                        this.showHUD("Screenshot Blocked (CORS)");
+                        this.showHUD("Screenshot Blocked");
                         return;
                     }
                     const url = URL.createObjectURL(blob);
@@ -8704,7 +9021,7 @@
                     }
                 }, "image/png");
             } catch (err) {
-                this.showHUD("Screenshot Blocked (CORS)");
+                this.showHUD("Screenshot Blocked");
             }
         }
         resetPerVideoVisualState() {
@@ -8777,7 +9094,7 @@
                 }
             }
             if (this.volumeBtn) {
-                this.volumeBtn.innerHTML = isMuted ? ICONS.unmute : ICONS.volume;
+                setSvgIcon(this.volumeBtn, isMuted ? ICONS.unmute : ICONS.volume);
                 this.volumeBtn.title = isMuted ? "Volume (Muted)" : "Volume";
                 this.volumeBtn.classList.toggle("is-muted", isMuted);
             }
@@ -8818,7 +9135,7 @@
                 const sStr = `${this.startMInput.value}:${String(this.startSInput.value).padStart(2, "0")}`;
                 const eStr = `${this.endMInput.value}:${String(this.endSInput.value).padStart(2, "0")}`;
                 const isAutoScroll = isAutoScrollShortsActiveForCurrentPage(this);
-                this.showHUD(isAutoScroll ? `Loop: ${sStr} - ${eStr} (Auto-Scroll Paused)` : `Loop: ${sStr} - ${eStr}`);
+                this.showHUD(`Loop: ${sStr} - ${eStr}`);
             } else {
                 this.isLooping = false;
                 this.loopEnabled = false;
@@ -8834,7 +9151,7 @@
                     this.triggerSubBtnPulse(this.subButtons["loop"]);
                 }
                 const isAutoScroll = isAutoScrollShortsActiveForCurrentPage(this);
-                this.showHUD(isAutoScroll ? "Loop: OFF (Auto-Scroll Active)" : "Loop: OFF", true);
+                this.showHUD("Loop: OFF", true);
             }
             this.updateState();
         }
@@ -8850,7 +9167,7 @@
                 if (!this.isLoopBarOpen) {
                     this.resetLoopInputs();
                 }
-                this.showHUD(isAutoScroll ? "Loop: OFF (Auto-Scroll Active)" : "Loop: OFF", true);
+                this.showHUD("Loop: OFF", true);
             } else {
                 const nextState = !this.isLoopActive();
                 this.loopEnabled = nextState;
@@ -8865,9 +9182,9 @@
                     this.loopToggle.checked = nextState;
                 }
                 if (nextState) {
-                    this.showHUD(isAutoScroll ? "Loop: ON (Auto-Scroll Paused)" : "Loop: ON");
+                    this.showHUD("Loop: ON");
                 } else {
-                    this.showHUD(isAutoScroll ? "Loop: OFF (Auto-Scroll Active)" : "Loop: OFF", true);
+                    this.showHUD("Loop: OFF", true);
                 }
             }
             this.updateState();
@@ -8918,7 +9235,7 @@
             this._lastAutoScrollTrigger = now;
             try {
                 if (this.video && !this.video.paused) {
-                    this.video.pause();
+                    pauseVideoBypassingBgPlay(this.video);
                 }
             } catch (e) {}
             setTimeout(() => {
@@ -8957,7 +9274,8 @@
             } catch (e) {
                 return;
             }
-            const sign = seconds > 0 ? `+${seconds}s` : `${seconds}s`;
+            const absSecs = Math.abs(seconds);
+            const sign = seconds > 0 ? `+ ${absSecs}` : `- ${absSecs}`;
             const isReverse = seconds < 0;
             this.showHUD(sign, isReverse);
         }
@@ -9030,7 +9348,7 @@
                 return;
             }
             const label = frames > 0 ? "+1 Frame" : "-1 Frame";
-            this.showHUD(`Frame: ${label}`, frames < 0);
+            this.showHUD(label, frames < 0);
         }
         togglePlay() {
             this.togglePlayPause();
@@ -9040,6 +9358,21 @@
             this._userExplicitlyToggledPlay = true;
             this._wasPlayingOnCtrlEnter = false;
             this._hasAppliedInitialPlayState = true;
+            const playHudToken = (this._playHudCheckToken || 0) + 1;
+            this._playHudCheckToken = playHudToken;
+            let lastShownPaused = null;
+            const syncPlayHudToActual = () => {
+                if (silent || this._isDestroyed || !this.video || !this.video.isConnected) return;
+                if (this._playHudCheckToken !== playHudToken) return;
+                const actualPaused = !!(this.video.paused || this.video.ended);
+                if (lastShownPaused !== null && actualPaused !== lastShownPaused) {
+                    lastShownPaused = actualPaused;
+                    if (this.hud && this.hud.classList.contains("active")) {
+                        this.showHUD(actualPaused ? "Paused" : "Playing", false, true);
+                    }
+                    this.updateState();
+                }
+            };
             if (this.video.paused || this.video.ended) {
                 try {
                     if (this.video) {
@@ -9064,9 +9397,15 @@
                                 }
                             }
                         } catch (_) {}
+                        syncPlayHudToActual();
                     });
                 }
-                if (!silent) this.showHUD("Playing");
+                if (!silent) {
+                    lastShownPaused = false;
+                    this.showHUD("Playing");
+                    setTimeout(syncPlayHudToActual, 180);
+                    setTimeout(syncPlayHudToActual, 420);
+                }
             } else {
                 this._userRequestedPause = true;
                 try {
@@ -9087,7 +9426,13 @@
                         }
                     } catch (_) {}
                 }
-                if (!silent) this.showHUD("Paused");
+                if (!silent) {
+                    const actualPausedNow = !!(this.video.paused || this.video.ended);
+                    lastShownPaused = actualPausedNow;
+                    this.showHUD(actualPausedNow ? "Paused" : "Playing", false, !actualPausedNow);
+                    setTimeout(syncPlayHudToActual, 180);
+                    setTimeout(syncPlayHudToActual, 420);
+                }
                 const v = this.video;
                 const ensurePaused = () => {
                     if (v && v.isConnected && !v.paused && this._userExplicitlyToggledPlay && this._userRequestedPause) {
@@ -9121,7 +9466,6 @@
                 if (document.pictureInPictureElement === this.video) {
                     await document.exitPictureInPicture();
                     updatePipVisual(false);
-                    this.showHUD("Picture-in-Picture Exited", true);
                 } else if (document.pictureInPictureElement) {
                     try {
                         await document.exitPictureInPicture();
@@ -9129,18 +9473,15 @@
                     if (this.video && typeof this.video.requestPictureInPicture === "function") {
                         await this.video.requestPictureInPicture();
                         updatePipVisual(true);
-                        this.showHUD("Picture-in-Picture");
                     }
                 } else {
                     if (this.video && typeof this.video.requestPictureInPicture === "function") {
                         await this.video.requestPictureInPicture();
                         updatePipVisual(true);
-                        this.showHUD("Picture-in-Picture");
                     } else if (this.video && this.video.webkitSetPresentationMode) {
                         const isPip = this.video.webkitPresentationMode === "picture-in-picture";
                         this.video.webkitSetPresentationMode(isPip ? "inline" : "picture-in-picture");
                         updatePipVisual(!isPip);
-                        this.showHUD(isPip ? "Picture-in-Picture Exited" : "Picture-in-Picture", isPip);
                     }
                 }
             } catch (err) {
@@ -9148,10 +9489,291 @@
                     if (document.pictureInPictureElement) {
                         await document.exitPictureInPicture();
                         updatePipVisual(false);
-                        this.showHUD("Picture-in-Picture Exited", true);
                     }
                 } catch (e2) {}
             }
+        }
+        startPiPSubtitleBridge() {
+            this.stopPiPSubtitleBridge();
+            if (!this.video || typeof VTTCue !== "function") return;
+            try {
+                if (this.video.textTracks) {
+                    for (let i = 0; i < this.video.textTracks.length; i++) {
+                        const tr = this.video.textTracks[i];
+                        if (tr && !tr._gvcPipBridge && tr.mode === "showing" && tr.activeCues && tr.activeCues.length > 0) {
+                            return;
+                        }
+                    }
+                }
+            } catch (_) {}
+            const playerRoot = findPlayerContainerForSubtitles(this.video);
+            if (!playerRoot) return;
+            const extractSubtitleText = () => {
+                const containers = findSubtitleContainersInRoot(playerRoot, this.video);
+                if (!containers.length) return "";
+                const lines = [];
+                for (const c of containers) {
+                    try {
+                        const visualLines = c.querySelectorAll(".caption-visual-line, .ytp-caption-segment, .vjs-text-track-cue, .player-timedtext-text-container");
+                        if (visualLines.length > 0) {
+                            const lineTexts = [];
+                            const seen = new Set;
+                            visualLines.forEach(node => {
+                                if (node.classList && node.classList.contains("ytp-caption-segment") && node.closest(".caption-visual-line")) return;
+                                const t = (node.textContent || "").replace(/\s+/g, " ").trim();
+                                if (t && !seen.has(t)) {
+                                    seen.add(t);
+                                    lineTexts.push(t);
+                                }
+                            });
+                            if (lineTexts.length > 0) {
+                                lines.push(lineTexts.join("\n"));
+                                continue;
+                            }
+                        }
+                        const fallbackText = (c.textContent || "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+                        if (fallbackText) lines.push(fallbackText);
+                    } catch (_) {}
+                }
+                return lines.join("\n").trim();
+            };
+            const clearBridgeCues = () => {
+                if (!this._pipSubTrack || !this._pipSubTrack.cues) return;
+                try {
+                    while (this._pipSubTrack.cues.length > 0) {
+                        this._pipSubTrack.removeCue(this._pipSubTrack.cues[0]);
+                    }
+                } catch (_) {}
+            };
+            const syncBridgeCue = (forceRenew = false) => {
+                if (!this.video || this._isDestroyed) return;
+                const text = extractSubtitleText();
+                if (!forceRenew && text === this._pipLastSubText) return;
+                this._pipLastSubText = text;
+                if (!text) {
+                    clearBridgeCues();
+                    return;
+                }
+                if (!this._pipSubTrack) {
+                    try {
+                        const tr = this.video.addTextTrack("captions", "GVC PiP");
+                        tr._gvcPipBridge = true;
+                        tr.mode = "showing";
+                        this._pipSubTrack = tr;
+                    } catch (_) {
+                        return;
+                    }
+                }
+                try {
+                    clearBridgeCues();
+                    const cur = Number.isFinite(this.video.currentTime) ? this.video.currentTime : 0;
+                    const start = Math.max(0, cur - .25);
+                    const end = start + 15;
+                    this._pipCueEnd = end;
+                    const cue = new VTTCue(start, end, text);
+                    this._pipSubTrack.addCue(cue);
+                    this._pipSubTrack.mode = "hidden";
+                    this._pipSubTrack.mode = "showing";
+                } catch (_) {}
+            };
+            this._pipLastSubText = "";
+            this._pipCueEnd = 0;
+            this._pipSubRaf = 0;
+            const scheduleSync = () => {
+                if (this._pipSubRaf) return;
+                this._pipSubRaf = setTimeout(() => {
+                    this._pipSubRaf = 0;
+                    syncBridgeCue(false);
+                }, 20);
+            };
+            try {
+                this._pipSubObserver = new MutationObserver(scheduleSync);
+                this._pipSubObserver.observe(playerRoot, {
+                    childList: true,
+                    subtree: true,
+                    characterData: true
+                });
+            } catch (_) {}
+            this._pipSubTimeUpdate = () => {
+                if (!this._pipLastSubText || !this.video) return;
+                const cur = this.video.currentTime || 0;
+                if (cur >= (this._pipCueEnd || 0) - 2 || cur < (this._pipCueEnd || 0) - 16) {
+                    syncBridgeCue(true);
+                }
+            };
+            this.video.addEventListener("timeupdate", this._pipSubTimeUpdate, {
+                passive: true
+            });
+            syncBridgeCue(true);
+        }
+        stopPiPSubtitleBridge() {
+            if (this._pipSubObserver) {
+                try {
+                    this._pipSubObserver.disconnect();
+                } catch (_) {}
+                this._pipSubObserver = null;
+            }
+            if (this._pipSubRaf) {
+                clearTimeout(this._pipSubRaf);
+                this._pipSubRaf = 0;
+            }
+            if (this._pipSubTimeUpdate && this.video) {
+                try {
+                    this.video.removeEventListener("timeupdate", this._pipSubTimeUpdate);
+                } catch (_) {}
+                this._pipSubTimeUpdate = null;
+            }
+            if (this._pipSubTrack) {
+                try {
+                    if (this._pipSubTrack.cues) {
+                        while (this._pipSubTrack.cues.length > 0) {
+                            this._pipSubTrack.removeCue(this._pipSubTrack.cues[0]);
+                        }
+                    }
+                    this._pipSubTrack.mode = "disabled";
+                } catch (_) {}
+            }
+            this._pipLastSubText = "";
+            this._pipCueEnd = 0;
+        }
+        _checkAndBoostTinySubtitles(subEl) {
+            if (!subEl || !subEl.isConnected) return;
+            try {
+                const candidates = subEl.querySelectorAll(".ytp-caption-segment, .caption-visual-line, span, p, div");
+                let sampleFontSize = 0;
+                for (let i = 0; i < candidates.length; i++) {
+                    const node = candidates[i];
+                    if (!node || !node.textContent || !node.textContent.trim()) continue;
+                    const fs = parseFloat(window.getComputedStyle(node).fontSize);
+                    if (fs > 0) {
+                        sampleFontSize = fs;
+                        break;
+                    }
+                }
+                if (sampleFontSize === 0 && subEl.textContent && subEl.textContent.trim()) {
+                    const fs = parseFloat(window.getComputedStyle(subEl).fontSize);
+                    if (fs > 0) sampleFontSize = fs;
+                }
+                if (sampleFontSize > 0) {
+                    subEl.dataset.gvcFsSubChecked = "1";
+                    if (sampleFontSize < 18) {
+                        subEl.classList.add("gvc-fs-sub-boost");
+                    }
+                }
+            } catch (_) {}
+        }
+        promoteForcedFullscreenSubtitles() {
+            this.restoreForcedFullscreenSubtitles();
+            const playerRoot = findPlayerContainerForSubtitles(this.video);
+            if (!playerRoot) return;
+            this._fsSubElements = [];
+            this._fsSubInlineStyles = new Map;
+            this._fsSubAncestors = [];
+            const promoteEl = subEl => {
+                if (!subEl || this._fsSubInlineStyles.has(subEl)) return;
+                try {
+                    this._fsSubInlineStyles.set(subEl, {
+                        position: subEl.style.position || "",
+                        top: subEl.style.top || "",
+                        left: subEl.style.left || "",
+                        right: subEl.style.right || "",
+                        bottom: subEl.style.bottom || "",
+                        width: subEl.style.width || "",
+                        height: subEl.style.height || "",
+                        zIndex: subEl.style.zIndex || "",
+                        pointerEvents: subEl.style.pointerEvents || "",
+                        transform: subEl.style.transform || "",
+                        visibility: subEl.style.visibility || ""
+                    });
+                    subEl.classList.add("gvc-page-fullscreen-subtitles");
+                    subEl.style.setProperty("position", "fixed", "important");
+                    subEl.style.setProperty("top", "0px", "important");
+                    subEl.style.setProperty("left", "0px", "important");
+                    subEl.style.setProperty("right", "0px", "important");
+                    subEl.style.setProperty("bottom", "0px", "important");
+                    subEl.style.setProperty("width", "100vw", "important");
+                    subEl.style.setProperty("height", "100vh", "important");
+                    subEl.style.setProperty("z-index", "2147483642", "important");
+                    subEl.style.setProperty("pointer-events", "none", "important");
+                    subEl.style.setProperty("visibility", "visible", "important");
+                    this._fsSubElements.push(subEl);
+                    let anc = subEl.parentElement;
+                    while (anc && anc !== document.body && anc !== document.documentElement) {
+                        if (this._fsResetAncestors && this._fsResetAncestors.includes(anc)) break;
+                        if (!this._fsSubAncestors.some(a => a.el === anc)) {
+                            this._fsSubAncestors.push({
+                                el: anc,
+                                zIndex: anc.style.zIndex || "",
+                                transform: anc.style.transform || "",
+                                overflow: anc.style.overflow || "",
+                                visibility: anc.style.visibility || ""
+                            });
+                            anc.style.setProperty("z-index", "2147483642", "important");
+                            anc.style.setProperty("transform", "none", "important");
+                            anc.style.setProperty("overflow", "visible", "important");
+                            anc.style.setProperty("visibility", "visible", "important");
+                        }
+                        anc = anc.parentElement;
+                    }
+                    this._checkAndBoostTinySubtitles(subEl);
+                } catch (_) {}
+            };
+            findSubtitleContainersInRoot(playerRoot, this.video).forEach(promoteEl);
+            try {
+                this._fsSubObserver = new MutationObserver(() => {
+                    if (!this._isPageFullscreen) return;
+                    const found = findSubtitleContainersInRoot(playerRoot, this.video);
+                    found.forEach(el => {
+                        if (!this._fsSubInlineStyles || !this._fsSubInlineStyles.has(el)) {
+                            promoteEl(el);
+                        } else if (el.dataset && !el.dataset.gvcFsSubChecked) {
+                            this._checkAndBoostTinySubtitles(el);
+                        }
+                    });
+                });
+                this._fsSubObserver.observe(playerRoot, {
+                    childList: true,
+                    subtree: true
+                });
+            } catch (_) {}
+        }
+        restoreForcedFullscreenSubtitles() {
+            if (this._fsSubObserver) {
+                try {
+                    this._fsSubObserver.disconnect();
+                } catch (_) {}
+                this._fsSubObserver = null;
+            }
+            if (this._fsSubElements && this._fsSubElements.length > 0) {
+                const props = [ "position", "top", "left", "right", "bottom", "width", "height", "z-index", "pointer-events", "transform", "visibility" ];
+                this._fsSubElements.forEach(subEl => {
+                    try {
+                        subEl.classList.remove("gvc-page-fullscreen-subtitles", "gvc-fs-sub-boost");
+                        if (subEl.dataset && subEl.dataset.gvcFsSubChecked) delete subEl.dataset.gvcFsSubChecked;
+                        const prev = this._fsSubInlineStyles ? this._fsSubInlineStyles.get(subEl) : null;
+                        if (prev) {
+                            props.forEach(p => {
+                                const camel = p.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+                                if (prev[camel]) subEl.style.setProperty(p, prev[camel]); else subEl.style.removeProperty(p);
+                            });
+                        }
+                    } catch (_) {}
+                });
+            }
+            if (this._fsSubAncestors && this._fsSubAncestors.length > 0) {
+                this._fsSubAncestors.forEach(item => {
+                    try {
+                        if (!item || !item.el || !item.el.style) return;
+                        if (item.zIndex) item.el.style.setProperty("z-index", item.zIndex); else item.el.style.removeProperty("z-index");
+                        if (item.transform) item.el.style.setProperty("transform", item.transform); else item.el.style.removeProperty("transform");
+                        if (item.overflow) item.el.style.setProperty("overflow", item.overflow); else item.el.style.removeProperty("overflow");
+                        if (item.visibility) item.el.style.setProperty("visibility", item.visibility); else item.el.style.removeProperty("visibility");
+                    } catch (_) {}
+                });
+                this._fsSubAncestors = [];
+            }
+            this._fsSubElements = [];
+            if (this._fsSubInlineStyles) this._fsSubInlineStyles.clear();
         }
         _isControlElementRendered(el) {
             if (!el || !el.isConnected) return false;
@@ -9408,6 +10030,23 @@
         restoreCleanView() {
             if (!this._isCleanViewActive) return;
             this._isCleanViewActive = false;
+            const wasBarForced = !!this._cleanViewSavedControlsForced;
+            const wasBarVisible = !!this._cleanViewSavedControlsVisible;
+            this._cleanViewSavedControlsForced = false;
+            this._cleanViewSavedControlsVisible = false;
+            if (wasBarForced) {
+                this.isControlsForced = true;
+            }
+            if (this.container) this.updateVisibility();
+            if (wasBarForced && wasBarVisible && this.controlsBar && !isGloballyPaused && !isDomainExcluded() && !isGloballyHidden && !isSupportActive) {
+                this.controlsBar.classList.remove("hidden");
+                this.controlsBar.classList.remove("hover-hidden");
+                if (typeof this.updateControlsBarState === "function") this.updateControlsBarState();
+                if (typeof this.updatePosition === "function") this.updatePosition();
+                if (!this.isControlsBarPinned && typeof this.scheduleControlsBarAutoHide === "function") {
+                    this.scheduleControlsBarAutoHide();
+                }
+            }
             try {
                 if (this._cleanViewContainer) {
                     this._cleanViewContainer.removeAttribute("data-gvc-clean-player");
@@ -9571,7 +10210,7 @@
                 const fsFit = next === "stretch" ? "fill" : next === "cover" ? "cover" : "contain";
                 this.video.style.setProperty("object-fit", fsFit, "important");
             }
-            const hudLabel = next === "stretch" ? "Fill: Stretch" : next === "cover" ? "Fill: Cover" : "Fill: Normal";
+            const hudLabel = next === "stretch" ? "Stretch" : next === "cover" ? "Cover" : "Normal";
             this.showHUD(hudLabel, next === "normal");
         }
         toggleCleanView() {
@@ -9628,7 +10267,7 @@
                 if (keepSubs) {
                     container.setAttribute("data-gvc-clean-keep-subs", "1");
                     try {
-                        const subSelector = '.ytp-caption-window-container, .caption-window, .vjs-text-track-display, .plyr__captions, .jw-captions, .jw-subs, #subs, .jw-text-track-container, .jw-text-track-cue, .vp-captions, .player-timedtext, .shaka-text-container, .art-subtitle, .dplayer-subtitle, .xgplayer-texttrack, .libassjs-canvas-parent, canvas.libassjs-canvas, [data-a-target="player-captions-container"], [class*="caption-window" i], [class*="text-track" i], [class*="subtitles-container" i], [class*="subtitle-container" i], [class*="captions-container" i], [class*="cue" i]';
+                        const subSelector = GVC_SUBTITLE_SELECTOR;
                         const subEls = container.querySelectorAll(subSelector);
                         subEls.forEach(subEl => {
                             if (!subEl || subEl.closest(".omni-shadow-host")) return;
@@ -9668,7 +10307,13 @@
                     }
                 }
             }
+            this._cleanViewSavedControlsForced = !!this.isControlsForced;
+            this._cleanViewSavedControlsVisible = !!(this.controlsBar && this.isControlsForced && !this.controlsBar.classList.contains("hidden") && !this.controlsBar.classList.contains("hover-hidden"));
+            if (typeof this.clearControlsBarAutoHide === "function") this.clearControlsBarAutoHide();
             this._isCleanViewActive = true;
+            if (typeof this.closeAllOverlays === "function") this.closeAllOverlays();
+            if (typeof this.setSubControlsVisible === "function") this.setSubControlsVisible(false);
+            this.updateVisibility();
             this.showHUD("Clean Video: ON");
         }
         async toggleFullscreen() {
@@ -9722,7 +10367,6 @@
                             el.classList.remove("gvc-page-fullscreen-video");
                         });
                     } catch (e) {}
-                    this.showHUD("Exit Fullscreen", true);
                     this.restorePreFullscreenControlsState();
                     this.updatePosition();
                     this.updateControlsBarState();
@@ -9735,7 +10379,6 @@
                     if (nativeFsBtn && typeof nativeFsBtn.click === "function") {
                         try {
                             nativeFsBtn.click();
-                            this.showHUD("Fullscreen");
                             this._startCorruptionWatchdog();
                             activeHoveredCtrl = this;
                             lastHoveredCtrl = this;
@@ -9794,7 +10437,6 @@
                         if (!req) continue;
                         try {
                             await req.call(fsCandidate);
-                            this.showHUD("Fullscreen");
                             this._startCorruptionWatchdog();
                             activeHoveredCtrl = this;
                             lastHoveredCtrl = this;
@@ -10000,9 +10642,12 @@
             }
             this._fsSuppressedElements = [];
             const suppressSelectors = [ "#masthead-container", "ytd-masthead", "#guide", "#guide-wrapper", "ytd-guide-renderer", "ytd-mini-guide-renderer", "tp-yt-app-drawer", "ytd-rich-grid-renderer > #header", "#chips-wrapper", "#chips", "ytd-feed-filter-chip-bar-renderer", "yt-related-chip-cloud-renderer", "header", "nav", "aside", '[role="banner"]', '[role="navigation"]', "reddit-header-large", "reddit-sidebar-nav", "#reddit-header", "ytd-video-preview #hover-overlays", "ytd-video-preview .ytp-inline-preview-scrim", "ytd-video-preview .ytp-inline-preview-ui", "ytd-video-preview .ytp-chrome-top", "ytd-video-preview .ytp-chrome-bottom", '[data-e2e*="side-nav" i]', '[data-e2e*="nav" i]', 'div[class*="DivSideNav" i]', 'div[class*="DivHeaderContainer" i]', 'div[class*="DivHeader" i]', 'header[class*="DivHeader" i]', 'div[class*="DivNavWrapper" i]', 'div[class*="DivProfileNav" i]', '[data-e2e="feed-action-item"]', '[class*="DivActionItemContainer" i]', '[class*="DivContentContainer" i]', '[class*="DivDescription" i]', '[class*="DivMusic" i]', '[data-e2e="browse-floting"]', '[class*="DivFloating" i]' ].join(", ");
+            const subPlayerRoot = findPlayerContainerForSubtitles(this.video);
+            const activeSubEls = subPlayerRoot ? findSubtitleContainersInRoot(subPlayerRoot, this.video) : [];
             const fixedCandidates = document.querySelectorAll(suppressSelectors);
             fixedCandidates.forEach(cand => {
-                if (!this._fsResetAncestors.includes(cand) && cand !== this.host && !cand.contains(this.video) && !this.video.contains(cand)) {
+                const touchesSub = activeSubEls.some(s => s === cand || cand.contains(s) || s.contains(cand));
+                if (!touchesSub && !this._fsResetAncestors.includes(cand) && cand !== this.host && !cand.contains(this.video) && !this.video.contains(cand)) {
                     try {
                         cand.classList.add("gvc-page-fullscreen-suppressed");
                         cand.style.setProperty("display", "none", "important");
@@ -10062,7 +10707,9 @@
                     objectFit: this.video.style.objectFit || "",
                     margin: this.video.style.margin || "",
                     padding: this.video.style.padding || "",
-                    transform: this.video.style.transform || ""
+                    transform: this.video.style.transform || "",
+                    opacity: this.video.style.opacity || "",
+                    visibility: this.video.style.visibility || ""
                 };
                 this.video.classList.add("gvc-page-fullscreen-video");
                 this.video.style.setProperty("position", "fixed", "important");
@@ -10074,13 +10721,15 @@
                 this.video.style.setProperty("max-height", "100vh", "important");
                 this.video.style.setProperty("min-width", "100vw", "important");
                 this.video.style.setProperty("min-height", "100vh", "important");
-                this.video.style.setProperty("z-index", "2147483640", "important");
+                this.video.style.setProperty("z-index", "2147483641", "important");
                 this.video.style.setProperty("background", "#000000", "important");
                 const fsFit = this._fillMode === "stretch" ? "fill" : this._fillMode === "cover" ? "cover" : "contain";
                 this.video.style.setProperty("object-fit", fsFit, "important");
                 this.video.style.setProperty("margin", "0", "important");
                 this.video.style.setProperty("padding", "0", "important");
                 this.video.style.setProperty("transform", this._isMirrored ? "scaleX(-1)" : "none", "important");
+                this.video.style.setProperty("opacity", "1", "important");
+                this.video.style.setProperty("visibility", "visible", "important");
             }
             const hostEl = rootNode && rootNode.host ? rootNode.host : null;
             if (hostEl) {
@@ -10174,7 +10823,6 @@
             }
             activeHoveredCtrl = this;
             lastHoveredCtrl = this;
-            this.showHUD("Fullscreen");
             this.updatePosition();
             try {
                 if (this.video) {
@@ -10190,12 +10838,83 @@
             if (typeof scheduleCursorInactivityTimer === "function") {
                 scheduleCursorInactivityTimer();
             }
+            try {
+                const h = (window.location.hostname || "").toLowerCase();
+                const isYtHost = h.includes("youtube.com") || h.includes("youtube-nocookie.com");
+                const ytPlayer = isYtHost && this.video && typeof this.video.closest === "function" ? this.video.closest(".html5-video-player") : null;
+                const isYtInlinePlayer = !!(ytPlayer && ytPlayer.id !== "movie_player");
+                if (isYtInlinePlayer) {
+                    document.querySelectorAll('.html5-video-player[data-gvc-yt-quality-target="1"]').forEach(el => {
+                        if (el !== ytPlayer) delete el.dataset.gvcYtQualityTarget;
+                    });
+                    ytPlayer.dataset.gvcYtQualityTarget = "1";
+                    this._ytQualityPlayer = ytPlayer;
+                    this._ytFeedQualityBoosted = true;
+                    window.dispatchEvent(new CustomEvent("__gvc_yt_feed_quality__", {
+                        detail: "high"
+                    }));
+                    [ 350, 900 ].forEach(delay => {
+                        setTimeout(() => {
+                            if (this._isPageFullscreen && this._ytFeedQualityBoosted) {
+                                try {
+                                    window.dispatchEvent(new CustomEvent("__gvc_yt_feed_quality__", {
+                                        detail: "high"
+                                    }));
+                                } catch (_) {}
+                            }
+                        }, delay);
+                    });
+                }
+            } catch (_) {}
+            this._fsInertLinks = [];
+            try {
+                const linkSet = new Set;
+                let anc = this.video ? this.video.parentElement : null;
+                while (anc && anc !== document.body && anc !== document.documentElement) {
+                    if (anc.tagName === "A" && anc.hasAttribute("href")) linkSet.add(anc);
+                    anc = anc.parentElement;
+                }
+                const previewScope = this.video && typeof this.video.closest === "function" ? this.video.closest("ytd-video-preview, .html5-video-player, article") : null;
+                if (previewScope && typeof previewScope.querySelectorAll === "function") {
+                    previewScope.querySelectorAll("a[href]").forEach(a => {
+                        if (a && !a.closest(".omni-shadow-host")) linkSet.add(a);
+                    });
+                }
+                linkSet.forEach(a => {
+                    a.classList.add("gvc-page-fullscreen-link-inert");
+                    this._fsInertLinks.push(a);
+                });
+            } catch (_) {}
+            this.promoteForcedFullscreenSubtitles();
             this._startCorruptionWatchdog();
         }
         async exitForcedFullscreen() {
+            if (this._fsInertLinks && this._fsInertLinks.length > 0) {
+                this._fsInertLinks.forEach(a => {
+                    try {
+                        a.classList.remove("gvc-page-fullscreen-link-inert");
+                    } catch (_) {}
+                });
+                this._fsInertLinks = [];
+            }
+            this.restoreForcedFullscreenSubtitles();
             this._stopCorruptionWatchdog();
             this._isPageFullscreen = false;
             this._enteredWithNativeFs = false;
+            if (this._ytFeedQualityBoosted) {
+                this._ytFeedQualityBoosted = false;
+                try {
+                    window.dispatchEvent(new CustomEvent("__gvc_yt_feed_quality__", {
+                        detail: "auto"
+                    }));
+                } catch (_) {}
+                try {
+                    if (this._ytQualityPlayer && this._ytQualityPlayer.dataset) {
+                        delete this._ytQualityPlayer.dataset.gvcYtQualityTarget;
+                    }
+                } catch (_) {}
+                this._ytQualityPlayer = null;
+            }
             if (this._fsOrigPause && this.video) {
                 this.video.pause = this._fsOrigPause;
                 this._fsOrigPause = null;
@@ -10238,7 +10957,7 @@
             this.invalidateFullscreenCache();
             this.updateControlsBarState(true);
             if (this.video) {
-                const vProps = [ "position", "top", "left", "width", "height", "max-width", "max-height", "min-width", "min-height", "z-index", "background", "object-fit", "margin", "padding", "transform" ];
+                const vProps = [ "position", "top", "left", "width", "height", "max-width", "max-height", "min-width", "min-height", "z-index", "background", "object-fit", "margin", "padding", "transform", "opacity", "visibility" ];
                 if (this._fsVideoInlineStyles) {
                     vProps.forEach(p => {
                         const camel = p.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -10364,7 +11083,6 @@
             }
             if (this._isDestroyed || isContextCleanedUp) return;
             this.attachHost();
-            this.showHUD("Exit Fullscreen", true);
             this.updateControlsBarState();
             this.updatePosition();
             try {
@@ -10392,7 +11110,7 @@
             return false;
         }
         handlePlaybackCorruption(reason = "unknown") {
-            const isCurrentlyFs = !!(this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video") || document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active") || document.fullscreenElement);
+            const isCurrentlyFs = !!(this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video") || document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active") || document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
             if (!isCurrentlyFs) {
                 return;
             }
@@ -10441,7 +11159,7 @@
             } catch (e) {}
             if (typeof unhideCursor === "function") unhideCursor();
             const isQuit = reason && (reason.includes("quit") || reason.includes("dismissed") || reason.includes("collapsed") || reason.includes("inactive"));
-            const hudMsg = isQuit ? "Playback Ended - Exited Fullscreen" : "Playback Corrupted - Exited Fullscreen";
+            const hudMsg = isQuit ? "Video Ended" : "Playback Error";
             this.showHUD(hudMsg);
         }
         _startCorruptionWatchdog() {
@@ -10542,6 +11260,11 @@
                     return;
                 }
             }
+            const ytPlayerForSpeedmaster = this.video && typeof this.video.closest === "function" ? this.video.closest("#movie_player, .html5-video-player") : null;
+            if (ytPlayerForSpeedmaster && ytPlayerForSpeedmaster.classList && ytPlayerForSpeedmaster.classList.contains("ytp-speedmaster-overlay-active") && !isHoldClickActionActive()) {
+                this.updateState();
+                return;
+            }
             if (this._manualSpeedLock && Date.now() <= this._manualSpeedLock.until && this._manualSpeedLock.retries < 3) {
                 if (Math.abs(this.video.playbackRate - this._manualSpeedLock.speed) > .01) {
                     this._manualSpeedLock.retries++;
@@ -10593,7 +11316,9 @@
             this.updateState();
         }
         updateHUDPosition(precomputedRect = null, precomputedFsRect = null) {
-            if (!this.hud || !this.hud.classList.contains("active")) return;
+            const hudActive = !!(this.hud && this.hud.classList.contains("active"));
+            const auxActive = !!(this.auxHud && this.auxHud.classList.contains("active"));
+            if (!hudActive && !auxActive) return;
             const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
             const isFs = !!(isVideoInFullscreen(this.video, fsEl) || this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video"));
             let cbRect = precomputedFsRect || null;
@@ -10640,11 +11365,13 @@
             const rect = precomputedRect || getVisibleVideoRect(this.video) || (this.video ? this.video.getBoundingClientRect() : null);
             const contWidth = cbRect.width || window.innerWidth;
             const contHeight = cbRect.height || window.innerHeight;
-            if (!rect || rect.width < 50 || rect.height < 50 || rect.bottom < 10 || rect.top > contHeight - 10) {
-                this.hud.style.visibility = "hidden";
+            if (!rect || rect.width < 50 || rect.height < 50 || rect.bottom < 10 || rect.top > contHeight - 10 || rect.right < 10 || rect.left > contWidth - 10) {
+                if (this.hud) this.hud.style.visibility = "hidden";
+                if (this.auxHud) this.auxHud.style.visibility = "hidden";
                 return;
             }
-            this.hud.style.visibility = "";
+            if (this.hud) this.hud.style.visibility = "";
+            if (this.auxHud) this.auxHud.style.visibility = "";
             const vLeft = rect.left - cbRect.left;
             const vTop = rect.top - cbRect.top;
             const vWidth = rect.width;
@@ -10656,20 +11383,93 @@
                 hudScale = Math.max(.62, Math.min(1, Math.min(ratioW, ratioH)));
             }
             this.hud.style.setProperty("--omni-hud-scale", hudScale.toFixed(3));
+            const isCenterIcon = this.hud.classList.contains("is-center-icon");
+            const isSkipForward = this.hud.classList.contains("is-skip-forward");
+            const isSkipBackward = this.hud.classList.contains("is-skip-backward");
             let left = Math.round(vLeft + vWidth / 2);
-            const hudWidth = Math.round(this.hud ? this.hud.offsetWidth * hudScale || this.hud.getBoundingClientRect && this.hud.getBoundingClientRect().width || 120 : 120);
-            const halfHudW = Math.max(16, Math.round(hudWidth / 2));
-            const minLeft = 12 + halfHudW;
-            const maxLeft = Math.max(minLeft, contWidth - halfHudW - 12);
-            if (isFs || contWidth < hudWidth + 24) {
-                left = Math.round(contWidth / 2);
+            let top;
+            if (isCenterIcon) {
+                const rawCenterY = Math.round(vTop + vHeight / 2);
+                if (!isFs && (rawCenterY < 20 || rawCenterY > contHeight - 20)) {
+                    if (this.hud) this.hud.style.visibility = "hidden";
+                    if (this.auxHud) this.auxHud.style.visibility = "hidden";
+                    return;
+                }
+                left = isFs ? Math.round(contWidth / 2) : Math.max(24, Math.min(contWidth - 24, left));
+                top = isFs ? Math.round(contHeight / 2) : Math.max(24, Math.min(contHeight - 24, rawCenterY));
+            } else if (isSkipForward || isSkipBackward) {
+                const xRatio = isSkipForward ? .93 : .07;
+                const skipHudW = Math.round(this.hud ? this.hud.offsetWidth * hudScale || 100 : 100);
+                const halfSkipW = Math.max(36, Math.round(skipHudW / 2));
+                if (isFs) {
+                    left = Math.max(halfSkipW + 20, Math.min(contWidth - halfSkipW - 20, Math.round(contWidth * xRatio)));
+                    top = Math.round(contHeight / 2);
+                } else {
+                    const edgeMin = Math.max(halfSkipW + 12, Math.round(vLeft + halfSkipW + 14));
+                    const edgeMax = Math.min(contWidth - halfSkipW - 12, Math.round(vLeft + vWidth - halfSkipW - 14));
+                    const rawLeft = Math.round(vLeft + vWidth * xRatio);
+                    left = edgeMin <= edgeMax ? Math.max(edgeMin, Math.min(edgeMax, rawLeft)) : Math.round(vLeft + vWidth / 2);
+                    top = Math.max(24, Math.min(contHeight - 24, Math.round(vTop + vHeight / 2)));
+                }
             } else {
-                left = Math.max(minLeft, Math.min(maxLeft, left));
+                const hudWidth = Math.round(this.hud ? this.hud.offsetWidth * hudScale || this.hud.getBoundingClientRect && this.hud.getBoundingClientRect().width || 120 : 120);
+                const halfHudW = Math.max(16, Math.round(hudWidth / 2));
+                const minLeft = 12 + halfHudW;
+                const maxLeft = Math.max(minLeft, contWidth - halfHudW - 12);
+                if (isFs || contWidth < hudWidth + 24) {
+                    left = Math.round(contWidth / 2);
+                } else {
+                    left = Math.max(minLeft, Math.min(maxLeft, left));
+                }
+                const topMargin = Math.max(8, Math.round(20 * hudScale));
+                top = isFs ? Math.max(24, Math.round(vTop + 24)) : Math.max(8, Math.round(vTop + topMargin));
             }
-            const topMargin = Math.max(8, Math.round(20 * hudScale));
-            const top = isFs ? Math.max(24, Math.round(vTop + 24)) : Math.max(8, Math.round(vTop + topMargin));
-            this.hud.style.left = `${left}px`;
-            this.hud.style.top = `${top}px`;
+            if (hudActive) {
+                this.hud.style.left = `${left}px`;
+                this.hud.style.top = `${top}px`;
+            }
+            if (auxActive && this.auxHud) {
+                this.auxHud.style.setProperty("--omni-hud-scale", hudScale.toFixed(3));
+                const auxW = Math.round(this.auxHud.offsetWidth * hudScale || this.auxHud.getBoundingClientRect && this.auxHud.getBoundingClientRect().width || 80);
+                const halfAuxW = Math.max(16, Math.round(auxW / 2));
+                const auxMinLeft = 12 + halfAuxW;
+                const auxMaxLeft = Math.max(auxMinLeft, contWidth - halfAuxW - 12);
+                let auxLeft = Math.round(vLeft + vWidth / 2);
+                if (isFs || contWidth < auxW + 24) {
+                    auxLeft = Math.round(contWidth / 2);
+                } else {
+                    auxLeft = Math.max(auxMinLeft, Math.min(auxMaxLeft, auxLeft));
+                }
+                const auxTopMargin = Math.max(8, Math.round(20 * hudScale));
+                const auxTop = isFs ? Math.max(24, Math.round(vTop + 24)) : Math.max(8, Math.round(vTop + auxTopMargin));
+                this.auxHud.style.left = `${auxLeft}px`;
+                this.auxHud.style.top = `${auxTop}px`;
+            }
+        }
+        hideAuxHUD() {
+            if (this.auxHud) {
+                this.auxHud.classList.remove("active");
+            }
+            if (this._auxHudTimer) {
+                clearTimeout(this._auxHudTimer);
+                this._auxHudTimer = null;
+            }
+        }
+        showAuxHUD(text, isReverse = false, stopSpin = false) {
+            if (!this.auxHud || currentConfig.showHotkeyHUD === false) return;
+            const auxText = this.auxHud.querySelector(".hud-text");
+            if (auxText) auxText.textContent = text;
+            const auxIcon = this.auxHud.querySelector(".hud-icon-omni");
+            if (auxIcon) auxIcon.style.display = "none";
+            this.auxHud.classList.add("active");
+            this.updateHUDPosition();
+            if (this._auxHudTimer) {
+                clearTimeout(this._auxHudTimer);
+            }
+            this._auxHudTimer = setTimeout(() => {
+                if (this.auxHud) this.auxHud.classList.remove("active");
+                this._auxHudTimer = null;
+            }, 650);
         }
         hideHUD() {
             if (this.hud) {
@@ -10683,6 +11483,7 @@
                 clearTimeout(this._hudFadeTimer);
                 this._hudFadeTimer = null;
             }
+            this.hideAuxHUD();
         }
         showHUD(text, isReverse = false, stopSpin = false) {
             if (currentConfig.showHotkeyHUD === false) {
@@ -10699,29 +11500,69 @@
                 if (window.innerWidth < 450 || window.innerHeight < 280) {
                     try {
                         const parentOrigin = window.location.ancestorOrigins && window.location.ancestorOrigins[0] ? window.location.ancestorOrigins[0] : "*";
+                        if (!tabSecretsLoaded || !tabC2PSecret) return;
                         window.parent.postMessage({
                             type: "gvc_child_hud_osd",
                             text: text,
                             isReverse: !!isReverse,
                             stopSpin: !!stopSpin,
+                            c2p: tabC2PSecret,
                             token: frameSessionToken
                         }, parentOrigin);
                     } catch (_) {}
                     return;
                 }
             }
+            const isPaused = text === "Paused";
+            const isMutedHud = text === "Muted";
+            const isUnmutedHud = text === "Unmuted";
+            const isCenterIconOnly = isPaused || text === "Playing" || isMutedHud || isUnmutedHud;
+            const isSkipForward = typeof text === "string" && /^\+\s*\d+(\.\d+)?$/.test(text);
+            const isSkipBackward = typeof text === "string" && /^-\s*\d+(\.\d+)?$/.test(text);
+            const isSkipHud = isSkipForward || isSkipBackward;
+            this.hud.classList.toggle("is-center-icon", isCenterIconOnly);
+            this.hud.classList.toggle("is-paused", isPaused);
+            this.hud.classList.toggle("is-muted", isMutedHud);
+            this.hud.classList.toggle("is-unmuted", isUnmutedHud);
+            this.hud.classList.toggle("is-skip-hud", isSkipHud);
+            this.hud.classList.toggle("is-skip-forward", isSkipForward);
+            this.hud.classList.toggle("is-skip-backward", isSkipBackward);
             const hudText = this.hud.querySelector(".hud-text");
-            if (hudText) hudText.textContent = text;
+            if (hudText) {
+                if (isCenterIconOnly) {
+                    hudText.textContent = "";
+                } else if (isSkipHud) {
+                    const signSpan = document.createElement("span");
+                    signSpan.className = "hud-skip-sign";
+                    signSpan.textContent = isSkipForward ? "+" : "-";
+                    const numSpan = document.createElement("span");
+                    numSpan.className = "hud-skip-num";
+                    numSpan.textContent = text.replace(/^[+-]\s*/, "");
+                    hudText.replaceChildren(signSpan, numSpan);
+                } else {
+                    hudText.textContent = text;
+                }
+            }
+            if (isMutedHud) {
+                this.showAuxHUD("0%", isReverse, stopSpin);
+            } else if (isUnmutedHud) {
+                const volPct = Math.round((typeof this.getEffectiveVolume === "function" ? this.getEffectiveVolume() : this.video ? this.video.volume : 1) * 100);
+                this.showAuxHUD(`${volPct}%`, isReverse, stopSpin);
+            } else {
+                this.hideAuxHUD();
+            }
             this.hud.classList.add("active");
             this.updateHUDPosition();
-            const isPaused = text === "Paused";
-            if (isPaused) {
-                this.hud.classList.add("is-paused");
-            } else {
-                this.hud.classList.remove("is-paused");
+            if (isSkipHud) {
+                const chevronEl = this.hud.querySelector(".hud-icon-chevron");
+                if (chevronEl) {
+                    chevronEl.classList.remove("is-drifting");
+                    void chevronEl.offsetWidth;
+                    chevronEl.classList.add("is-drifting");
+                }
             }
             const iconSvg = this.hud.querySelector(".hud-icon-omni svg");
-            if (iconSvg && !isPaused) {
+            if (iconSvg && !isPaused && !isMutedHud && !isUnmutedHud && !isSkipHud) {
                 iconSvg.style.transition = "";
                 const isHolding = typeof isAnyHoldActive === "function" && isAnyHoldActive();
                 const shouldReverse = isReverse || isHolding && (typeof isHoldReversed === "function" ? isHoldReversed() : false);
@@ -10758,6 +11599,7 @@
             }
             const keepOnHold = currentConfig.persistentSpeedBoostHUD !== false && isSpeedBoostHoldActive(this);
             if (!keepOnHold) {
+                const hudDurationMs = isCenterIconOnly ? 480 : 1400;
                 this.hudTimer = setTimeout(() => {
                     this.hud.classList.remove("active");
                     this._hudFadeTimer = setTimeout(() => {
@@ -10776,11 +11618,22 @@
                         }
                         this._hudFadeTimer = null;
                     }, 320);
-                }, 1400);
+                }, hudDurationMs);
             }
         }
         destroy() {
             this._isDestroyed = true;
+            this.hideAuxHUD();
+            if (this._fsInertLinks && this._fsInertLinks.length > 0) {
+                this._fsInertLinks.forEach(a => {
+                    try {
+                        a.classList.remove("gvc-page-fullscreen-link-inert");
+                    } catch (_) {}
+                });
+                this._fsInertLinks = [];
+            }
+            this.stopPiPSubtitleBridge();
+            this.restoreForcedFullscreenSubtitles();
             if (this.contrastEnabled && this.video && this.video.style) {
                 try {
                     this.video.style.filter = (this.video.style.filter || "").replace(/\bcontrast\([^)]*\)/g, "").trim();
@@ -11303,6 +12156,44 @@
         }
         return results;
     }
+    function findAllAudios(root = document) {
+        const results = [];
+        if (!root) return results;
+        if (root.nodeType === Node.ELEMENT_NODE && root.tagName === "AUDIO") {
+            results.push(root);
+        }
+        if (typeof root.querySelectorAll === "function") {
+            try {
+                const audios = root.querySelectorAll("audio");
+                for (let i = 0; i < audios.length; i++) {
+                    results.push(audios[i]);
+                }
+            } catch (e) {}
+        }
+        if (root.shadowRoot) {
+            const shadowAudios = findAllAudios(root.shadowRoot);
+            for (let i = 0; i < shadowAudios.length; i++) {
+                results.push(shadowAudios[i]);
+            }
+        }
+        const doc = root.ownerDocument || (root.nodeType === Node.DOCUMENT_NODE ? root : document);
+        if (doc && typeof doc.createTreeWalker === "function" && root.children && root.children.length > 0) {
+            try {
+                const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, null, false);
+                let el = walker.nextNode();
+                while (el) {
+                    if (el.shadowRoot) {
+                        const shadowAudios = findAllAudios(el.shadowRoot);
+                        for (let i = 0; i < shadowAudios.length; i++) {
+                            results.push(shadowAudios[i]);
+                        }
+                    }
+                    el = walker.nextNode();
+                }
+            } catch (e) {}
+        }
+        return results;
+    }
     function scanVideos() {
         if (cleanupIfInvalidated()) return;
         if (isGloballyPaused || isDomainExcluded()) {
@@ -11430,19 +12321,22 @@
         } catch (e) {}
         return matching[0].ctrl;
     }
-    function updateHoveredVideo(clientX, clientY) {
+    function updateHoveredVideo(clientX, clientY, isPointerMove = true) {
         if (clientX < 0 || clientY < 0) return;
         lastClientX = clientX;
         lastClientY = clientY;
         for (const ctrl of activeControllers.values()) {
             if (ctrl && ctrl._isPageFullscreen) {
+                const changed = activeHoveredCtrl !== ctrl;
                 if (activeHoveredCtrl && activeHoveredCtrl !== ctrl) {
                     activeHoveredCtrl.setHovered(false);
                 }
-                ctrl.setHovered(true);
                 activeHoveredCtrl = ctrl;
                 lastHoveredCtrl = ctrl;
-                ctrl.onPointerActivity();
+                if (changed || isPointerMove) {
+                    if (changed || !ctrl.isHovered) ctrl.setHovered(true);
+                    if (isPointerMove) ctrl.onPointerActivity();
+                }
                 return;
             }
         }
@@ -11512,7 +12406,9 @@
             }
         } else if (candidate) {
             lastHoveredCtrl = candidate;
-            candidate.onPointerActivity();
+            if (isPointerMove) {
+                candidate.onPointerActivity();
+            }
             if (candidate.video && !candidate.isDragging && !candidate._isReorderingSubControls && !candidate.isSliderDragging && document.activeElement !== candidate.video) {
                 const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
                 const isForcedFs = document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active");
@@ -11569,10 +12465,6 @@
                 ctrl.updateProgressBarButtonState();
             }
         });
-        const notifyCtrl = initiatingCtrl || activeCtrl || (typeof targetController !== "undefined" && targetController && targetController.container && targetController.container.isConnected ? targetController : null) || (activeHoveredCtrl && activeHoveredCtrl.container && activeHoveredCtrl.container.isConnected ? activeHoveredCtrl : null) || (lastHoveredCtrl && lastHoveredCtrl.container && lastHoveredCtrl.container.isConnected ? lastHoveredCtrl : null) || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-        if (notifyCtrl && typeof notifyCtrl.showHUD === "function") {
-            notifyCtrl.showHUD(newState ? "Video Progress Bar: ON" : "Video Progress Bar: OFF", !newState);
-        }
     }
     function restoreControlsVisibility(targetCtrl = null) {
         if (hideRestoreTimer) {
@@ -11641,7 +12533,7 @@
                 style.textContent = `\n          :host(.gvc-page-fullscreen-host) {\n            position: fixed !important;\n            top: 0 !important;\n            left: 0 !important;\n            width: 100vw !important;\n            height: 100vh !important;\n            max-width: 100vw !important;\n            max-height: 100vh !important;\n            z-index: 2147483640 !important;\n            background: #000000 !important;\n            margin: 0 !important;\n            padding: 0 !important;\n            border: none !important;\n            box-shadow: none !important;\n            transform: none !important;\n          }\n          .gvc-page-fullscreen-video {\n            position: fixed !important;\n            top: 0 !important;\n            left: 0 !important;\n            width: 100vw !important;\n            height: 100vh !important;\n            max-width: 100vw !important;\n            max-height: 100vh !important;\n            min-width: 100vw !important;\n            min-height: 100vh !important;\n            z-index: 2147483640 !important;\n            background: #000000 !important;\n            object-fit: contain !important;\n            margin: 0 !important;\n            padding: 0 !important;\n            border: none !important;\n            box-shadow: none !important;\n            transform: none !important;\n          }\n          .gvc-page-fullscreen-ancestor {\n            transform: none !important;\n            filter: none !important;\n            contain: none !important;\n            perspective: none !important;\n            clip-path: none !important;\n            clip: auto !important;\n            mask: none !important;\n            -webkit-mask: none !important;\n            will-change: none !important;\n            backdrop-filter: none !important;\n            content-visibility: visible !important;\n            z-index: 2147483640 !important;\n          }\n        `;
                 return;
             }
-            style.textContent = `\n        html.gvc-page-fullscreen-active,\n        body.gvc-page-fullscreen-active {\n          scrollbar-width: none !important;\n          -ms-overflow-style: none !important;\n          overscroll-behavior: none !important;\n          background: #000000 !important;\n          background-color: #000000 !important;\n        }\n        html.gvc-page-fullscreen-active::-webkit-scrollbar,\n        body.gvc-page-fullscreen-active::-webkit-scrollbar {\n          display: none !important;\n          width: 0 !important;\n          height: 0 !important;\n        }\n        #gvc-fullscreen-backdrop {\n          display: none !important;\n        }\n        html.gvc-page-fullscreen-active #gvc-fullscreen-backdrop {\n          display: block !important;\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          background: #000000 !important;\n          background-color: #000000 !important;\n          z-index: 2147483630 !important;\n          pointer-events: none !important;\n          margin: 0 !important;\n          padding: 0 !important;\n          border: none !important;\n        }\n        .gvc-page-fullscreen-host {\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          max-width: 100vw !important;\n          max-height: 100vh !important;\n          z-index: 2147483640 !important;\n          background: #000000 !important;\n          margin: 0 !important;\n          padding: 0 !important;\n          border: none !important;\n          box-shadow: none !important;\n          transform: none !important;\n        }\n        .gvc-page-fullscreen-video {\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          max-width: 100vw !important;\n          max-height: 100vh !important;\n          min-width: 100vw !important;\n          min-height: 100vh !important;\n          z-index: 2147483640 !important;\n          background: #000000 !important;\n          object-fit: contain !important;\n          margin: 0 !important;\n          padding: 0 !important;\n          border: none !important;\n          box-shadow: none !important;\n          transform: none !important;\n        }\n        .gvc-page-fullscreen-ancestor {\n          transform: none !important;\n          filter: none !important;\n          contain: none !important;\n          perspective: none !important;\n          clip-path: none !important;\n          clip: auto !important;\n          mask: none !important;\n          -webkit-mask: none !important;\n          will-change: none !important;\n          backdrop-filter: none !important;\n          content-visibility: visible !important;\n          z-index: 2147483640 !important;\n        }\n        .gvc-page-fullscreen-player {\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          max-width: 100vw !important;\n          max-height: 100vh !important;\n          z-index: 2147483640 !important;\n          background: transparent !important;\n          margin: 0 !important;\n          padding: 0 !important;\n          border: none !important;\n          box-shadow: none !important;\n          transform: none !important;\n        }\n        .gvc-page-fullscreen-suppressed {\n          display: none !important;\n          z-index: 0 !important;\n          visibility: hidden !important;\n          pointer-events: none !important;\n          opacity: 0 !important;\n        }\n        html.gvc-page-fullscreen-active ytd-page-manager,\n        html.gvc-page-fullscreen-active ytd-browse,\n        html.gvc-page-fullscreen-active ytd-rich-grid-renderer {\n          margin: 0 !important;\n          padding: 0 !important;\n        }\n        html.gvc-page-fullscreen-active:not(.omni-cursor-hidden) *,\n        body.gvc-page-fullscreen-active:not(.omni-cursor-hidden) * {\n          cursor: auto !important;\n        }\n        html.gvc-page-fullscreen-active .omni-shadow-host,\n        body.gvc-page-fullscreen-active .omni-shadow-host,\n        :fullscreen .omni-shadow-host,\n        :-webkit-full-screen .omni-shadow-host {\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          z-index: 2147483647 !important;\n          pointer-events: none !important;\n        }\n        .omni-shadow-host {\n          position: absolute !important;\n          top: 0 !important;\n          left: 0 !important;\n          z-index: 2147483647 !important;\n          pointer-events: none !important;\n        }\n\n        html.gvc-page-fullscreen-active #masthead-container,\n        html.gvc-page-fullscreen-active #guide,\n        html.gvc-page-fullscreen-active ytd-masthead,\n        html.gvc-page-fullscreen-active tp-yt-app-drawer,\n        html.gvc-page-fullscreen-active #guide-wrapper,\n        html.gvc-page-fullscreen-active ytd-guide-renderer,\n        html.gvc-page-fullscreen-active #chips-wrapper,\n        html.gvc-page-fullscreen-active #chips,\n        html.gvc-page-fullscreen-active ytd-mini-guide-renderer,\n        html.gvc-page-fullscreen-active yt-related-chip-cloud-renderer,\n        html.gvc-page-fullscreen-active ytd-feed-filter-chip-bar-renderer,\n        html.gvc-page-fullscreen-active ytd-rich-grid-renderer > #header,\n        html.gvc-page-fullscreen-active ytd-video-preview #hover-overlays,\n        html.gvc-page-fullscreen-active ytd-video-preview .ytp-inline-preview-scrim,\n        html.gvc-page-fullscreen-active ytd-video-preview .ytp-inline-preview-ui,\n        html.gvc-page-fullscreen-active ytd-video-preview .ytp-chrome-top,\n        html.gvc-page-fullscreen-active ytd-video-preview .ytp-chrome-bottom,\n        html.gvc-page-fullscreen-active reddit-header-large,\n        html.gvc-page-fullscreen-active reddit-sidebar-nav,\n        html.gvc-page-fullscreen-active #reddit-header {\n          display: none !important;\n          visibility: hidden !important;\n          pointer-events: none !important;\n          opacity: 0 !important;\n          z-index: 0 !important;\n        }\n\n      `;
+            style.textContent = `\n        html.gvc-page-fullscreen-active,\n        body.gvc-page-fullscreen-active {\n          scrollbar-width: none !important;\n          -ms-overflow-style: none !important;\n          overscroll-behavior: none !important;\n          background: #000000 !important;\n          background-color: #000000 !important;\n        }\n        html.gvc-page-fullscreen-active::-webkit-scrollbar,\n        body.gvc-page-fullscreen-active::-webkit-scrollbar {\n          display: none !important;\n          width: 0 !important;\n          height: 0 !important;\n        }\n        #gvc-fullscreen-backdrop {\n          display: none !important;\n        }\n        html.gvc-page-fullscreen-active #gvc-fullscreen-backdrop {\n          display: block !important;\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          background: #000000 !important;\n          background-color: #000000 !important;\n          z-index: 2147483630 !important;\n          pointer-events: none !important;\n          margin: 0 !important;\n          padding: 0 !important;\n          border: none !important;\n        }\n        .gvc-page-fullscreen-host {\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          max-width: 100vw !important;\n          max-height: 100vh !important;\n          z-index: 2147483640 !important;\n          background: #000000 !important;\n          margin: 0 !important;\n          padding: 0 !important;\n          border: none !important;\n          box-shadow: none !important;\n          transform: none !important;\n        }\n        .gvc-page-fullscreen-video {\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          max-width: 100vw !important;\n          max-height: 100vh !important;\n          min-width: 100vw !important;\n          min-height: 100vh !important;\n          z-index: 2147483641 !important;\n          background: #000000 !important;\n          object-fit: contain !important;\n          pointer-events: auto !important;\n          margin: 0 !important;\n          padding: 0 !important;\n          border: none !important;\n          box-shadow: none !important;\n          transform: none !important;\n          opacity: 1 !important;\n          visibility: visible !important;\n        }\n        .gvc-page-fullscreen-link-inert {\n          pointer-events: none !important;\n        }\n        .gvc-page-fullscreen-ancestor {\n          transform: none !important;\n          filter: none !important;\n          contain: none !important;\n          perspective: none !important;\n          clip-path: none !important;\n          clip: auto !important;\n          mask: none !important;\n          -webkit-mask: none !important;\n          will-change: none !important;\n          backdrop-filter: none !important;\n          content-visibility: visible !important;\n          z-index: 2147483640 !important;\n        }\n        .gvc-page-fullscreen-player {\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          max-width: 100vw !important;\n          max-height: 100vh !important;\n          z-index: 2147483640 !important;\n          background: transparent !important;\n          margin: 0 !important;\n          padding: 0 !important;\n          border: none !important;\n          box-shadow: none !important;\n          transform: none !important;\n        }\n        .gvc-page-fullscreen-subtitles {\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          right: 0 !important;\n          bottom: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          max-width: 100vw !important;\n          max-height: 100vh !important;\n          z-index: 2147483642 !important;\n          pointer-events: none !important;\n          overflow: visible !important;\n          transform: none !important;\n          visibility: visible !important;\n        }\n        .gvc-page-fullscreen-subtitles.gvc-fs-sub-boost,\n        .gvc-page-fullscreen-subtitles.gvc-fs-sub-boost .ytp-caption-segment,\n        .gvc-page-fullscreen-subtitles.gvc-fs-sub-boost .caption-visual-line,\n        .gvc-page-fullscreen-subtitles.gvc-fs-sub-boost .captions-text,\n        .gvc-page-fullscreen-subtitles.gvc-fs-sub-boost span,\n        .gvc-page-fullscreen-subtitles.gvc-fs-sub-boost p {\n          font-size: clamp(22px, 2.5vw, 38px) !important;\n          line-height: 1.3 !important;\n        }\n        .gvc-page-fullscreen-suppressed {\n          display: none !important;\n          z-index: 0 !important;\n          visibility: hidden !important;\n          pointer-events: none !important;\n          opacity: 0 !important;\n        }\n        html.gvc-page-fullscreen-active ytd-page-manager,\n        html.gvc-page-fullscreen-active ytd-browse,\n        html.gvc-page-fullscreen-active ytd-rich-grid-renderer {\n          margin: 0 !important;\n          padding: 0 !important;\n        }\n        html.gvc-page-fullscreen-active:not(.omni-cursor-hidden) *,\n        body.gvc-page-fullscreen-active:not(.omni-cursor-hidden) * {\n          cursor: auto !important;\n        }\n        html.gvc-page-fullscreen-active .omni-shadow-host,\n        body.gvc-page-fullscreen-active .omni-shadow-host,\n        :fullscreen .omni-shadow-host,\n        :-webkit-full-screen .omni-shadow-host {\n          position: fixed !important;\n          top: 0 !important;\n          left: 0 !important;\n          width: 100vw !important;\n          height: 100vh !important;\n          z-index: 2147483647 !important;\n          pointer-events: none !important;\n        }\n        .omni-shadow-host {\n          position: absolute !important;\n          top: 0 !important;\n          left: 0 !important;\n          z-index: 2147483647 !important;\n          pointer-events: none !important;\n        }\n\n        html.gvc-page-fullscreen-active #masthead-container,\n        html.gvc-page-fullscreen-active #guide,\n        html.gvc-page-fullscreen-active ytd-masthead,\n        html.gvc-page-fullscreen-active tp-yt-app-drawer,\n        html.gvc-page-fullscreen-active #guide-wrapper,\n        html.gvc-page-fullscreen-active ytd-guide-renderer,\n        html.gvc-page-fullscreen-active #chips-wrapper,\n        html.gvc-page-fullscreen-active #chips,\n        html.gvc-page-fullscreen-active ytd-mini-guide-renderer,\n        html.gvc-page-fullscreen-active yt-related-chip-cloud-renderer,\n        html.gvc-page-fullscreen-active ytd-feed-filter-chip-bar-renderer,\n        html.gvc-page-fullscreen-active ytd-rich-grid-renderer > #header,\n        html.gvc-page-fullscreen-active ytd-video-preview #hover-overlays,\n        html.gvc-page-fullscreen-active ytd-video-preview .ytp-inline-preview-scrim,\n        html.gvc-page-fullscreen-active ytd-video-preview .ytp-inline-preview-ui,\n        html.gvc-page-fullscreen-active ytd-video-preview .ytp-chrome-top,\n        html.gvc-page-fullscreen-active ytd-video-preview .ytp-chrome-bottom,\n        html.gvc-page-fullscreen-active reddit-header-large,\n        html.gvc-page-fullscreen-active reddit-sidebar-nav,\n        html.gvc-page-fullscreen-active #reddit-header {\n          display: none !important;\n          visibility: hidden !important;\n          pointer-events: none !important;\n          opacity: 0 !important;\n          z-index: 0 !important;\n        }\n\n      `;
             (document.head || document.documentElement).appendChild(style);
         } catch (e) {}
     }
@@ -11680,7 +12572,7 @@
         try {
             const shield = document.createElement("div");
             shield.id = "gvc-cursor-hide-shield";
-            shield.style.cssText = "position:fixed !important;top:0 !important;left:0 !important;width:100vw !important;height:100vh !important;z-index:2147483646 !important;background:transparent !important;cursor:none !important;pointer-events:auto !important;user-select:none !important;";
+            shield.style.cssText = "position:fixed !important;inset:0 !important;top:0 !important;left:0 !important;width:100vw !important;height:100vh !important;margin:0 !important;padding:0 !important;border:none !important;outline:none !important;z-index:2147483646 !important;background:transparent !important;cursor:none !important;pointer-events:auto !important;user-select:none !important;";
             shield.addEventListener("pointerdown", () => {
                 unhideCursor();
             }, {
@@ -11689,6 +12581,12 @@
             const mountParent = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || document.body || document.documentElement;
             if (mountParent && mountParent.appendChild) {
                 mountParent.appendChild(shield);
+                try {
+                    if (typeof shield.showPopover === "function") {
+                        shield.setAttribute("popover", "manual");
+                        shield.showPopover();
+                    }
+                } catch (_) {}
                 cursorHideShieldEl = shield;
             }
         } catch (e) {}
@@ -11770,7 +12668,27 @@
     }
     function isHoveringOurOverlayForCursor(ctrl) {
         if (!ctrl) return false;
-        return !!(ctrl.isSliderDragging || ctrl.isDragging || ctrl._isReorderingSubControls || ctrl.isPointerOverController || ctrl.isMinBubbleHovered || ctrl.isSubControlsHovered || ctrl.isControlsBarHovered || typeof ctrl.isHoveringAnyOverlay === "function" && ctrl.isHoveringAnyOverlay());
+        if (ctrl.isSliderDragging || ctrl.isDragging || ctrl._isReorderingSubControls) return true;
+        const anyHoverFlag = !!(ctrl.isPointerOverController || ctrl.isMinBubbleHovered || ctrl.isSubControlsHovered || ctrl.isControlsBarHovered || typeof ctrl.isHoveringAnyOverlay === "function" && ctrl.isHoveringAnyOverlay());
+        if (!anyHoverFlag) return false;
+        if (lastCursorPointerX >= 0 && lastCursorPointerY >= 0) {
+            const overCtrl = typeof ctrl.isPointOverController === "function" && ctrl.isPointOverController(lastCursorPointerX, lastCursorPointerY);
+            let overBar = false;
+            if (!overCtrl && ctrl.controlsBar && ctrl.controlsBar.isConnected && !ctrl.controlsBar.classList.contains("hidden") && !ctrl.controlsBar.classList.contains("hover-hidden")) {
+                try {
+                    const bRect = ctrl.controlsBar.getBoundingClientRect();
+                    overBar = lastCursorPointerX >= bRect.left && lastCursorPointerX <= bRect.right && lastCursorPointerY >= bRect.top && lastCursorPointerY <= bRect.bottom;
+                } catch (e) {}
+            }
+            if (!overCtrl && !overBar) {
+                ctrl.isPointerOverController = false;
+                ctrl.isMinBubbleHovered = false;
+                ctrl.isSubControlsHovered = false;
+                ctrl.isControlsBarHovered = false;
+                return false;
+            }
+        }
+        return true;
     }
     function hideCursor() {
         if (isCursorCurrentlyHidden) return;
@@ -11827,21 +12745,29 @@
         const timeoutSec = typeof currentConfig.hideCursorTimeout === "number" && currentConfig.hideCursorTimeout > 0 ? currentConfig.hideCursorTimeout : parseFloat(currentConfig.hideCursorTimeout) || 2.5;
         const timeoutMs = Math.max(500, Math.round(timeoutSec * 1e3));
         cursorInactivityTimer = setTimeout(() => {
+            cursorInactivityTimer = null;
             const isFs = isAnyFullscreenForCursor();
-            if ((activeHoveredCtrl || isFs) && !isHoveringOurOverlayForCursor(activeHoveredCtrl)) {
-                hideCursor();
+            if (!activeHoveredCtrl && !isFs) return;
+            if (isHoveringOurOverlayForCursor(activeHoveredCtrl)) {
+                scheduleCursorInactivityTimer();
+                return;
             }
+            hideCursor();
         }, timeoutMs);
     }
     let lastCursorPointerX = -1;
     let lastCursorPointerY = -1;
     function onGlobalPointerMove(e) {
         if (e && e.isTrusted === false) return;
-        if (clickHoldState && !clickHoldState.isHolding) {
-            const dist = Math.hypot(e.clientX - clickHoldState.startX, e.clientY - clickHoldState.startY);
-            if (dist > 15) {
-                if (clickHoldState.timer) clearTimeout(clickHoldState.timer);
-                clickHoldState = null;
+        if (clickHoldState) {
+            if (e.pointerType === "mouse" && e.buttons === 0) {
+                onGlobalPointerUp(e);
+            } else if (!clickHoldState.isHolding) {
+                const dist = Math.hypot(e.clientX - clickHoldState.startX, e.clientY - clickHoldState.startY);
+                if (dist > 15) {
+                    if (clickHoldState.timer) clearTimeout(clickHoldState.timer);
+                    clickHoldState = null;
+                }
             }
         }
         const x = e.clientX;
@@ -12379,10 +13305,68 @@
                 return bestFsCtrl;
             }
         }
+        const isVideoRenderedAlive = v => {
+            if (!v || !v.isConnected) return false;
+            try {
+                if (!v.currentSrc && !v.src && v.readyState === 0) return false;
+                const r = v.getBoundingClientRect();
+                if (!r || r.width < 40 || r.height < 40) return false;
+                const cs = window.getComputedStyle(v);
+                if (!cs || cs.display === "none") return false;
+                const ctrl = activeControllers.get(v);
+                const isForcedFs = !!(ctrl && ctrl._isPageFullscreen);
+                const ytPreview = typeof v.closest === "function" ? v.closest("ytd-video-preview") : null;
+                if (ytPreview) {
+                    if (!isForcedFs) {
+                        if (typeof v.checkVisibility === "function" && !v.checkVisibility({
+                            checkOpacity: true,
+                            checkVisibilityCSS: true
+                        })) {
+                            return false;
+                        }
+                        if (cs.visibility === "hidden" || parseFloat(cs.opacity) <= .01) return false;
+                        if (ytPreview.hasAttribute("hidden")) return false;
+                        const pcs = window.getComputedStyle(ytPreview);
+                        if (!pcs || pcs.display === "none" || pcs.visibility === "hidden" || parseFloat(pcs.opacity) <= .05 || pcs.pointerEvents === "none") {
+                            return false;
+                        }
+                        const pr = ytPreview.getBoundingClientRect();
+                        if (!pr || pr.width < 40 || pr.height < 40) return false;
+                        if (getViewportIntersectionArea(v) < 1600) return false;
+                    }
+                } else {
+                    const hasStarted = !v.paused && !v.ended || v.currentTime > 0;
+                    if (!hasStarted && (cs.visibility === "hidden" || parseFloat(cs.opacity) <= .01)) {
+                        return false;
+                    }
+                }
+                if (ytPreview && !isForcedFs && typeof document.elementFromPoint === "function") {
+                    const visLeft = Math.max(0, r.left);
+                    const visRight = Math.min(window.innerWidth, r.right);
+                    const visTop = Math.max(0, r.top);
+                    const visBottom = Math.min(window.innerHeight, r.bottom);
+                    if (visRight - visLeft >= 2 && visBottom - visTop >= 2) {
+                        const cx = Math.round((visLeft + visRight) / 2);
+                        const cy = Math.round((visTop + visBottom) / 2);
+                        const topEl = document.elementFromPoint(cx, cy);
+                        if (topEl && topEl !== v && !v.contains(topEl)) {
+                            const topIsOurOverlay = !!(topEl.closest && topEl.closest(".omni-shadow-host"));
+                            const topInPreview = ytPreview === topEl || ytPreview.contains(topEl);
+                            if (!topIsOurOverlay && !topInPreview) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                return true;
+            } catch (_) {
+                return false;
+            }
+        };
         let underPointer = null;
         if (lastClientX >= 0 && lastClientY >= 0) {
             underPointer = findControllerUnderPointer(lastClientX, lastClientY);
-            if (underPointer && underPointer.video && underPointer.video.isConnected) {
+            if (underPointer && underPointer.video && isVideoRenderedAlive(underPointer.video)) {
                 if (underPointer !== activeHoveredCtrl) {
                     if (activeHoveredCtrl) activeHoveredCtrl.setHovered(false);
                     underPointer.setHovered(true);
@@ -12400,13 +13384,15 @@
         let bestVisibleCtrl = null;
         for (const [v, ctrl] of activeControllers.entries()) {
             if (!v.isConnected || ctrl._isAmbientClone) continue;
+            if (!isVideoRenderedAlive(v)) continue;
             const area = getViewportIntersectionArea(v);
-            const isPlaying = !v.paused && v.currentTime > 0;
+            const isPlaying = !v.paused && !v.ended && v.currentTime > 0;
             if (isPlaying) {
-                if (!bestPlayingAny) {
+                const isAudible = !v.muted && v.volume > 0;
+                if (!bestPlayingAny && (isAudible || area >= 1600)) {
                     bestPlayingAny = ctrl;
                 }
-                if (area > 0) {
+                if (area >= 1600) {
                     if (!bestPlayingVisible || area > bestPlayingVisible.area) {
                         bestPlayingVisible = {
                             ctrl: ctrl,
@@ -12415,7 +13401,7 @@
                     }
                 }
             }
-            if (area > bestVisibleArea) {
+            if (area >= 1600 && area > bestVisibleArea) {
                 bestVisibleArea = area;
                 bestVisibleCtrl = ctrl;
             }
@@ -12425,35 +13411,47 @@
             lastHoveredCtrl = bestPlayingVisible.ctrl;
             return bestPlayingVisible.ctrl;
         }
-        if (activeHoveredCtrl && activeHoveredCtrl.video && activeHoveredCtrl.video.isConnected) {
-            if (getViewportIntersectionArea(activeHoveredCtrl.video) > 0) {
+        if (activeHoveredCtrl && activeHoveredCtrl.video) {
+            if (isVideoRenderedAlive(activeHoveredCtrl.video) && getViewportIntersectionArea(activeHoveredCtrl.video) >= 1600) {
                 lastHoveredCtrl = activeHoveredCtrl;
                 return activeHoveredCtrl;
             } else {
                 activeHoveredCtrl = null;
             }
         }
-        if (lastHoveredCtrl && lastHoveredCtrl.video && lastHoveredCtrl.video.isConnected && !lastHoveredCtrl._isAmbientClone) {
-            const lastArea = getViewportIntersectionArea(lastHoveredCtrl.video);
-            const lastPlaying = !lastHoveredCtrl.video.paused && lastHoveredCtrl.video.currentTime > 0;
-            if (bestPlayingVisible && (!lastPlaying || lastArea <= 0) && bestPlayingVisible.ctrl !== lastHoveredCtrl) {
-                lastHoveredCtrl = bestPlayingVisible.ctrl;
-                return bestPlayingVisible.ctrl;
-            }
-            if (lastArea > 0 || !bestPlayingVisible) {
-                return lastHoveredCtrl;
+        if (lastHoveredCtrl && lastHoveredCtrl.video && !lastHoveredCtrl._isAmbientClone) {
+            if (!isVideoRenderedAlive(lastHoveredCtrl.video)) {
+                if (activeHoveredCtrl === lastHoveredCtrl) activeHoveredCtrl = null;
+                lastHoveredCtrl = null;
+            } else {
+                const lastArea = getViewportIntersectionArea(lastHoveredCtrl.video);
+                const lastPlaying = !lastHoveredCtrl.video.paused && !lastHoveredCtrl.video.ended && lastHoveredCtrl.video.currentTime > 0;
+                if (bestPlayingVisible && (!lastPlaying || lastArea <= 0) && bestPlayingVisible.ctrl !== lastHoveredCtrl) {
+                    lastHoveredCtrl = bestPlayingVisible.ctrl;
+                    return bestPlayingVisible.ctrl;
+                }
+                if (lastArea > 0 || lastPlaying) {
+                    return lastHoveredCtrl;
+                }
             }
         }
         if (document.activeElement) {
             if (document.activeElement.tagName === "VIDEO") {
                 const ctrl = activeControllers.get(document.activeElement);
-                if (ctrl && ctrl.video && ctrl.video.isConnected && !ctrl._isAmbientClone) {
-                    lastHoveredCtrl = ctrl;
-                    return ctrl;
+                if (ctrl && ctrl.video && !ctrl._isAmbientClone && isVideoRenderedAlive(ctrl.video)) {
+                    const a = getViewportIntersectionArea(ctrl.video);
+                    const p = !ctrl.video.paused && !ctrl.video.ended && ctrl.video.currentTime > 0;
+                    if (a > 0 || p) {
+                        lastHoveredCtrl = ctrl;
+                        return ctrl;
+                    }
                 }
             }
             for (const [v, ctrl] of activeControllers.entries()) {
-                if (!v.isConnected || ctrl._isAmbientClone) continue;
+                if (ctrl._isAmbientClone || !isVideoRenderedAlive(v)) continue;
+                const a = getViewportIntersectionArea(v);
+                const p = !v.paused && !v.ended && v.currentTime > 0;
+                if (a <= 0 && !p) continue;
                 if (v === document.activeElement || v.contains && v.contains(document.activeElement)) {
                     lastHoveredCtrl = ctrl;
                     return ctrl;
@@ -12479,14 +13477,13 @@
         if (bestVisibleCtrl && bestVisibleArea > 0) {
             return bestVisibleCtrl;
         }
-        if (activeControllers.size > 0) {
-            for (const [v, ctrl] of activeControllers.entries()) {
-                if (v && v.isConnected && !ctrl._isAmbientClone) return ctrl;
-            }
-        }
         const allVideos = findAllVideos(document);
         for (const anyVideo of allVideos) {
             if (isAmbientOrDecorativeVideo(anyVideo)) continue;
+            if (!isVideoRenderedAlive(anyVideo)) continue;
+            const a = getViewportIntersectionArea(anyVideo);
+            const p = !anyVideo.paused && !anyVideo.ended && anyVideo.currentTime > 0;
+            if (a <= 0 && !p) continue;
             attachToVideo(anyVideo);
             const ctrl = activeControllers.get(anyVideo);
             if (ctrl && !ctrl._isAmbientClone) return ctrl;
@@ -12519,22 +13516,23 @@
     function isShortFormPlatform(videoElement = null) {
         const host = (window.location.hostname || "").toLowerCase();
         const path = (window.location.pathname || "").toLowerCase();
-        if (host.includes("youtube.com")) {
+        const isHost = d => host === d || host.endsWith("." + d);
+        if (isHost("youtube.com")) {
             return path.includes("/shorts/") || !!(videoElement && videoElement.closest && videoElement.closest("ytd-shorts, #shorts-player, [is-shorts], ytd-reel-video-renderer, ytd-reel-item-renderer"));
         }
-        if (host.includes("instagram.com")) {
+        if (isHost("instagram.com")) {
             return path.includes("/reel") || path.includes("/reels") || !!(videoElement && videoElement.closest && videoElement.closest('[data-pagelet*="Reels" i], [aria-label*="Reel" i]'));
         }
-        if (host.includes("facebook.com")) {
+        if (isHost("facebook.com")) {
             return path.includes("/reel") || path.includes("/reels") || !!(videoElement && videoElement.closest && videoElement.closest('[data-pagelet*="Reels" i]'));
         }
-        if (host.includes("snapchat.com")) {
-            return path.includes("/spotlight") || host.startsWith("story.snapchat.com");
+        if (isHost("snapchat.com")) {
+            return path.includes("/spotlight") || host === "story.snapchat.com";
         }
-        if (host.includes("pinterest.")) {
+        if (host === "pinterest.com" || /(^|\.)pinterest\.[a-z.]+$/.test(host)) {
             return path.includes("/watch");
         }
-        return host.includes("tiktok.com") || host.includes("douyin.com") || host.includes("kuaishou.com") || host.includes("kwai.com") || host.includes("channels.weixin.qq.com") || host.includes("xiaohongshu.com") || host.includes("xhslink.com") || host.includes("mojapp.in") || host.includes("myjosh.in") || host.includes("likee.video") || host.includes("like.video") || host.includes("triller.co") || host.includes("clapperapp.com");
+        return isHost("tiktok.com") || isHost("douyin.com") || isHost("kuaishou.com") || isHost("kwai.com") || isHost("channels.weixin.qq.com") || isHost("xiaohongshu.com") || isHost("xhslink.com") || isHost("mojapp.in") || isHost("myjosh.in") || isHost("likee.video") || isHost("like.video") || isHost("triller.co") || isHost("clapperapp.com");
     }
     function triggerUniversalShortFormNav(direction = "down", videoElement = null, ctrl = null) {
         const now = Date.now();
@@ -12575,9 +13573,7 @@
                 }
             } catch (e) {}
         }, 100);
-        if (ctrl) {
-            ctrl.showHUD(isDown ? "Next Video" : "Previous Video", !isDown);
-        }
+        showGlobalActionHUD(isDown ? "Next Video" : "Previous Video", ctrl);
     }
     function triggerUniversalNextVideo(currentVideo, ctrl) {
         const host = (window.location.hostname || "").toLowerCase();
@@ -12591,7 +13587,7 @@
             const ytNextBtn = document.querySelector(".ytp-next-button") || document.querySelector("a.ytp-next-button");
             if (ytNextBtn && ytNextBtn.getAttribute("aria-disabled") !== "true") {
                 ytNextBtn.click();
-                if (ctrl) ctrl.showHUD("Next Video");
+                showGlobalActionHUD("Next Video", ctrl);
                 return;
             }
             const ytPlayer = document.querySelector("#movie_player") || currentVideo;
@@ -12604,7 +13600,7 @@
                     shiftKey: true,
                     bubbles: true
                 }));
-                if (ctrl) ctrl.showHUD("Next Video");
+                showGlobalActionHUD("Next Video", ctrl);
                 return;
             }
         }
@@ -12621,7 +13617,7 @@
                         if (!/\bnext\b/i.test(txt)) continue;
                     }
                     el.click();
-                    if (ctrl) ctrl.showHUD("Next Video");
+                    showGlobalActionHUD("Next Video", ctrl);
                     return;
                 }
             }
@@ -12631,36 +13627,251 @@
             return {
                 v: v,
                 cy: r.top + r.height / 2,
-                top: r.top
+                top: r.top,
+                bottom: r.bottom
             };
         }).sort((a, b) => a.cy - b.cy);
-        if (feedVideos.length > 1) {
-            const viewMid = window.innerHeight / 2;
-            let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
-            if (!curEntry) {
-                curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
+        const viewH = window.innerHeight;
+        const viewMid = viewH / 2;
+        let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
+        if (!curEntry || curEntry.bottom < 0 || curEntry.top > viewH) {
+            curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
+        }
+        const refY = curEntry ? curEntry.cy : viewMid;
+        const nextEntry = feedVideos.find(e => e.v !== (curEntry && curEntry.v) && e.cy > refY + 40);
+        if (nextEntry) {
+            if (curEntry && curEntry.v) {
+                feedNavHistory.push({
+                    video: curEntry.v,
+                    scrollY: window.scrollY || window.pageYOffset || 0
+                });
+                if (feedNavHistory.length > 30) feedNavHistory.shift();
+                if (!curEntry.v.paused) curEntry.v.pause();
             }
-            const refY = curEntry ? curEntry.cy : viewMid;
-            const nextEntry = feedVideos.find(e => e.v !== (curEntry && curEntry.v) && e.cy > refY + 40);
-            if (nextEntry) {
+            startFeedVideoScroll({
+                direction: "down",
+                originVideo: curEntry && curEntry.v || currentVideo || null,
+                targetVideo: nextEntry.v,
+                ctrl: ctrl
+            });
+            return;
+        }
+        const curScrollY = window.scrollY || window.pageYOffset || 0;
+        const maxScrollY = Math.max(0, (document.documentElement ? document.documentElement.scrollHeight : 0) - viewH);
+        if (maxScrollY - curScrollY > 30) {
+            if (curEntry && curEntry.v) {
+                feedNavHistory.push({
+                    video: curEntry.v,
+                    scrollY: curScrollY
+                });
+                if (feedNavHistory.length > 30) feedNavHistory.shift();
+                if (!curEntry.v.paused) curEntry.v.pause();
+            }
+            startFeedVideoScroll({
+                direction: "down",
+                originVideo: curEntry && curEntry.v || currentVideo || null,
+                targetVideo: null,
+                ctrl: ctrl
+            });
+            return;
+        }
+        showGlobalActionHUD("No Next Video Detected", ctrl);
+    }
+    const feedNavHistory = [];
+    let activeFeedScroll = null;
+    function cancelActiveFeedScroll() {
+        if (!activeFeedScroll) return;
+        const st = activeFeedScroll;
+        activeFeedScroll = null;
+        if (st.rafId) cancelAnimationFrame(st.rafId);
+        if (st.onCancel) {
+            window.removeEventListener("wheel", st.onCancel, true);
+            window.removeEventListener("touchstart", st.onCancel, true);
+            window.removeEventListener("touchmove", st.onCancel, true);
+        }
+        if (st.onKeyDown) {
+            window.removeEventListener("keydown", st.onKeyDown, true);
+        }
+    }
+    function startFeedVideoScroll({direction: direction, originVideo: originVideo, targetVideo: targetVideo, ctrl: ctrl, fallbackScrollY: fallbackScrollY = null}) {
+        cancelActiveFeedScroll();
+        const isDown = direction === "down";
+        const startTime = performance.now();
+        const maxDurationMs = 3600;
+        let currentTarget = targetVideo || null;
+        let lastScanTime = 0;
+        let lastScrollY = window.scrollY || window.pageYOffset || 0;
+        const startOriginAbsY = (() => {
+            if (originVideo && originVideo.isConnected) {
+                const or = originVideo.getBoundingClientRect();
+                return lastScrollY + or.top + or.height / 2;
+            }
+            return lastScrollY + window.innerHeight / 2;
+        })();
+        let stuckFrames = 0;
+        let hudShown = false;
+        const showFoundHUD = vid => {
+            if (hudShown) return;
+            hudShown = true;
+            const targetCtrl = vid && activeControllers.get(vid) || ctrl;
+            const label = isDown ? "Next Video" : "Previous Video";
+            if (targetCtrl) {
+                lastHoveredCtrl = targetCtrl;
+                if (activeHoveredCtrl) activeHoveredCtrl = targetCtrl;
+            }
+            showGlobalActionHUD(label, targetCtrl);
+        };
+        const showNotFoundHUD = () => {
+            if (hudShown) return;
+            hudShown = true;
+            const label = isDown ? "No Next Video Detected" : "No Previous Video Detected";
+            showGlobalActionHUD(label, ctrl);
+        };
+        const landOnVideo = vid => {
+            cancelActiveFeedScroll();
+            if (vid && vid.isConnected) {
                 try {
-                    if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
-                    nextEntry.v.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center"
-                    });
-                    nextEntry.v.play().catch(() => {});
-                    const nextCtrl = activeControllers.get(nextEntry.v) || ctrl;
-                    if (nextCtrl) nextCtrl.showHUD("Next Video"); else showGlobalActionHUD("Next Video");
-                    return;
-                } catch (e) {}
+                    vid.play().catch(() => {});
+                } catch (_) {}
+                const targetCtrl = activeControllers.get(vid) || ctrl;
+                if (targetCtrl) {
+                    lastHoveredCtrl = targetCtrl;
+                    if (activeHoveredCtrl) activeHoveredCtrl = targetCtrl;
+                }
+                showFoundHUD(vid);
             }
+        };
+        if (currentTarget) {
+            showFoundHUD(currentTarget);
         }
-        if (ctrl) {
-            ctrl.showHUD("No Next Video", false, true);
-        } else {
-            showGlobalActionHUD("No Next Video");
-        }
+        const onCancel = () => cancelActiveFeedScroll();
+        const onKeyDown = e => {
+            if (!e) return;
+            const k = e.key;
+            if (k === "Escape" || k === "ArrowUp" || k === "ArrowDown" || k === "PageUp" || k === "PageDown" || k === "Home" || k === "End") {
+                cancelActiveFeedScroll();
+            }
+        };
+        const state = {
+            rafId: 0,
+            onCancel: onCancel,
+            onKeyDown: onKeyDown
+        };
+        activeFeedScroll = state;
+        window.addEventListener("wheel", onCancel, {
+            passive: true,
+            capture: true
+        });
+        window.addEventListener("touchstart", onCancel, {
+            passive: true,
+            capture: true
+        });
+        window.addEventListener("touchmove", onCancel, {
+            passive: true,
+            capture: true
+        });
+        window.addEventListener("keydown", onKeyDown, {
+            passive: true,
+            capture: true
+        });
+        const scanForBetterVideo = now => {
+            if (now - lastScanTime < 90) return;
+            lastScanTime = now;
+            const viewH = window.innerHeight;
+            const viewMid = viewH / 2;
+            const curScrollTop = window.scrollY || window.pageYOffset || 0;
+            const vids = findAllVideos(document).filter(v => v && v.isConnected && v !== originVideo && v.offsetWidth > 40 && v.offsetHeight > 40).map(v => {
+                const r = v.getBoundingClientRect();
+                const cy = r.top + r.height / 2;
+                return {
+                    v: v,
+                    cy: cy,
+                    absY: curScrollTop + cy
+                };
+            }).filter(e => isDown ? e.absY > startOriginAbsY + 40 : e.absY < startOriginAbsY - 40).sort((a, b) => a.cy - b.cy);
+            if (!vids.length) return;
+            if (currentTarget && currentTarget.isConnected) {
+                const tr = currentTarget.getBoundingClientRect();
+                const targetCy = tr.top + tr.height / 2;
+                if (isDown) {
+                    const closer = vids.find(e => e.v !== currentTarget && e.cy > viewMid + 10 && e.cy < targetCy - 40);
+                    if (closer) currentTarget = closer.v;
+                } else {
+                    const closerCandidates = vids.filter(e => e.v !== currentTarget && e.cy < viewMid - 10 && e.cy > targetCy + 40);
+                    if (closerCandidates.length > 0) currentTarget = closerCandidates[closerCandidates.length - 1].v;
+                }
+            } else {
+                if (isDown) {
+                    const found = vids.find(e => e.cy > viewMid - 10);
+                    if (found) {
+                        currentTarget = found.v;
+                        showFoundHUD(currentTarget);
+                    }
+                } else {
+                    const foundCandidates = vids.filter(e => e.cy < viewMid + 10);
+                    if (foundCandidates.length > 0) {
+                        currentTarget = foundCandidates[foundCandidates.length - 1].v;
+                        showFoundHUD(currentTarget);
+                    }
+                }
+            }
+        };
+        const step = now => {
+            if (activeFeedScroll !== state) return;
+            if (now - startTime > maxDurationMs) {
+                if (currentTarget && currentTarget.isConnected) {
+                    landOnVideo(currentTarget);
+                } else {
+                    cancelActiveFeedScroll();
+                    if (fallbackScrollY === null) showNotFoundHUD();
+                }
+                return;
+            }
+            scanForBetterVideo(now);
+            const curY = window.scrollY || window.pageYOffset || 0;
+            const viewH = window.innerHeight;
+            const viewMid = viewH / 2;
+            if (currentTarget && currentTarget.isConnected) {
+                const r = currentTarget.getBoundingClientRect();
+                const delta = r.top + r.height / 2 - viewMid;
+                if (Math.abs(delta) <= 5) {
+                    landOnVideo(currentTarget);
+                    return;
+                }
+                const move = Math.sign(delta) * Math.max(8, Math.min(85, Math.abs(delta) * .22));
+                window.scrollBy(0, move);
+            } else if (fallbackScrollY !== null) {
+                const delta = fallbackScrollY - curY;
+                if (Math.abs(delta) <= 5) {
+                    cancelActiveFeedScroll();
+                    return;
+                }
+                const move = Math.sign(delta) * Math.max(8, Math.min(85, Math.abs(delta) * .22));
+                window.scrollBy(0, move);
+            } else {
+                const glideStep = Math.max(18, Math.min(34, Math.round(viewH * .032)));
+                window.scrollBy(0, isDown ? glideStep : -glideStep);
+            }
+            const afterY = window.scrollY || window.pageYOffset || 0;
+            if (Math.abs(afterY - lastScrollY) < 1) {
+                stuckFrames++;
+                const maxStuck = currentTarget ? 4 : 22;
+                if (stuckFrames >= maxStuck) {
+                    if (currentTarget && currentTarget.isConnected) {
+                        landOnVideo(currentTarget);
+                    } else {
+                        cancelActiveFeedScroll();
+                        if (fallbackScrollY === null) showNotFoundHUD();
+                    }
+                    return;
+                }
+            } else {
+                stuckFrames = 0;
+                lastScrollY = afterY;
+            }
+            state.rafId = requestAnimationFrame(step);
+        };
+        state.rafId = requestAnimationFrame(step);
     }
     function triggerUniversalPrevVideo(currentVideo, ctrl) {
         const host = (window.location.hostname || "").toLowerCase();
@@ -12674,7 +13885,7 @@
             const ytPrevBtn = document.querySelector(".ytp-prev-button") || document.querySelector("a.ytp-prev-button");
             if (ytPrevBtn && ytPrevBtn.getAttribute("aria-disabled") !== "true") {
                 ytPrevBtn.click();
-                if (ctrl) ctrl.showHUD("Previous Video", true);
+                showGlobalActionHUD("Previous Video", ctrl);
                 return;
             }
             const ytPlayer = document.querySelector("#movie_player") || currentVideo;
@@ -12702,7 +13913,7 @@
                         if (!/\b(prev|previous)\b/i.test(txt)) continue;
                     }
                     el.click();
-                    if (ctrl) ctrl.showHUD("Previous Video", true);
+                    showGlobalActionHUD("Previous Video", ctrl);
                     return;
                 }
             }
@@ -12712,37 +13923,67 @@
             return {
                 v: v,
                 cy: r.top + r.height / 2,
-                top: r.top
+                top: r.top,
+                bottom: r.bottom
             };
         }).sort((a, b) => a.cy - b.cy);
-        if (feedVideos.length > 1) {
-            const viewMid = window.innerHeight / 2;
-            let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
-            if (!curEntry) {
-                curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
-            }
-            const refY = curEntry ? curEntry.cy : viewMid;
-            const prevCandidates = feedVideos.filter(e => e.v !== (curEntry && curEntry.v) && e.cy < refY - 40);
-            const prevEntry = prevCandidates.length > 0 ? prevCandidates[prevCandidates.length - 1] : null;
-            if (prevEntry) {
-                try {
-                    if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
-                    prevEntry.v.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center"
-                    });
-                    prevEntry.v.play().catch(() => {});
-                    const prevCtrl = activeControllers.get(prevEntry.v) || ctrl;
-                    if (prevCtrl) prevCtrl.showHUD("Previous Video", true); else showGlobalActionHUD("Previous Video");
-                    return;
-                } catch (e) {}
-            }
+        const viewH = window.innerHeight;
+        const viewMid = viewH / 2;
+        let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
+        if (!curEntry || curEntry.bottom < 0 || curEntry.top > viewH) {
+            curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
         }
-        if (ctrl) {
-            ctrl.showHUD("No Previous Video", false, true);
-        } else {
-            showGlobalActionHUD("No Previous Video");
+        const refY = curEntry ? curEntry.cy : viewMid;
+        const prevCandidates = feedVideos.filter(e => e.v !== (curEntry && curEntry.v) && e.cy < refY - 40);
+        const prevEntry = prevCandidates.length > 0 ? prevCandidates[prevCandidates.length - 1] : null;
+        if (prevEntry) {
+            if (feedNavHistory.length > 0 && feedNavHistory[feedNavHistory.length - 1].video === prevEntry.v) {
+                feedNavHistory.pop();
+            }
+            if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
+            startFeedVideoScroll({
+                direction: "up",
+                originVideo: curEntry && curEntry.v || currentVideo || null,
+                targetVideo: prevEntry.v,
+                ctrl: ctrl
+            });
+            return;
         }
+        const curScrollY = window.scrollY || window.pageYOffset || 0;
+        while (feedNavHistory.length > 0) {
+            const prevHist = feedNavHistory.pop();
+            const hasMountedHist = !!(prevHist.video && prevHist.video.isConnected && prevHist.video.offsetHeight > 40);
+            if (hasMountedHist) {
+                const hr = prevHist.video.getBoundingClientRect();
+                const hCy = hr.top + hr.height / 2;
+                if (hCy >= refY - 40) continue;
+            } else if (prevHist.scrollY >= curScrollY - 40) {
+                continue;
+            }
+            if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
+            if (!hasMountedHist) {
+                showGlobalActionHUD("Previous Video", ctrl);
+            }
+            startFeedVideoScroll({
+                direction: "up",
+                originVideo: curEntry && curEntry.v || currentVideo || null,
+                targetVideo: hasMountedHist ? prevHist.video : null,
+                ctrl: ctrl,
+                fallbackScrollY: hasMountedHist ? null : Math.max(0, prevHist.scrollY)
+            });
+            return;
+        }
+        if (curScrollY > 30) {
+            if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
+            startFeedVideoScroll({
+                direction: "up",
+                originVideo: curEntry && curEntry.v || currentVideo || null,
+                targetVideo: null,
+                ctrl: ctrl
+            });
+            return;
+        }
+        showGlobalActionHUD("No Previous Video Detected", ctrl);
     }
     function isSpaceKey(code, e) {
         if (code === "Space" || code === "Spacebar") return true;
@@ -12880,9 +14121,11 @@
             }
         }
         if (isSettingsRecordingModalActive()) return;
-        if (typeof unhideCursor === "function") unhideCursor();
-        if (typeof scheduleCursorInactivityTimer === "function" && (activeHoveredCtrl || isAnyFullscreenForCursor())) {
-            scheduleCursorInactivityTimer();
+        if (!isAnyFullscreenForCursor() || !isCursorCurrentlyHidden) {
+            if (typeof unhideCursor === "function") unhideCursor();
+            if (typeof scheduleCursorInactivityTimer === "function" && (activeHoveredCtrl || isAnyFullscreenForCursor())) {
+                scheduleCursorInactivityTimer();
+            }
         }
         if (isInteractiveInputElement(e)) {
             return;
@@ -13025,12 +14268,10 @@
             toggleSiteDeactivation(targetController);
             return;
         }
+        if (isGloballyPaused || isDomainExcluded()) {
+            return;
+        }
         if (action === "pauseAllVideos" || action === "muteAllVideos") {
-            const isMuteAllCheck = action === "muteAllVideos";
-            const allowExcluded = isMuteAllCheck ? currentConfig.muteAllIncludeExcluded !== undefined ? currentConfig.muteAllIncludeExcluded === true : currentConfig.globalActionsIncludeExcluded === true : currentConfig.pauseAllIncludeExcluded !== undefined ? currentConfig.pauseAllIncludeExcluded === true : currentConfig.globalActionsIncludeExcluded === true;
-            if (isTabPaused || isDomainExcluded() && !allowExcluded) {
-                return;
-            }
             stopShortcutEvent(e);
             activeInterceptedKeys.add(code);
             if (e.repeat) return;
@@ -13044,10 +14285,7 @@
                     });
                 }
             } catch (err) {}
-            showGlobalActionHUD(isMuteAll ? "Muted All Videos" : "Paused All Videos");
-            return;
-        }
-        if (isGloballyPaused || isDomainExcluded()) {
+            showGlobalActionHUD(isMuteAll ? "Muted All Videos" : currentConfig.pauseAllIncludeAudio === true ? "Paused All Media" : "Paused All Videos");
             return;
         }
         if (e.repeat) {
@@ -13080,17 +14318,18 @@
             }
         }
         if (isSegmentHandled) {
-            stopShortcutEvent(e);
-            activeInterceptedKeys.add(code);
-            if (e.repeat) return;
             let targetController = getActiveTargetController();
             if (!targetController || !targetController.video || !targetController.video.isConnected) {
                 scanVideos();
                 targetController = getActiveTargetController();
             }
-            if (targetController && targetController.video) {
-                targetController.seekToSegment(digitMatch);
+            if (!targetController || !targetController.video) {
+                return;
             }
+            stopShortcutEvent(e);
+            activeInterceptedKeys.add(code);
+            if (e.repeat) return;
+            targetController.seekToSegment(digitMatch);
             return;
         }
         let targetController = getActiveTargetController();
@@ -13100,22 +14339,23 @@
         }
         if (!targetController || !targetController.video) {
             const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
-            const root = fsEl && fsEl !== document.documentElement && fsEl !== document.body ? fsEl : document;
-            const anyVid = root.querySelector ? root.querySelector("video") : null;
-            if (anyVid) {
-                scanVideos();
-                targetController = activeControllers.get(anyVid) || getActiveTargetController();
+            if (fsEl && fsEl !== document.documentElement && fsEl !== document.body) {
+                const anyVid = fsEl.tagName === "VIDEO" ? fsEl : fsEl.querySelector ? fsEl.querySelector("video") : null;
+                if (anyVid) {
+                    scanVideos();
+                    targetController = activeControllers.get(anyVid) || getActiveTargetController();
+                }
             }
         }
         if (!targetController || !targetController.video) {
-            if (action === "nextVideo") {
+            if (action === "nextVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null))) {
                 stopShortcutEvent(e);
                 activeInterceptedKeys.add(code);
                 if (e.repeat) return;
                 triggerUniversalNextVideo(null, null);
                 return;
             }
-            if (action === "prevVideo") {
+            if (action === "prevVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null))) {
                 stopShortcutEvent(e);
                 activeInterceptedKeys.add(code);
                 if (e.repeat) return;
@@ -13123,12 +14363,9 @@
                 return;
             }
             if (action === "forceFullscreen") {
-                stopShortcutEvent(e);
-                activeInterceptedKeys.add(code);
-                const ctrl = getActiveTargetController() || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-                if (ctrl) {
-                    ctrl.toggleFullscreen();
-                } else if (isAnyFullscreenActive()) {
+                if (isAnyFullscreenActive()) {
+                    stopShortcutEvent(e);
+                    activeInterceptedKeys.add(code);
                     const activeFs = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
                     if (activeFs) {
                         try {
@@ -13149,18 +14386,20 @@
                             b.remove();
                         } catch (e) {}
                     });
+                    return;
                 } else {
-                    const allVids = findAllVideos(document);
-                    const v = allVids.length > 0 ? allVids[0] : null;
-                    if (v) {
-                        const req = v.requestFullscreen || v.webkitRequestFullscreen || v.webkitEnterFullscreen;
-                        if (req) req.call(v).catch(() => {});
-                    } else {
-                        const targetIframe = findTargetVideoIframe();
-                        if (targetIframe) {
-                            const req = targetIframe.requestFullscreen || targetIframe.webkitRequestFullscreen || targetIframe.mozRequestFullScreen || targetIframe.msRequestFullscreen;
-                            if (req) req.call(targetIframe).catch(() => {});
+                    const targetIframe = findTargetVideoIframe();
+                    if (targetIframe) {
+                        stopShortcutEvent(e);
+                        activeInterceptedKeys.add(code);
+                        const req = targetIframe.requestFullscreen || targetIframe.webkitRequestFullscreen || targetIframe.mozRequestFullScreen || targetIframe.msRequestFullscreen;
+                        if (req) {
+                            try {
+                                const p = req.call(targetIframe);
+                                if (p && typeof p.catch === "function") p.catch(() => {});
+                            } catch (_) {}
                         }
+                        return;
                     }
                 }
                 return;
@@ -13180,13 +14419,16 @@
                     const token = iframeTokens.get(targetIframe) || "";
                     const targetOrigin = getIframeTargetOrigin(targetIframe);
                     try {
-                        targetIframe.contentWindow.postMessage({
-                            type: "gvc_forward_shortcut",
-                            action: action,
-                            code: code,
-                            token: token,
-                            repeat: !!e.repeat
-                        }, targetOrigin);
+                        if (tabSecretsLoaded && tabP2CSecret) {
+                            targetIframe.contentWindow.postMessage({
+                                type: "gvc_forward_shortcut",
+                                action: action,
+                                code: code,
+                                p2c: tabP2CSecret,
+                                token: token,
+                                repeat: !!e.repeat
+                            }, targetOrigin);
+                        }
                     } catch (err) {}
                     return;
                 }
@@ -13288,22 +14530,26 @@
                 if (muteHoldState && muteHoldState.timer) {
                     clearTimeout(muteHoldState.timer);
                 }
+                const expectedHoldMuted = !(targetController.video && (targetController.video.muted || targetController.video.volume === 0));
                 targetController.toggleMute();
-                const pinMuteHoldHud = ctrl => {
+                const pinMuteHoldHud = (ctrl, expectedMuted) => {
                     if (currentConfig.persistentSpeedBoostHUD !== false && ctrl && ctrl.video && ctrl.video.isConnected) {
-                        ctrl.showHUD(ctrl.video.muted ? "Muted" : "Unmuted", !ctrl.video.muted, false);
+                        const actualMuted = !!(ctrl.video.muted || ctrl.video.volume === 0);
+                        const muteBlocked = actualMuted !== expectedMuted;
+                        ctrl.showHUD(actualMuted ? "Muted" : "Unmuted", !actualMuted, muteBlocked);
                     }
                 };
                 const timer = setTimeout(() => {
                     if (muteHoldState && !muteHoldState.isHolding) {
                         muteHoldState.isHolding = true;
-                        pinMuteHoldHud(muteHoldState.controller || targetController);
+                        pinMuteHoldHud(muteHoldState.controller || targetController, muteHoldState.expectedMuted);
                     }
                 }, HOLD_BOOST_THRESHOLD_MS);
                 muteHoldState = {
                     code: code,
                     startTime: Date.now(),
                     controller: targetController,
+                    expectedMuted: expectedHoldMuted,
                     timer: timer,
                     isHolding: false
                 };
@@ -13315,7 +14561,17 @@
                 muteHoldState.isHolding = true;
                 const ctrl = muteHoldState.controller || targetController;
                 if (currentConfig.persistentSpeedBoostHUD !== false && ctrl && ctrl.video && ctrl.video.isConnected) {
-                    ctrl.showHUD(ctrl.video.muted ? "Muted" : "Unmuted", !ctrl.video.muted, false);
+                    const actualMuted = !!(ctrl.video.muted || ctrl.video.volume === 0);
+                    const muteBlocked = actualMuted !== muteHoldState.expectedMuted;
+                    ctrl.showHUD(actualMuted ? "Muted" : "Unmuted", !actualMuted, muteBlocked);
+                }
+            } else if (muteHoldState && muteHoldState.isHolding) {
+                const ctrl = muteHoldState.controller || targetController;
+                if (ctrl && ctrl.video && ctrl.video.isConnected) {
+                    const actualMuted = !!(ctrl.video.muted || ctrl.video.volume === 0);
+                    if (actualMuted !== muteHoldState.expectedMuted && !ctrl._isHUDAtLimit) {
+                        ctrl.showHUD(actualMuted ? "Muted" : "Unmuted", false, true);
+                    }
                 }
             }
             break;
@@ -13565,11 +14821,14 @@
                 const token = iframeTokens.get(targetIframe) || "";
                 const targetOrigin = getIframeTargetOrigin(targetIframe);
                 try {
-                    targetIframe.contentWindow.postMessage({
-                        type: "gvc_forward_shortcut_keyup",
-                        code: code,
-                        token: token
-                    }, targetOrigin);
+                    if (tabSecretsLoaded && tabP2CSecret) {
+                        targetIframe.contentWindow.postMessage({
+                            type: "gvc_forward_shortcut_keyup",
+                            code: code,
+                            p2c: tabP2CSecret,
+                            token: token
+                        }, targetOrigin);
+                    }
                 } catch (err) {}
             }
         }
@@ -13623,7 +14882,7 @@
                         pauseVideoBypassingBgPlay(ctrl.video);
                         ctrl.showHUD("Paused", false, true);
                     } else {
-                        ctrl.showHUD(`Speed: ${prevSpeed.toFixed(2)}x`, false, true);
+                        ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
                     }
                     setTimeout(() => {
                         if (ctrl && ctrl.video && ctrl.video.isConnected) {
@@ -13670,7 +14929,7 @@
                         pauseVideoBypassingBgPlay(ctrl.video);
                         ctrl.showHUD("Paused", false, true);
                     } else {
-                        ctrl.showHUD(`Speed: ${prevSpeed.toFixed(2)}x`, false, true);
+                        ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
                     }
                 } else {
                     ctrl.toggleSuperSpeed();
@@ -13696,7 +14955,7 @@
                         pauseVideoBypassingBgPlay(ctrl.video);
                         ctrl.showHUD("Paused", false, true);
                     } else {
-                        ctrl.showHUD(`Speed: ${prevSpeed.toFixed(2)}x`, false, true);
+                        ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
                     }
                 } else {
                     ctrl.toggleFavoriteSpeed();
@@ -13882,7 +15141,7 @@
             topHUDShadow.appendChild(style);
             topHUDEl = document.createElement("div");
             topHUDEl.className = "omni-hud" + (currentConfig.glowEnabled === false ? " no-glow" : "");
-            topHUDEl.innerHTML = `<span class="hud-icon"><span class="hud-icon-omni">${ICONS.omni}</span><span class="hud-icon-pause">${ICONS.pause}</span></span><span class="hud-text"></span>`;
+            buildHudContents(topHUDEl);
             topHUDShadow.appendChild(topHUDEl);
             (document.body || document.documentElement).appendChild(topHUDHost);
         }
@@ -13938,9 +15197,11 @@
     }
     function onCrossFrameMessage(ev) {
         if (!ev || !ev.data || typeof ev.data !== "object") return;
+        if (ev.origin === "null") return;
         if (ev.data.type === "gvc_child_frame_presence") {
             if (!ev.source || ev.source === window) return;
-            const iframes = document.querySelectorAll("iframe");
+            if (!tabSecretsLoaded || !tabC2PSecret || typeof ev.data.c2p !== "string" || ev.data.c2p !== tabC2PSecret) return;
+            const iframes = findAllIframes(document);
             for (const ifr of iframes) {
                 try {
                     if (ifr.contentWindow === ev.source) {
@@ -13962,8 +15223,10 @@
         }
         if (ev.data.type === "gvc_child_hud_osd") {
             if (!ev.source || ev.source === window) return;
+            if (!tabSecretsLoaded || !tabC2PSecret || typeof ev.data.c2p !== "string" || ev.data.c2p !== tabC2PSecret) return;
+            if (typeof ev.data.text !== "string" || ev.data.text.length > 64) return;
             let matchingIframe = null;
-            for (const ifr of document.querySelectorAll("iframe")) {
+            for (const ifr of findAllIframes(document)) {
                 try {
                     if (ifr.contentWindow === ev.source) {
                         matchingIframe = ifr;
@@ -13980,8 +15243,9 @@
         if (ev.data.type === "gvc_forward_shortcut") {
             if (isGloballyPaused || isDomainExcluded()) return;
             if (ev.source !== window.parent && ev.source !== window.top) return;
+            if (!tabSecretsLoaded || !tabP2CSecret || typeof ev.data.p2c !== "string" || ev.data.p2c !== tabP2CSecret) return;
             if (window.location && window.location.ancestorOrigins && window.location.ancestorOrigins.length > 0) {
-                if (ev.origin && ev.origin !== window.location.ancestorOrigins[0] && ev.origin !== "null") {
+                if (ev.origin && ev.origin !== window.location.ancestorOrigins[0]) {
                     return;
                 }
             }
@@ -14021,6 +15285,7 @@
                             type: "gvc_forward_shortcut",
                             action: fwdAction,
                             code: ev.data.code || "",
+                            p2c: tabP2CSecret,
                             token: childToken,
                             repeat: !!ev.data.repeat
                         }, childOrigin);
@@ -14031,8 +15296,9 @@
         }
         if (ev.data.type === "gvc_forward_shortcut_keyup") {
             if (ev.source !== window.parent && ev.source !== window.top) return;
+            if (!tabSecretsLoaded || !tabP2CSecret || typeof ev.data.p2c !== "string" || ev.data.p2c !== tabP2CSecret) return;
             if (window.location && window.location.ancestorOrigins && window.location.ancestorOrigins.length > 0) {
-                if (ev.origin && ev.origin !== window.location.ancestorOrigins[0] && ev.origin !== "null") {
+                if (ev.origin && ev.origin !== window.location.ancestorOrigins[0]) {
                     return;
                 }
             }
@@ -14046,6 +15312,7 @@
                         childIframe.contentWindow.postMessage({
                             type: "gvc_forward_shortcut_keyup",
                             code: ev.data.code || "",
+                            p2c: tabP2CSecret,
                             token: childToken
                         }, childOrigin);
                     } catch (err) {}
@@ -14086,6 +15353,10 @@
             passive: true
         });
         window.addEventListener("pointerdown", onUserInteraction, {
+            capture: true,
+            passive: true
+        });
+        window.addEventListener("mousedown", onYtSpeedmasterMouseDown, {
             capture: true,
             passive: true
         });

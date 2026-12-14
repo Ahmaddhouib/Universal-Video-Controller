@@ -34,6 +34,7 @@
             }
         };
     };
+    let protoMediaSessionWrapped = false;
     if (typeof MediaSession !== "undefined" && MediaSession.prototype && MediaSession.prototype.setActionHandler) {
         try {
             const origProtoSetActionHandler = MediaSession.prototype.setActionHandler;
@@ -43,9 +44,10 @@
                 }
                 return origProtoSetActionHandler.apply(this, arguments);
             };
+            protoMediaSessionWrapped = true;
         } catch (e) {}
     }
-    if (typeof navigator !== "undefined" && navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === "function") {
+    if (!protoMediaSessionWrapped && typeof navigator !== "undefined" && navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === "function") {
         try {
             const origNavSetActionHandler = navigator.mediaSession.setActionHandler;
             navigator.mediaSession.setActionHandler = function(action, handler) {
@@ -67,14 +69,28 @@
         }
     })();
     let bgPlayPort = null;
+    const clearNonceAttr = () => {
+        try {
+            if (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.gvcBgNonce) {
+                delete document.documentElement.dataset.gvcBgNonce;
+            }
+        } catch (_) {}
+    };
+    try {
+        if (document.documentElement && document.documentElement.dataset) {
+            document.documentElement.dataset.gvcBgNonce = handshakeNonce;
+        }
+    } catch (_) {}
+    const nonceCleanupTimer = setTimeout(clearNonceAttr, 2e3);
     const initHandler = e => {
         if (bgPlayPort) return;
         if (targetOrigin !== "*" && e.origin !== targetOrigin) return;
         if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_INIT" && e.ports && e.ports[0]) {
             const nonceValid = typeof e.data.nonce === "string" && e.data.nonce === handshakeNonce;
-            const isEarlyDocStart = document.readyState === "loading";
-            if (!nonceValid && !isEarlyDocStart) return;
+            if (!nonceValid) return;
             e.stopImmediatePropagation();
+            clearTimeout(nonceCleanupTimer);
+            clearNonceAttr();
             window.removeEventListener("message", initHandler, true);
             bgPlayPort = e.ports[0];
             bgPlayPort.onmessage = msgEvt => {
@@ -97,8 +113,7 @@
     window.addEventListener("message", initHandler, true);
     try {
         window.postMessage({
-            type: "GVC_BG_PLAY_READY",
-            nonce: handshakeNonce
+            type: "GVC_BG_PLAY_READY"
         }, targetOrigin);
     } catch (_) {}
     const nativeVisibilityStateDesc = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
@@ -235,13 +250,140 @@
             return origPause.apply(this, args);
         };
     } catch (e) {}
+    const trackedAudioRefs = new Set;
+    const trackAudioElement = el => {
+        try {
+            if (typeof HTMLAudioElement === "undefined" || !(el instanceof HTMLAudioElement)) return;
+            if (typeof WeakRef === "function") {
+                for (const ref of trackedAudioRefs) {
+                    const cur = ref.deref();
+                    if (!cur) {
+                        trackedAudioRefs.delete(ref);
+                    } else if (cur === el) {
+                        return;
+                    }
+                }
+                trackedAudioRefs.add(new WeakRef(el));
+            } else {
+                trackedAudioRefs.add(el);
+            }
+        } catch (_) {}
+    };
     try {
         HTMLMediaElement.prototype.play = function(...args) {
             try {
                 if (this.__gvc_bypass_pause) delete this.__gvc_bypass_pause;
                 if (this.dataset && this.dataset.gvcBypassPause) delete this.dataset.gvcBypassPause;
+                trackAudioElement(this);
             } catch (_) {}
             return origPlay.apply(this, args);
         };
+    } catch (e) {}
+    try {
+        window.addEventListener("__gvc_pause_all_audio__", () => {
+            try {
+                for (const entry of Array.from(trackedAudioRefs)) {
+                    const el = typeof WeakRef === "function" && entry instanceof WeakRef ? entry.deref() : entry;
+                    if (!el) {
+                        trackedAudioRefs.delete(entry);
+                        continue;
+                    }
+                    if (!el.paused) {
+                        try {
+                            el.__gvc_bypass_pause = true;
+                            origPause.call(el);
+                        } catch (_) {} finally {
+                            try {
+                                if (el.__gvc_bypass_pause) delete el.__gvc_bypass_pause;
+                            } catch (_) {}
+                        }
+                    }
+                }
+            } catch (_) {}
+        });
+        window.addEventListener("__gvc_mute_all_audio__", () => {
+            try {
+                for (const entry of Array.from(trackedAudioRefs)) {
+                    const el = typeof WeakRef === "function" && entry instanceof WeakRef ? entry.deref() : entry;
+                    if (!el) {
+                        trackedAudioRefs.delete(entry);
+                        continue;
+                    }
+                    if (!el.muted) {
+                        try {
+                            el.muted = true;
+                        } catch (_) {}
+                    }
+                }
+            } catch (_) {}
+        });
+    } catch (_) {}
+    try {
+        const host = (window.location.hostname || "").toLowerCase();
+        const isYtDomain = host === "youtube.com" || host.endsWith(".youtube.com") || host === "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com");
+        if (isYtDomain) {
+            const QUALITY_ORDER = [ "highres", "hd2160", "hd1440", "hd1080", "hd720", "large", "medium", "small", "tiny" ];
+            const getScreenQualityCap = () => {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const physH = Math.max(window.screen ? window.screen.height * dpr : 0, window.innerHeight * dpr);
+                if (physH > 1600) return "hd2160";
+                if (physH > 1200) return "hd1440";
+                return "hd1080";
+            };
+            window.addEventListener("__gvc_yt_feed_quality__", e => {
+                try {
+                    const mode = e && typeof e.detail === "string" ? e.detail : "";
+                    if (mode !== "high" && mode !== "auto") return;
+                    const player = document.querySelector('.html5-video-player[data-gvc-yt-quality-target="1"]') || document.getElementById("inline-preview-player") || document.querySelector("ytd-video-preview .html5-video-player");
+                    if (!player) return;
+                    if (mode === "high") {
+                        if (typeof player.getAvailableQualityLevels === "function") {
+                            const levels = player.getAvailableQualityLevels();
+                            if (Array.isArray(levels) && levels.length > 0) {
+                                const valid = levels.filter(q => q && q !== "auto");
+                                if (valid.length === 0) return;
+                                const cap = getScreenQualityCap();
+                                const capIdx = QUALITY_ORDER.indexOf(cap);
+                                let target = valid.find(q => {
+                                    const idx = QUALITY_ORDER.indexOf(q);
+                                    return idx !== -1 && idx >= capIdx;
+                                });
+                                if (!target) target = valid[valid.length - 1];
+                                const cur = typeof player.getPlaybackQuality === "function" ? player.getPlaybackQuality() : "";
+                                const curIdx = QUALITY_ORDER.indexOf(cur);
+                                const targetIdx = QUALITY_ORDER.indexOf(target);
+                                if (curIdx !== -1 && targetIdx !== -1 && curIdx <= targetIdx) {
+                                    return;
+                                }
+                                if (typeof player.setSize === "function") {
+                                    try {
+                                        player.setSize();
+                                    } catch (_) {}
+                                }
+                                const minQ = valid.includes("hd720") && QUALITY_ORDER.indexOf("hd720") >= targetIdx ? "hd720" : target;
+                                if (typeof player.setPlaybackQualityRange === "function") {
+                                    player.setPlaybackQualityRange(minQ, target);
+                                }
+                                if (typeof player.setPlaybackQuality === "function") {
+                                    player.setPlaybackQuality(target);
+                                }
+                            }
+                        }
+                    } else {
+                        if (typeof player.setPlaybackQualityRange === "function") {
+                            player.setPlaybackQualityRange("auto");
+                        }
+                        if (typeof player.setPlaybackQuality === "function") {
+                            player.setPlaybackQuality("default");
+                        }
+                        if (typeof player.setSize === "function") {
+                            try {
+                                player.setSize();
+                            } catch (_) {}
+                        }
+                    }
+                } catch (_) {}
+            });
+        }
     } catch (e) {}
 })();

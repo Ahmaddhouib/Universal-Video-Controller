@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Universal Video Controller",
   "short_name": "UVC",
-  "version": "1.2.1.4",
-  "description": "Per-site rules, A-B loop, 600% volume boost, background play, Shorts auto-scroll, all-tab mute & floating progress bar.",
+  "version": "1.2.2.1",
+  "description": "Control any video on the web with custom hotkeys and per-site rules.",
   "permissions": [
     "storage",
     "tabs"

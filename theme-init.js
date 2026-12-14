@@ -126,7 +126,7 @@
                     emeraldWave: "#34d399",
                     goldenSunset: "#facc15",
                     sunsetBlaze: "#facc15",
-                    monochrome: "#a7a7a9"
+                    monochrome: "#e8e8e8"
                 };
                 const THEME_STATE_PRESETS_EARLY = {
                     cyberNeon: "#a855f7",

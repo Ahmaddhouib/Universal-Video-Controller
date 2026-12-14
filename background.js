@@ -36,6 +36,7 @@ const DEFAULT_CONFIG = {
     backgroundPlay: true,
     singleVideoFocusMode: false,
     focusModeScope: "off",
+    pauseAllIncludeAudio: false,
     pauseAllIncludeExcluded: false,
     muteAllIncludeExcluded: false,
     cleanViewKeepSubtitles: true,
@@ -467,6 +468,24 @@ const tabVideoCounts = new Map;
 
 const tabIconStates = new Map;
 
+const tabFrameSecrets = new Map;
+
+function getOrCreateTabFrameSecrets(tabId) {
+    const numericTabId = Number(tabId);
+    if (tabFrameSecrets.has(numericTabId)) return tabFrameSecrets.get(numericTabId);
+    const makeRand = () => {
+        const buf = new Uint32Array(4);
+        crypto.getRandomValues(buf);
+        return Array.from(buf, n => n.toString(36)).join("-");
+    };
+    const secrets = {
+        c2p: makeRand(),
+        p2c: makeRand()
+    };
+    tabFrameSecrets.set(numericTabId, secrets);
+    return secrets;
+}
+
 const pausedTabDomains = new Map;
 
 let stateRestoredPromise = null;
@@ -551,11 +570,14 @@ function restoreTabVideoCounts() {
                     for (const [tabIdStr, domains] of Object.entries(result.pausedTabDomains)) {
                         const numericTabId = Number(tabIdStr);
                         if (!numericTabId || isNaN(numericTabId) || pendingDeletedTabs.has(numericTabId)) continue;
-                        if (!pausedTabDomains.has(numericTabId)) {
-                            const list = Array.isArray(domains) ? domains : typeof domains === "string" && domains ? [ domains ] : [];
-                            if (list.length > 0) {
-                                pausedTabDomains.set(numericTabId, new Set(list));
+                        const list = Array.isArray(domains) ? domains : typeof domains === "string" && domains ? [ domains ] : [];
+                        if (list.length > 0) {
+                            let existing = pausedTabDomains.get(numericTabId);
+                            if (!existing) {
+                                existing = new Set;
+                                pausedTabDomains.set(numericTabId, existing);
                             }
+                            list.forEach(d => existing.add(d));
                         }
                     }
                 }
@@ -629,11 +651,11 @@ restoreTabVideoCounts().then(() => {
     }
 });
 
-function setTabVideoIcon(tabId, hasVideo) {
+function setTabVideoIcon(tabId, hasVideo, force = false) {
     const numericTabId = Number(tabId);
     if (!numericTabId || isNaN(numericTabId)) return;
     const isVideo = Boolean(hasVideo);
-    if (tabIconStates.get(numericTabId) === isVideo) {
+    if (!force && tabIconStates.get(numericTabId) === isVideo) {
         return;
     }
     const actionApi = typeof chrome !== "undefined" && chrome.action ? chrome.action : typeof browser !== "undefined" && browser.action ? browser.action : null;
@@ -674,14 +696,37 @@ function updateTabVideoPresence(tabId, frameId, videoCount) {
 if (typeof chrome !== "undefined" && chrome.tabs) {
     if (chrome.tabs.onUpdated) {
         chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+            const numericTabId = Number(tabId);
+            if (!numericTabId || isNaN(numericTabId)) return;
             if (changeInfo.status === "loading") {
-                const numericTabId = Number(tabId);
                 if (isRestoring) {
                     pendingDeletedTabs.add(numericTabId);
                 }
                 tabVideoCounts.delete(numericTabId);
-                setTabVideoIcon(numericTabId, false);
+                tabFrameSecrets.delete(numericTabId);
+                tabIconStates.delete(numericTabId);
+                setTabVideoIcon(numericTabId, false, true);
                 persistTabVideoCounts();
+            } else if (changeInfo.status === "complete") {
+                const frameMap = tabVideoCounts.get(numericTabId);
+                let totalVideos = 0;
+                if (frameMap) {
+                    for (const count of frameMap.values()) totalVideos += count;
+                }
+                if (totalVideos > 0) {
+                    setTabVideoIcon(numericTabId, true, true);
+                } else {
+                    try {
+                        chrome.tabs.sendMessage(numericTabId, {
+                            type: "queryVideoPresence"
+                        }, res => {
+                            if (chrome.runtime && chrome.runtime.lastError) return;
+                            if (res && res.videoCount !== undefined) {
+                                updateTabVideoPresence(numericTabId, 0, res.videoCount);
+                            }
+                        });
+                    } catch (e) {}
+                }
             }
         });
     }
@@ -689,11 +734,14 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
         chrome.tabs.onActivated.addListener(({tabId: tabId}) => {
             const syncActiveTab = () => {
                 const frameMap = tabVideoCounts.get(tabId);
+                let totalVideos = 0;
                 if (frameMap) {
-                    let totalVideos = 0;
                     for (const count of frameMap.values()) totalVideos += count;
-                    setTabVideoIcon(tabId, totalVideos > 0);
+                }
+                if (totalVideos > 0) {
+                    setTabVideoIcon(tabId, true, true);
                 } else {
+                    setTabVideoIcon(tabId, false, true);
                     try {
                         chrome.tabs.sendMessage(tabId, {
                             type: "queryVideoPresence"
@@ -720,6 +768,7 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
                 pendingDeletedTabs.add(numericTabId);
             }
             tabVideoCounts.delete(numericTabId);
+            tabFrameSecrets.delete(numericTabId);
             tabIconStates.delete(numericTabId);
             pausedTabDomains.delete(numericTabId);
             persistTabVideoCounts();
@@ -804,7 +853,7 @@ function isInjectableTab(tab) {
     const rawUrl = tab.url || tab.pendingUrl;
     if (!rawUrl || typeof rawUrl !== "string") return false;
     const url = rawUrl.trim().toLowerCase();
-    if (url.startsWith("chrome://") || url.startsWith("chrome-extension://") || url.startsWith("edge://") || url.startsWith("about:") || url.startsWith("devtools://") || url.startsWith("view-source:") || url.startsWith("data:") || url.includes("chromewebstore.google.com") || url.includes("chrome.google.com/webstore")) {
+    if (url.startsWith("chrome://") || url.startsWith("chrome-extension://") || url.startsWith("moz-extension://") || url.startsWith("resource://") || url.startsWith("edge://") || url.startsWith("about:") || url.startsWith("devtools://") || url.startsWith("view-source:") || url.startsWith("data:") || url.includes("chromewebstore.google.com") || url.includes("chrome.google.com/webstore") || url.includes("addons.mozilla.org")) {
         return false;
     }
     if (url.endsWith(".pdf") || url.includes(".pdf?")) {
@@ -1054,6 +1103,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 status: "ok"
             });
             break;
+        }
+
+      case "getTabFrameSecrets":
+        {
+            const isOwnContentScript = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && typeof sender.tab.id === "number");
+            if (!isOwnContentScript) {
+                try {
+                    sendResponse({
+                        ok: false
+                    });
+                } catch (_) {}
+                return false;
+            }
+            try {
+                const secrets = getOrCreateTabFrameSecrets(sender.tab.id);
+                sendResponse({
+                    ok: true,
+                    c2p: secrets.c2p,
+                    p2c: secrets.p2c
+                });
+            } catch (_) {
+                try {
+                    sendResponse({
+                        ok: false
+                    });
+                } catch (_2) {}
+            }
+            return false;
         }
 
       case "pauseAllTabsVideos":
