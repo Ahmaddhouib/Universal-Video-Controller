@@ -36,6 +36,25 @@
         function setAccentCssVarsEarly(activeCol, stateCol) {
             if (!activeCol) return;
             document.documentElement.style.setProperty("--accent-cyan", activeCol);
+            {
+                const isLightEarly = document.documentElement.getAttribute("data-theme") === "light";
+                let cleanHex = String(activeCol || "").replace("#", "").trim();
+                if (cleanHex.length === 3) cleanHex = cleanHex.split("").map(c => c + c).join("");
+                let glintCol = isLightEarly ? "#334155" : "#ffffff";
+                if (cleanHex.length === 6) {
+                    const cr = parseInt(cleanHex.slice(0, 2), 16);
+                    const cg = parseInt(cleanHex.slice(2, 4), 16);
+                    const cb = parseInt(cleanHex.slice(4, 6), 16);
+                    if (!Number.isNaN(cr) && !Number.isNaN(cg) && !Number.isNaN(cb)) {
+                        const lum = (.299 * cr + .587 * cg + .114 * cb) / 255;
+                        const defaultGlintLum = isLightEarly ? .25 : 1;
+                        if (Math.abs(lum - defaultGlintLum) < .35) {
+                            glintCol = lum >= .5 ? "color-mix(in srgb, #" + cleanHex + " 35%, #0f172a)" : "color-mix(in srgb, #" + cleanHex + " 30%, #ffffff)";
+                        }
+                    }
+                }
+                document.documentElement.style.setProperty("--title-wave-glint", glintCol);
+            }
             document.documentElement.style.setProperty("--border-focus", hexToRgbaEarly(activeCol, .4));
             document.documentElement.style.setProperty("--theme-active-glow", hexToRgbaEarly(activeCol, .35));
             document.documentElement.style.setProperty("--theme-active-color", activeCol);
@@ -58,7 +77,7 @@
         document.documentElement.setAttribute("data-theme", initial);
         const savedActiveColor = localStorage.getItem("gvc_active_color");
         const savedStateColor = localStorage.getItem("gvc_state_color") || "#a855f7";
-        const savedThemeName = localStorage.getItem("gvc_theme_name") || "cyberNeon";
+        const savedThemeName = localStorage.getItem("gvc_theme_name") || "monochrome";
         if (initial === "light" && THEME_PRESETS_LIGHT_EARLY[savedThemeName]) {
             setAccentCssVarsEarly(THEME_PRESETS_LIGHT_EARLY[savedThemeName], THEME_STATE_PRESETS_LIGHT_EARLY[savedThemeName] || "#7c3aed");
         } else if (savedActiveColor) {
@@ -70,6 +89,9 @@
         if (isSettings) {
             if (localStorage.getItem("gvc_dismissed_settings_reload_tip") === "true") {
                 document.documentElement.classList.add("hide-settings-reload-tip");
+            }
+            if (localStorage.getItem("gvc_dismissed_auto_scroll_rules_tip") === "true") {
+                document.documentElement.classList.add("hide-auto-scroll-rules-tip");
             }
             if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_settings_review") === "true") {
                 document.documentElement.classList.add("hide-settings-review-banner");
@@ -136,7 +158,7 @@
                     sunsetBlaze: "#f43f5e",
                     monochrome: "#ffffff"
                 };
-                const thKey = cfg.theme || "cyberNeon";
+                const thKey = cfg.theme || "monochrome";
                 document.documentElement.setAttribute("data-theme-preset", thKey);
                 let col = resolved === "light" ? THEME_PRESETS_LIGHT_EARLY[thKey] || cfg.activeColor || "#0284c7" : THEME_PRESETS_EARLY[thKey] || cfg.activeColor || "#38bdf8";
                 let sCol = resolved === "light" ? THEME_STATE_PRESETS_LIGHT_EARLY[thKey] || cfg.activeStateColor || "#7c3aed" : THEME_STATE_PRESETS_EARLY[thKey] || cfg.activeStateColor || "#a855f7";

@@ -102,6 +102,24 @@ document.addEventListener("DOMContentLoaded", async () => {
         document.documentElement.setAttribute("data-theme-preset", themeKey);
         document.documentElement.dataset.themeInitDone = "true";
         document.documentElement.style.setProperty("--accent-cyan", activeCol);
+        {
+            let cleanHex = String(activeCol || "").replace("#", "").trim();
+            if (cleanHex.length === 3) cleanHex = cleanHex.split("").map(c => c + c).join("");
+            let glintCol = isLight ? "#334155" : "#ffffff";
+            if (cleanHex.length === 6) {
+                const cr = parseInt(cleanHex.slice(0, 2), 16);
+                const cg = parseInt(cleanHex.slice(2, 4), 16);
+                const cb = parseInt(cleanHex.slice(4, 6), 16);
+                if (!Number.isNaN(cr) && !Number.isNaN(cg) && !Number.isNaN(cb)) {
+                    const lum = (.299 * cr + .587 * cg + .114 * cb) / 255;
+                    const defaultGlintLum = isLight ? .25 : 1;
+                    if (Math.abs(lum - defaultGlintLum) < .35) {
+                        glintCol = lum >= .5 ? `color-mix(in srgb, #${cleanHex} 35%, #0f172a)` : `color-mix(in srgb, #${cleanHex} 30%, #ffffff)`;
+                    }
+                }
+            }
+            document.documentElement.style.setProperty("--title-wave-glint", glintCol);
+        }
         document.documentElement.style.setProperty("--border-focus", hexToRgba(activeCol, .4));
         document.documentElement.style.setProperty("--theme-active-glow", hexToRgba(activeCol, .35));
         document.documentElement.style.setProperty("--theme-active-color", activeCol);
@@ -758,19 +776,19 @@ document.addEventListener("DOMContentLoaded", async () => {
         speed: {
             id: "speed",
             name: "Speed",
-            desc: "Playback rate slider, fast presets, and turbo",
+            desc: "Playback rate slider",
             icon: '<svg viewBox="0 0 24 24"><path d="M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.28-10.43zM10.59 15.41a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z"/></svg>'
         },
         volume: {
             id: "volume",
             name: "Volume",
-            desc: "Audio level slider, boost, and mute toggle",
+            desc: "Audio level slider",
             icon: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>'
         },
         contrast: {
             id: "contrast",
             name: "Contrast",
-            desc: "Video contrast slider with quick on/off toggle",
+            desc: "Video contrast slider",
             icon: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18V4a8 8 0 0 1 0 16z"/></svg>'
         },
         brightness: {
@@ -782,37 +800,37 @@ document.addEventListener("DOMContentLoaded", async () => {
         saturate: {
             id: "saturate",
             name: "Saturation",
-            desc: "Video color saturation slider with quick on/off toggle",
+            desc: "Video color saturation slider",
             icon: '<svg viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0L12 2.69zm0 2.83L7.76 9.76a6 6 0 0 0 4.24 10.24V5.52z"/></svg>'
         },
         sepia: {
             id: "sepia",
             name: "Sepia",
-            desc: "Warm night tint slider with quick on/off toggle",
+            desc: "Warm night tint slider",
             icon: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>'
         },
         grayscale: {
             id: "grayscale",
             name: "Grayscale",
-            desc: "Black-and-white filter slider with quick on/off toggle",
+            desc: "Black-and-white filter slider",
             icon: '<svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H5V5l14 14z"/></svg>'
         },
         blur: {
             id: "blur",
             name: "Blur",
-            desc: "Video blur slider with quick on/off toggle",
+            desc: "Video blur slider",
             icon: '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="1.2"/><circle cx="10" cy="6" r="1.5"/><circle cx="14" cy="6" r="1.5"/><circle cx="18" cy="6" r="1.2"/><circle cx="6" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.9"/><circle cx="14" cy="10" r="1.9"/><circle cx="18" cy="10" r="1.5"/><circle cx="6" cy="14" r="1.5"/><circle cx="10" cy="14" r="1.9"/><circle cx="14" cy="14" r="1.9"/><circle cx="18" cy="14" r="1.5"/><circle cx="6" cy="18" r="1.2"/><circle cx="10" cy="18" r="1.5"/><circle cx="14" cy="18" r="1.5"/><circle cx="18" cy="18" r="1.2"/></svg>'
         },
         hueRotate: {
             id: "hueRotate",
             name: "Hue Rotate",
-            desc: "Color hue rotation slider with quick on/off toggle",
+            desc: "Color hue rotation slider",
             icon: '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8.5" r="4.8"/><circle cx="8.7" cy="14.2" r="4.8"/><circle cx="15.3" cy="14.2" r="4.8"/></g></svg>'
         },
         pip: {
             id: "pip",
             name: "Picture-in-Picture",
-            desc: "Instant Picture-in-Picture mode for the active video",
+            desc: "Picture-in-Picture mode for the active video",
             icon: '<svg viewBox="0 0 24 24"><path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/></svg>'
         },
         cinema: {
@@ -830,7 +848,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         hide: {
             id: "hide",
             name: "Hide",
-            desc: "Hide controller button and Video Controls temporarily or indefinitely",
+            desc: "Hide controller button and Video Controls",
             icon: '<svg viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>'
         },
         progressBar: {
@@ -1044,6 +1062,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const backgroundPlaySwitch = document.getElementById("backgroundPlay");
     const focusModeScopeSelect = document.getElementById("focusModeScope");
     const pauseAllIncludeAudioSwitch = document.getElementById("pauseAllIncludeAudio");
+    const feedAutoScanScrollSwitch = document.getElementById("feedAutoScanScroll");
     const pauseAllIncludeExcludedSwitch = document.getElementById("pauseAllIncludeExcluded");
     const muteAllIncludeExcludedSwitch = document.getElementById("muteAllIncludeExcluded");
     const cleanViewKeepSubtitlesSwitch = document.getElementById("cleanViewKeepSubtitles");
@@ -1377,7 +1396,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         excludedDomains: [],
         siteControlsRules: []
     };
-    let currentTheme = "cyberNeon";
+    let currentTheme = "monochrome";
     let excludedDomains = [];
     let siteControlsRules = [];
     let videoControlsOrder = [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ];
@@ -1419,7 +1438,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             };
             if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.sync && !chrome.storage.local) {
                 currentConfig = {
-                    theme: "cyberNeon",
+                    theme: "monochrome",
                     videoControls: [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ],
                     controllerPosition: "topLeft",
                     controlsTrigger: "hover",
@@ -1525,7 +1544,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             } catch (e) {}
             document.documentElement.classList.add("hide-settings-review-banner");
         }
-        currentTheme = cfg.theme || "cyberNeon";
+        currentTheme = cfg.theme || "monochrome";
         highlightTheme(currentTheme);
         if (currentTheme === "custom") {
             if (shouldUpdate(buttonBgColorInput)) buttonBgColorInput.value = cfg.buttonBgColor || "#181926";
@@ -1578,6 +1597,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (shouldUpdate(pauseAllIncludeAudioSwitch)) {
             pauseAllIncludeAudioSwitch.checked = cfg.pauseAllIncludeAudio === true;
+        }
+        if (shouldUpdate(feedAutoScanScrollSwitch)) {
+            feedAutoScanScrollSwitch.checked = cfg.feedAutoScanScroll !== false;
         }
         if (shouldUpdate(pauseAllIncludeExcludedSwitch)) {
             pauseAllIncludeExcludedSwitch.checked = cfg.pauseAllIncludeExcluded !== undefined ? cfg.pauseAllIncludeExcluded === true : cfg.globalActionsIncludeExcluded === true;
@@ -3214,6 +3236,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             singleVideoFocusMode: focusModeScopeSelect ? focusModeScopeSelect.value !== "off" : false,
             focusModeScope: focusModeScopeSelect ? focusModeScopeSelect.value === "allTabs" ? "allTabs" : focusModeScopeSelect.value === "samePage" ? "samePage" : "off" : "off",
             pauseAllIncludeAudio: pauseAllIncludeAudioSwitch ? pauseAllIncludeAudioSwitch.checked : false,
+            feedAutoScanScroll: feedAutoScanScrollSwitch ? feedAutoScanScrollSwitch.checked : true,
             pauseAllIncludeExcluded: pauseAllIncludeExcludedSwitch ? pauseAllIncludeExcludedSwitch.checked : false,
             muteAllIncludeExcluded: muteAllIncludeExcludedSwitch ? muteAllIncludeExcludedSwitch.checked : false,
             cleanViewKeepSubtitles: cleanViewKeepSubtitlesSwitch ? cleanViewKeepSubtitlesSwitch.checked : true,
@@ -3834,6 +3857,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             triggerAutoSave(pauseAllIncludeAudioSwitch.checked ? "Pause All now includes audio" : "Pause All now pauses videos only");
         });
     }
+    if (feedAutoScanScrollSwitch) {
+        feedAutoScanScrollSwitch.addEventListener("change", () => {
+            triggerAutoSave(feedAutoScanScrollSwitch.checked ? "Feed lazy-load scanning enabled" : "Feed lazy-load scanning disabled");
+        });
+    }
     if (pauseAllIncludeExcludedSwitch) {
         pauseAllIncludeExcludedSwitch.addEventListener("change", () => {
             updateGlobalActionShortcutDescs();
@@ -3849,7 +3877,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (focusModeScopeSelect) {
         focusModeScopeSelect.addEventListener("change", () => {
             const v = focusModeScopeSelect.value;
-            triggerAutoSave(v === "allTabs" ? "Focus Mode: All Browser Tabs" : v === "samePage" ? "Focus Mode: Same Page Only" : "Focus Mode: Default");
+            triggerAutoSave(v === "allTabs" ? "Active Video Focus: All Browser Tabs" : v === "samePage" ? "Active Video Focus: Same Page Only" : "Active Video Focus: Default");
         });
     }
     if (cleanViewKeepSubtitlesSwitch) {
@@ -5622,11 +5650,28 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
     const openExtAccessBtn = document.getElementById("openExtAccessBtn");
+    const incognitoAccessRow = document.getElementById("incognitoAccessRow");
     const incognitoAccessBadge = document.getElementById("incognitoAccessBadge");
     const fileAccessBadge = document.getElementById("fileAccessBadge");
     const fileAccessRow = document.getElementById("fileAccessRow");
     const firefoxAccessNote = document.getElementById("firefoxAccessNote");
     const isFirefoxBrowser = /Firefox\//i.test(navigator.userAgent || "");
+    function openChromeExtensionSettings(textFragment = "") {
+        try {
+            const extId = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id ? chrome.runtime.id : "";
+            const base = extId ? `chrome://extensions/?id=${extId}` : "chrome://extensions/";
+            const url = extId && textFragment ? `${base}#:~:text=${encodeURIComponent(textFragment)}` : base;
+            if (typeof chrome !== "undefined" && chrome.tabs && typeof chrome.tabs.create === "function") {
+                chrome.tabs.create({
+                    url: url
+                });
+            } else {
+                window.open(url, "_blank");
+            }
+        } catch (e) {
+            showToast("Open chrome://extensions to enable Incognito & Local Files");
+        }
+    }
     function refreshBrowserAccessStatus() {
         if (isFirefoxBrowser && fileAccessRow) {
             fileAccessRow.hidden = true;
@@ -5666,21 +5711,28 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (firefoxAccessNote) firefoxAccessNote.hidden = false;
         } else {
             openExtAccessBtn.addEventListener("click", () => {
-                try {
-                    const extId = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id ? chrome.runtime.id : "";
-                    const url = extId ? `chrome://extensions/?id=${extId}` : "chrome://extensions/";
-                    if (typeof chrome !== "undefined" && chrome.tabs && typeof chrome.tabs.create === "function") {
-                        chrome.tabs.create({
-                            url: url
-                        });
-                    } else {
-                        window.open(url, "_blank");
-                    }
-                } catch (e) {
-                    showToast("Open chrome://extensions to enable Incognito & Local Files");
-                }
+                openChromeExtensionSettings();
             });
         }
+    }
+    if (!isFirefoxBrowser) {
+        const bindAccessRowLink = (rowEl, textFragment, titleText) => {
+            if (!rowEl) return;
+            rowEl.classList.add("is-clickable");
+            rowEl.setAttribute("role", "button");
+            rowEl.setAttribute("tabindex", "0");
+            rowEl.title = titleText;
+            const open = () => openChromeExtensionSettings(textFragment);
+            rowEl.addEventListener("click", open);
+            rowEl.addEventListener("keydown", e => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    open();
+                }
+            });
+        };
+        bindAccessRowLink(incognitoAccessRow, "Allow in Incognito", "Jump directly to Allow in Incognito setting");
+        bindAccessRowLink(fileAccessRow, "Allow access to file URLs", "Jump directly to Allow access to file URLs setting");
     }
     const aboutVersionTag = document.getElementById("aboutVersionTag");
     if (aboutVersionTag && typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function") {
@@ -6007,6 +6059,24 @@ document.addEventListener("DOMContentLoaded", async () => {
                 previewDragTip.style.display = "none";
                 try {
                     localStorage.setItem("gvc_dismissed_preview_drag_tip", "true");
+                } catch (e) {}
+                window.dispatchEvent(new Event("scroll"));
+            });
+        }
+    }
+    const autoScrollRulesTip = document.getElementById("autoScrollRulesTip");
+    const dismissAutoScrollRulesTipBtn = document.getElementById("dismissAutoScrollRulesTipBtn");
+    if (autoScrollRulesTip) {
+        try {
+            if (localStorage.getItem("gvc_dismissed_auto_scroll_rules_tip") === "true") {
+                autoScrollRulesTip.style.display = "none";
+            }
+        } catch (e) {}
+        if (dismissAutoScrollRulesTipBtn) {
+            dismissAutoScrollRulesTipBtn.addEventListener("click", () => {
+                autoScrollRulesTip.style.display = "none";
+                try {
+                    localStorage.setItem("gvc_dismissed_auto_scroll_rules_tip", "true");
                 } catch (e) {}
                 window.dispatchEvent(new Event("scroll"));
             });

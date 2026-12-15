@@ -211,6 +211,12 @@
             }
             const x = d.bx + d.ox;
             const y = baseY + d.oy;
+            if (!isPopup) {
+                const edgeMargin = CFG.maxRadius + 2;
+                if (x < edgeMargin || x > width - edgeMargin || y < edgeMargin || y > height - edgeMargin) {
+                    continue;
+                }
+            }
             if (d.glow > .015) {
                 activeDots.push(x, y, d.glow);
             } else {

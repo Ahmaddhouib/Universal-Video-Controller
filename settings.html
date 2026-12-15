@@ -54,7 +54,6 @@
               aria-haspopup="dialog"
               aria-controls="headerIssuesDropdown"
             >
-              <span>Having issues?</span>
               <svg
                 class="issues-click-icon"
                 viewBox="0 0 24 24"
@@ -72,6 +71,7 @@
                   d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"
                 />
               </svg>
+              <span>Having issues?</span>
             </button>
             <div
               class="header-issues-dropdown"
@@ -152,7 +152,7 @@
             class="header-coffee-link"
             title="Support development - Donate"
           >
-            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" />
+            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" width="14" height="14" />
             <span>Donate</span>
           </button>
           <button
@@ -655,7 +655,7 @@
 
           <div class="setting-row" id="focusModeScopeRow">
             <div class="setting-info">
-              <span class="setting-label">Focus Mode</span>
+              <span class="setting-label">Active Video Focus</span>
               <span class="setting-desc"
                 >Automatically pause other playing videos when you start playing
                 an audible video</span
@@ -664,7 +664,7 @@
             <select
               id="focusModeScope"
               class="input-select"
-              aria-label="Focus Mode"
+              aria-label="Active Video Focus"
             >
               <option value="off" selected>Default</option>
               <option value="samePage">Same Page Only</option>
@@ -727,6 +727,27 @@
                 aria-label="Mute All on Excluded Sites"
                 role="switch"
                 aria-checked="false"
+              />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Scan Feeds for Unloaded Videos</span>
+              <span class="setting-desc"
+                >Keep scrolling vertical feeds to trigger lazy-loading when
+                Next/Previous Video finds no video yet</span
+              >
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                id="feedAutoScanScroll"
+                aria-label="Scan Feeds for Unloaded Videos"
+                role="switch"
+                aria-checked="true"
+                checked
               />
               <span class="slider"></span>
             </label>
@@ -1284,8 +1305,23 @@
             <button
               type="button"
               class="theme-card active"
-              data-theme="cyberNeon"
+              data-theme="monochrome"
               aria-pressed="true"
+              aria-label="Dark Titanium (Monochrome)"
+              title="Dark Titanium (Monochrome)"
+            >
+              <div class="theme-preview monochrome" aria-hidden="true">
+                <span class="dot d1"></span>
+                <span class="dot d2"></span>
+                <span class="dot d3"></span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              class="theme-card"
+              data-theme="cyberNeon"
+              aria-pressed="false"
               aria-label="Cyber Neon"
               title="Cyber Neon"
             >
@@ -1335,21 +1371,6 @@
               title="Golden Sunset"
             >
               <div class="theme-preview golden-sunset" aria-hidden="true">
-                <span class="dot d1"></span>
-                <span class="dot d2"></span>
-                <span class="dot d3"></span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              class="theme-card"
-              data-theme="monochrome"
-              aria-pressed="false"
-              aria-label="Dark Titanium"
-              title="Dark Titanium"
-            >
-              <div class="theme-preview monochrome" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
@@ -1808,6 +1829,42 @@
         </div>
 
         
+        <div
+          class="settings-reload-tip auto-scroll-rules-tip"
+          id="autoScrollRulesTip"
+          role="note"
+          aria-label="Auto-Scroll Loop Behavior"
+        >
+          <div class="reload-tip-content">
+            <ul class="reload-tip-text auto-scroll-rules-list">
+              <li>
+                <strong>Auto-Scroll</strong> disables looping on active URLs so
+                videos advance.
+              </li>
+              <li>
+                Enabling loop manually (button or
+                <kbd class="tip-kbd" id="autoScrollLoopKeyDesc">L</kbd>) pauses
+                Auto-Scroll.
+              </li>
+            </ul>
+          </div>
+          <button
+            type="button"
+            class="tip-close-btn"
+            id="dismissAutoScrollRulesTipBtn"
+            title="Dismiss notice"
+            aria-label="Dismiss notice"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path
+                d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+                fill="currentColor"
+              />
+            </svg>
+          </button>
+        </div>
+
+        
         <div class="config-card" id="autoScrollShortsSection">
           <h2 class="card-title">Auto-Scroll</h2>
           <p class="section-desc">
@@ -1815,38 +1872,9 @@
             on short-form platforms.
           </p>
 
-          <div
-            class="auto-scroll-loop-notice"
-            role="note"
-            aria-label="Auto-Scroll Loop Behavior"
-          >
-            <div class="auto-scroll-notice-body">
-              <div class="auto-scroll-notice-title">
-                <span>Loop State &amp; Auto-Scroll Rules</span>
-              </div>
-              <ul class="auto-scroll-notice-list">
-                <li>
-                  <strong>Auto-Disables Looping:</strong> Auto-Scroll
-                  automatically disables video looping on activated URLs so
-                  videos reach the end and scroll.
-                </li>
-                <li>
-                  <strong>User Loop Pause:</strong> When loop is enabled by the
-                  user in the video (via controller loop button or
-                  <kbd class="tip-kbd" id="autoScrollLoopKeyDesc">L</kbd>),
-                  <strong>Auto-Scroll will be deactivated</strong> until loop is
-                  turned off.
-                </li>
-              </ul>
-            </div>
-          </div>
-
           <div class="setting-row">
             <div class="setting-info">
               <span class="setting-label">Enable Auto-Scroll</span>
-              <span class="setting-desc"
-                >Auto-advance when a short form video ends</span
-              >
             </div>
             <label class="switch">
               <input
@@ -1904,7 +1932,7 @@
             </button>
           </div>
           <div class="browser-access-rows">
-            <div class="browser-access-row">
+            <div class="browser-access-row" id="incognitoAccessRow">
               <span class="browser-access-label">Incognito / Private Windows</span>
               <span class="browser-access-badge" id="incognitoAccessBadge">Checking...</span>
             </div>
@@ -1967,7 +1995,7 @@
             class="header-coffee-link"
             title="Support development - Donate"
           >
-            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" />
+            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" width="14" height="14" />
             <span>Donate</span>
           </button>
         </div>
@@ -1978,7 +2006,7 @@
             <div>
               <h2 class="card-title">Links</h2>
             </div>
-            <span class="about-version-pill" id="aboutVersionTag">v1.2.2.1</span>
+            <span class="about-version-pill" id="aboutVersionTag">v1.2.2.2</span>
           </div>
           <div class="about-links-grid">
             <a
@@ -2003,7 +2031,6 @@
                 aria-haspopup="dialog"
                 aria-controls="aboutIssuesDropdown"
               >
-                <span>Having issues?</span>
                 <svg class="about-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M14 4.1 12 6"/>
                   <path d="m5.1 8-2.9-.8"/>
@@ -2011,6 +2038,7 @@
                   <path d="M7.2 2.2 8 5.1"/>
                   <path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/>
                 </svg>
+                <span>Having issues?</span>
               </button>
               <div
                 class="header-issues-dropdown"
@@ -2453,6 +2481,8 @@
                   src="icons/176696.png"
                   class="tip-icon-img badge-img"
                   alt="Tip"
+                  width="13"
+                  height="13"
                 />
                 <span>Support Development</span>
               </div>
@@ -2482,6 +2512,8 @@
                   src="icons/patreon.webp"
                   alt="Patreon"
                   class="patreon-img-logo"
+                  width="46"
+                  height="46"
                 />
               </div>
               <div class="patreon-card-info">
@@ -2493,7 +2525,7 @@
             </div>
             <div class="patreon-card-right">
               <div class="patreon-action-btn">
-                <img src="icons/patreon.webp" alt="" class="patreon-btn-icon" />
+                <img src="icons/patreon.webp" alt="" class="patreon-btn-icon" width="17" height="17" />
                 <span>Join on Patreon</span>
                 <svg
                   viewBox="0 0 24 24"
@@ -2835,6 +2867,14 @@
     <script src="dot-grid.js"></script>
     <script src="custom-select.js"></script>
     <script src="settings.js"></script>
+    <script src="content/01-constants.js"></script>
+    <script src="content/02-styles-icons.js"></script>
+    <script src="content/03-dom-utils.js"></script>
+    <script src="content/04-audio-cinema.js"></script>
+    <script src="content/05-feed-nav.js"></script>
+    <script src="content/06-controller-playback.js"></script>
+    <script src="content/07-controller-fullscreen.js"></script>
+    <script src="content/08-controller-hud.js"></script>
     <script src="content.js"></script>
   </body>
 </html>

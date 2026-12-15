@@ -84,7 +84,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     let popupSavePromise = Promise.resolve();
     function applyActiveTheme(cfg) {
         const isLight = document.documentElement.getAttribute("data-theme") === "light";
-        const themeKey = cfg && cfg.theme || "cyberNeon";
+        const themeKey = cfg && cfg.theme || "monochrome";
         let activeCol = isLight ? "#0284c7" : "#38bdf8";
         let stateCol = isLight ? "#7c3aed" : "#a855f7";
         if (themeKey === "custom") {
@@ -97,6 +97,24 @@ document.addEventListener("DOMContentLoaded", async () => {
         document.documentElement.setAttribute("data-theme-preset", themeKey);
         document.documentElement.dataset.themeInitDone = "true";
         document.documentElement.style.setProperty("--accent-cyan", activeCol);
+        {
+            let cleanHex = String(activeCol || "").replace("#", "").trim();
+            if (cleanHex.length === 3) cleanHex = cleanHex.split("").map(c => c + c).join("");
+            let glintCol = isLight ? "#334155" : "#ffffff";
+            if (cleanHex.length === 6) {
+                const cr = parseInt(cleanHex.slice(0, 2), 16);
+                const cg = parseInt(cleanHex.slice(2, 4), 16);
+                const cb = parseInt(cleanHex.slice(4, 6), 16);
+                if (!Number.isNaN(cr) && !Number.isNaN(cg) && !Number.isNaN(cb)) {
+                    const lum = (.299 * cr + .587 * cg + .114 * cb) / 255;
+                    const defaultGlintLum = isLight ? .25 : 1;
+                    if (Math.abs(lum - defaultGlintLum) < .35) {
+                        glintCol = lum >= .5 ? `color-mix(in srgb, #${cleanHex} 35%, #0f172a)` : `color-mix(in srgb, #${cleanHex} 30%, #ffffff)`;
+                    }
+                }
+            }
+            document.documentElement.style.setProperty("--title-wave-glint", glintCol);
+        }
         document.documentElement.style.setProperty("--border-focus", hexToRgba(activeCol, .4));
         document.documentElement.style.setProperty("--theme-active-glow", hexToRgba(activeCol, .35));
         document.documentElement.style.setProperty("--theme-active-color", activeCol);
