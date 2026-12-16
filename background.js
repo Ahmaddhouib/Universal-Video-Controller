@@ -1,7 +1,7 @@
 const DEFAULT_CONFIG = {
     maxSpeed: 4,
     speedJump: .25,
-    volumeJump: .1,
+    volumeJump: .05,
     favoriteSpeed: 1.5,
     superSpeed: 2.5,
     holdSpaceSpeedEnabled: true,
@@ -13,7 +13,7 @@ const DEFAULT_CONFIG = {
     theme: "monochrome",
     buttonBgColor: "#18181b",
     activeColor: "#e8e8e8",
-    buttonsColor: "#71717a",
+    buttonsColor: "#9e9e9e",
     activeStateColor: "#ffffff",
     opacity: .9,
     overlaySize: 1,

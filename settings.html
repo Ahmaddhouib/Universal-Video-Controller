@@ -348,10 +348,11 @@
               class="input-select"
               aria-label="Volume Jump Step"
             >
-              <option value="0.05">5%</option>
-              <option value="0.1" selected>10%</option>
+              <option value="0.05" selected>5%</option>
+              <option value="0.1">10%</option>
               <option value="0.15">15%</option>
               <option value="0.2">20%</option>
+              <option value="0.25">25%</option>
             </select>
           </div>
 
@@ -696,8 +697,8 @@
             <div class="setting-info">
               <span class="setting-label">Pause All on Excluded Sites</span>
               <span class="setting-desc"
-                >Allow Pause All hotkey to work on and affect excluded
-                websites</span
+                >Pause all on excluded sites and disabled tabs when triggered
+                from another active tab</span
               >
             </div>
             <label class="switch">
@@ -716,8 +717,8 @@
             <div class="setting-info">
               <span class="setting-label">Mute All on Excluded Sites</span>
               <span class="setting-desc"
-                >Allow Mute All hotkey to work on and affect excluded
-                websites</span
+                >Mute all on excluded sites and disabled tabs when triggered
+                from another active tab</span
               >
             </div>
             <label class="switch">
@@ -931,8 +932,8 @@
                     min="0.1"
                     max="16"
                     step="0.05"
-                    value="1.00"
-                    placeholder="1.00"
+                    value="1"
+                    placeholder="1"
                     aria-label="Default Speed"
                   />
                   <span>x</span>
@@ -1109,8 +1110,8 @@
                     min="0.1"
                     max="16.0"
                     step="0.05"
-                    value="1.00"
-                    placeholder="1.00"
+                    value="1"
+                    placeholder="1"
                     aria-label="Custom speed value"
                   />
                   <button id="addSiteSpeedBtn" class="btn btn-secondary btn-sm">
@@ -1403,7 +1404,7 @@
             </div>
             <div class="color-item">
               <label for="buttonsColor">Controls (Default)</label>
-              <input type="color" id="buttonsColor" value="#bae6fd" />
+              <input type="color" id="buttonsColor" value="#9e9e9e" />
             </div>
             <div class="color-item">
               <label for="activeStateColor">Active State Indicator</label>
@@ -2006,7 +2007,7 @@
             <div>
               <h2 class="card-title">Links</h2>
             </div>
-            <span class="about-version-pill" id="aboutVersionTag">v1.2.2.2</span>
+            <span class="about-version-pill" id="aboutVersionTag">v1.2.2.4</span>
           </div>
           <div class="about-links-grid">
             <a

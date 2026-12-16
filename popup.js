@@ -33,7 +33,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         monochrome: {
             buttonBgColor: "#18181b",
             activeColor: "#e8e8e8",
-            buttonsColor: "#71717a",
+            buttonsColor: "#9e9e9e",
             activeStateColor: "#ffffff"
         }
     };
@@ -809,7 +809,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const defVol = currentConfig.defaultVolume !== undefined && currentConfig.defaultVolume !== null ? currentConfig.defaultVolume : 1;
         const defPct = Math.round(defVol <= 6 ? defVol * 100 : defVol);
         if (siteSpeedInput) {
-            siteSpeedInput.placeholder = defSpd.toFixed(2);
+            siteSpeedInput.placeholder = String(Number(defSpd.toFixed(2)));
         }
         if (siteVolumeInput) {
             siteVolumeInput.max = 600;
@@ -817,7 +817,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (!currentHostname) {
             if (updateInputs) {
-                if (siteSpeedInput) siteSpeedInput.value = defSpd.toFixed(2);
+                if (siteSpeedInput) siteSpeedInput.value = String(Number(defSpd.toFixed(2)));
                 if (siteVolumeInput) siteVolumeInput.value = String(defPct);
                 lastCommittedSpeed = Math.round(defSpd * 100) / 100;
                 lastCommittedVolume = defPct;
@@ -834,13 +834,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                 speedVal = 16;
             }
             if (updateInputs || !isSpeedBusy) {
-                if (siteSpeedInput) siteSpeedInput.value = speedVal.toFixed(2);
+                if (siteSpeedInput) siteSpeedInput.value = String(Number(speedVal.toFixed(2)));
                 lastCommittedSpeed = Math.round(speedVal * 100) / 100;
             }
             if (siteSpeedSub) siteSpeedSub.textContent = `Custom: ${speedVal.toFixed(2)}x`;
         } else {
             if (updateInputs || !isSpeedBusy) {
-                if (siteSpeedInput) siteSpeedInput.value = defSpd.toFixed(2);
+                if (siteSpeedInput) siteSpeedInput.value = String(Number(defSpd.toFixed(2)));
                 lastCommittedSpeed = Math.round(defSpd * 100) / 100;
             }
             if (siteSpeedSub) siteSpeedSub.textContent = `Default: ${defSpd.toFixed(2)}x`;
@@ -1177,7 +1177,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const raw = parseFloat(siteSpeedInput.value);
             if (isNaN(raw) || raw <= 0) return;
             if (raw > 16) {
-                siteSpeedInput.value = "16.00";
+                siteSpeedInput.value = "16";
             }
             const clampedRaw = parseFloat(siteSpeedInput.value);
             const speed = Math.max(.1, Math.min(16, Math.round(clampedRaw * 100) / 100));
@@ -1261,7 +1261,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     return;
                 }
                 let speed = Math.max(.1, Math.min(16, Math.round(raw * 100) / 100));
-                siteSpeedInput.value = speed.toFixed(2);
+                siteSpeedInput.value = String(Number(speed.toFixed(2)));
                 const maxSpd = getPopupMaxSpeed();
                 if (speed > maxSpd) {
                     speedPromptActive = true;
@@ -1270,14 +1270,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                     speedPromptActive = false;
                     if (proceed) {
                         currentConfig.maxSpeed = targetMax;
-                        siteSpeedInput.value = speed.toFixed(2);
+                        siteSpeedInput.value = String(Number(speed.toFixed(2)));
                         lastCommittedSpeed = speed;
                         dispatchLiveSpeed(speed);
                         await saveSiteSpeed(speed, true, targetMax);
                         showPopupToast(`Maximum Speed raised to ${targetMax.toFixed(2)}x`);
                     } else {
                         speed = maxSpd;
-                        siteSpeedInput.value = maxSpd.toFixed(2);
+                        siteSpeedInput.value = String(Number(maxSpd.toFixed(2)));
                         lastCommittedSpeed = maxSpd;
                         dispatchLiveSpeed(maxSpd);
                         await saveSiteSpeed(maxSpd, true);

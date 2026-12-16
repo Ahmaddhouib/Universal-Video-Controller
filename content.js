@@ -120,6 +120,34 @@
     let autoReactivateEndTime = 0;
     let selfWriteInProgress = false;
     let isGloballyHidden = false;
+    let _arenaDidHide = false;
+    if (typeof window !== "undefined" && (window.location.protocol === "chrome-extension:" || window.location.protocol === "moz-extension:")) {
+        window.addEventListener("__gvc_arena_hide__", ev => {
+            const wantHide = !!(ev && ev.detail && ev.detail.hide);
+            if (wantHide) {
+                if (!isGloballyHidden) {
+                    _arenaDidHide = true;
+                    isGloballyHidden = true;
+                    if (activeHoveredCtrl) {
+                        activeHoveredCtrl.setHovered(false);
+                        activeHoveredCtrl = null;
+                    }
+                    activeControllers.forEach(ctrl => {
+                        if (ctrl) {
+                            ctrl.setHovered(false);
+                            ctrl.updateVisibility();
+                        }
+                    });
+                }
+            } else if (_arenaDidHide) {
+                _arenaDidHide = false;
+                isGloballyHidden = false;
+                activeControllers.forEach(ctrl => {
+                    if (ctrl) ctrl.updateVisibility();
+                });
+            }
+        });
+    }
     let isControlsForcedGlobal = null;
     let isControlsBarPinnedGlobal = false;
     let hideRestoreTimer = null;
@@ -166,6 +194,15 @@
         if (lastClientX >= 0 && lastClientY >= 0) {
             const el = document.elementFromPoint(lastClientX, lastClientY);
             if (el && el.tagName === "IFRAME" && (knownVideoIframes.has(el) || el === fsEl)) return el;
+            for (const iframe of knownVideoIframes) {
+                if (!iframe || !iframe.isConnected) continue;
+                try {
+                    const r = iframe.getBoundingClientRect();
+                    if (r && r.width >= 40 && r.height >= 40 && lastClientX >= r.left - 14 && lastClientX <= r.right + 14 && lastClientY >= r.top - 14 && lastClientY <= r.bottom + 14) {
+                        return iframe;
+                    }
+                } catch (_) {}
+            }
         }
         if (knownVideoIframes.size === 1) {
             const candidate = knownVideoIframes.values().next().value;
@@ -2213,7 +2250,7 @@
                 if (!msg) return;
                 if (msg.type === "muteAllVideosInFrame") {
                     const allowExcluded = currentConfig.muteAllIncludeExcluded !== undefined ? currentConfig.muteAllIncludeExcluded === true : currentConfig.globalActionsIncludeExcluded === true;
-                    if (!isTabPaused && (!isDomainExcluded() || allowExcluded)) {
+                    if (!isTabPaused && !isDomainExcluded() || allowExcluded) {
                         activeControllers.forEach(ctrl => {
                             if (ctrl && ctrl.video && ctrl.video.isConnected && !ctrl.video.muted) {
                                 try {
@@ -2250,7 +2287,7 @@
                     return;
                 } else if (msg.type === "pauseAllVideosInFrame") {
                     const allowExcluded = currentConfig.pauseAllIncludeExcluded !== undefined ? currentConfig.pauseAllIncludeExcluded === true : currentConfig.globalActionsIncludeExcluded === true;
-                    if (!isTabPaused && (!isDomainExcluded() || allowExcluded)) {
+                    if (!isTabPaused && !isDomainExcluded() || allowExcluded) {
                         const bypassAndPause = media => {
                             try {
                                 if (media.dataset) media.dataset.gvcBypassPause = "1";
@@ -4114,6 +4151,15 @@
                     this.didDrag = false;
                     return;
                 }
+                const spinClass = this.isSubControlsVisible ? "omni-tri-spin-ccw" : "omni-tri-spin-cw";
+                this.minBubble.classList.remove("omni-tri-spin-cw", "omni-tri-spin-ccw");
+                void this.minBubble.offsetWidth;
+                this.minBubble.classList.add(spinClass);
+                if (this._triFlipTimer) clearTimeout(this._triFlipTimer);
+                this._triFlipTimer = setTimeout(() => {
+                    this._triFlipTimer = null;
+                    if (this.minBubble) this.minBubble.classList.remove("omni-tri-spin-cw", "omni-tri-spin-ccw");
+                }, 360);
                 this.toggleSubControls();
             });
             this._boundOutsideClick = e => {
@@ -5547,7 +5593,7 @@
                     dragMoveRaf = requestAnimationFrame(flushDragPosition);
                 }
             };
-            const stopDrag = () => {
+            const stopDrag = upEvt => {
                 if (dragMoveRaf) {
                     cancelAnimationFrame(dragMoveRaf);
                     dragMoveRaf = 0;
@@ -5557,13 +5603,29 @@
                 this.isDragging = false;
                 setGlobalDragCursor(false);
                 this.updatePosition();
-                const stillOverCtrl = typeof lastClientX === "number" && lastClientX >= 0 && typeof lastClientY === "number" && lastClientY >= 0 && typeof this.isPointOverController === "function" ? this.isPointOverController(lastClientX, lastClientY) : true;
+                const isBlurEnd = !!(upEvt && upEvt.type === "blur");
+                const ptX = upEvt && typeof upEvt.clientX === "number" ? upEvt.clientX : lastClientX;
+                const ptY = upEvt && typeof upEvt.clientY === "number" ? upEvt.clientY : lastClientY;
+                const hasPt = !isBlurEnd && typeof ptX === "number" && ptX >= 0 && typeof ptY === "number" && ptY >= 0;
+                const stillOverCtrl = hasPt && typeof this.isPointOverController === "function" ? this.isPointOverController(ptX, ptY) : false;
+                let stillOverVideo = false;
+                if (hasPt && this.video && this.video.isConnected) {
+                    try {
+                        const vr = this.video.getBoundingClientRect();
+                        if (vr && vr.width > 0 && vr.height > 0) {
+                            stillOverVideo = ptX >= vr.left && ptX <= vr.right && ptY >= vr.top && ptY <= vr.bottom;
+                        }
+                    } catch (e) {}
+                }
                 this.isPointerOverController = stillOverCtrl;
                 this.isHovering = stillOverCtrl;
                 if (!stillOverCtrl) {
                     this.isMinBubbleHovered = false;
                     this.isSubControlsHovered = false;
-                    if (currentConfig.controlsTrigger === "hover") {
+                    if (!stillOverVideo) {
+                        if (activeHoveredCtrl === this) activeHoveredCtrl = null;
+                        this.setHovered(false);
+                    } else if (currentConfig.controlsTrigger === "hover") {
                         this.onSubControlsHoverLeave();
                     } else if (this.isHovered && this.isSubControlsVisible) {
                         this.scheduleButtonsAutoHide();
@@ -6470,11 +6532,11 @@
                 break;
 
               case "volUp":
-                this.adjustVolume(currentConfig.volumeJump || .1);
+                this.adjustVolume(currentConfig.volumeJump || .05);
                 break;
 
               case "volDown":
-                this.adjustVolume(-(currentConfig.volumeJump || .1));
+                this.adjustVolume(-(currentConfig.volumeJump || .05));
                 break;
 
               case "spdUp":
@@ -7694,7 +7756,7 @@
             const direction = wheelDeltaAccumulator < 0 ? 1 : -1;
             wheelDeltaAccumulator = 0;
             if (action === "volume") {
-                const jump = currentConfig.volumeJump || .1;
+                const jump = currentConfig.volumeJump || .05;
                 targetCtrl.adjustVolume(direction > 0 ? jump : -jump);
             } else if (action === "speed") {
                 const jump = currentConfig.speedJump || .25;
@@ -8398,6 +8460,20 @@
             scanVideos();
             targetController = getActiveTargetController();
         }
+        if (targetController && knownVideoIframes.size > 0) {
+            const directTopCtrl = lastClientX >= 0 && lastClientY >= 0 ? findControllerUnderPointer(lastClientX, lastClientY) : null;
+            if (!directTopCtrl) {
+                const hoveredIframe = findTargetVideoIframe();
+                if (hoveredIframe && lastClientX >= 0 && lastClientY >= 0) {
+                    try {
+                        const ir = hoveredIframe.getBoundingClientRect();
+                        if (ir && ir.width >= 40 && ir.height >= 40 && lastClientX >= ir.left - 14 && lastClientX <= ir.right + 14 && lastClientY >= ir.top - 14 && lastClientY <= ir.bottom + 14) {
+                            targetController = null;
+                        }
+                    } catch (_) {}
+                }
+            }
+        }
         if (!targetController || !targetController.video) {
             const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
             if (fsEl && fsEl !== document.documentElement && fsEl !== document.body) {
@@ -8578,12 +8654,12 @@
 
           case "volumeUp":
             isGlobalKeyReverse = false;
-            targetController.adjustVolume(currentConfig.volumeJump || .1);
+            targetController.adjustVolume(currentConfig.volumeJump || .05);
             break;
 
           case "volumeDown":
             isGlobalKeyReverse = true;
-            targetController.adjustVolume(-(currentConfig.volumeJump || .1));
+            targetController.adjustVolume(-(currentConfig.volumeJump || .05));
             break;
 
           case "toggleMute":

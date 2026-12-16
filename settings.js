@@ -33,7 +33,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         monochrome: {
             buttonBgColor: "#18181b",
             activeColor: "#e8e8e8",
-            buttonsColor: "#71717a",
+            buttonsColor: "#9e9e9e",
             activeStateColor: "#ffffff"
         }
     };
@@ -1556,7 +1556,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const sj = cfg.speedJump !== undefined && cfg.speedJump !== null ? String(cfg.speedJump) : "0.25";
             speedJumpSelect.value = sj === "1.0" || sj === "1.00" ? "1" : sj;
         }
-        if (shouldUpdate(volumeJumpSelect)) volumeJumpSelect.value = cfg.volumeJump || "0.1";
+        if (shouldUpdate(volumeJumpSelect)) volumeJumpSelect.value = cfg.volumeJump || "0.05";
         committedMaxSpeed = cfg.maxSpeed !== undefined ? clampNumber(cfg.maxSpeed, 2, 16, 4) : 4;
         if (shouldUpdate(maxSpeedInput)) maxSpeedInput.value = committedMaxSpeed;
         if (shouldUpdate(favoriteSpeedInput)) favoriteSpeedInput.value = clampNumber(cfg.favoriteSpeed, .1, 16, 1.5);
@@ -1615,7 +1615,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             defaultSpeedEnabledSwitch.checked = cfg.defaultSpeedEnabled !== undefined ? !!cfg.defaultSpeedEnabled : cfg.defaultSpeed !== undefined && Math.abs(Number(cfg.defaultSpeed) - 1) > .01;
         }
         if (shouldUpdate(defaultSpeedInput)) {
-            defaultSpeedInput.value = clampNumber(cfg.defaultSpeed, .1, 16, 1).toFixed(2);
+            defaultSpeedInput.value = String(Number(clampNumber(cfg.defaultSpeed, .1, 16, 1).toFixed(2)));
         }
         updateDefaultSpeedOverrideState();
         if (shouldUpdate(defaultVolumeEnabledSwitch)) {
@@ -2523,6 +2523,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         }
                         isDragging = true;
                         item.classList.add("is-dragging");
+                        document.documentElement.classList.add("is-dragging-video-ctrl");
                     }
                     const prev = item.previousElementSibling;
                     if (prev && prev.classList.contains("video-control-item") && isItemEnabled(prev) === draggedEnabled) {
@@ -2547,6 +2548,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     if (upEv && typeof upEv.pointerId === "number" && upEv.pointerId !== pointerId) return;
                     if (dragEnded) return;
                     dragEnded = true;
+                    document.documentElement.classList.remove("is-dragging-video-ctrl");
                     if (hasCapture && videoControlsListEl) {
                         try {
                             if (!videoControlsListEl.hasPointerCapture || videoControlsListEl.hasPointerCapture(pointerId)) {
@@ -2643,13 +2645,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             const rawSpeed = parseFloat(newSiteSpeedValue.value);
             const speed = Math.max(.1, Math.min(16, isNaN(rawSpeed) ? 1 : Math.round(rawSpeed * 100) / 100));
             if (!ensureMaxSpeedForValue(speed, `site speed rule for ${domain}`)) {
-                newSiteSpeedValue.value = getEffectiveMaxSpeed().toFixed(2);
+                newSiteSpeedValue.value = String(Number(getEffectiveMaxSpeed().toFixed(2)));
                 return;
             }
             siteSpeeds[domain] = speed;
             renderSiteSpeeds();
             newSiteSpeedDomain.value = "";
-            newSiteSpeedValue.value = "1.00";
+            newSiteSpeedValue.value = "1";
             triggerAutoSave();
         });
     }
@@ -2657,7 +2659,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         newSiteSpeedValue.addEventListener("input", () => {
             const raw = parseFloat(newSiteSpeedValue.value);
             if (!isNaN(raw) && raw > 16) {
-                newSiteSpeedValue.value = "16.00";
+                newSiteSpeedValue.value = "16";
             }
         });
     }
@@ -3106,7 +3108,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             volumeJump: {
                 min: .01,
                 max: 1,
-                def: .1,
+                def: .05,
                 int: false
             },
             opacity: {
@@ -3201,7 +3203,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             buttonsColor: buttonsColorInput ? buttonsColorInput.value : latestConfig.buttonsColor || "#bae6fd",
             activeStateColor: activeStateColorInput ? activeStateColorInput.value : latestConfig.activeStateColor || "#a855f7",
             speedJump: speedJumpSelect ? clampNumber(speedJumpSelect.value, .05, 2, .25) : clampNumber(latestConfig.speedJump, .05, 2, .25),
-            volumeJump: volumeJumpSelect ? clampNumber(volumeJumpSelect.value, .01, 1, .1) : clampNumber(latestConfig.volumeJump, .01, 1, .1),
+            volumeJump: volumeJumpSelect ? clampNumber(volumeJumpSelect.value, .01, 1, .05) : clampNumber(latestConfig.volumeJump, .01, 1, .05),
             maxSpeed: maxSpeedInput ? clampNumber(maxSpeedInput.value, 2, 16, 4) : clampNumber(latestConfig.maxSpeed, 2, 16, 4),
             favoriteSpeed: favoriteSpeedInput ? clampNumber(favoriteSpeedInput.value, .1, 16, 1.5) : clampNumber(latestConfig.favoriteSpeed, .1, 16, 1.5),
             superSpeed: superSpeedInput ? clampNumber(superSpeedInput.value, .1, 16, 2.5) : clampNumber(latestConfig.superSpeed, .1, 16, 2.5),
@@ -3515,7 +3517,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     val = getEffectiveMaxSpeed();
                 }
             }
-            defaultSpeedInput.value = val.toFixed(2);
+            defaultSpeedInput.value = String(Number(val.toFixed(2)));
             scheduleAutoSave(200, `Default Video Speed set to ${val.toFixed(2)}x`);
         };
         defaultSpeedInput.addEventListener("blur", handleDefaultSpeedCommit);
@@ -3715,7 +3717,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     maxSpeedInput.value = prevMax;
                     return;
                 }
-                if (hasHigherDefault) defaultSpeedInput.value = newMax.toFixed(2);
+                if (hasHigherDefault) defaultSpeedInput.value = String(Number(newMax.toFixed(2)));
                 if (hasHigherFav) favoriteSpeedInput.value = newMax;
                 if (hasHigherSuper) superSpeedInput.value = newMax;
                 if (hasHigherBoost) holdSpaceSpeedInput.value = newMax;
@@ -5407,6 +5409,832 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (aboutIssuesEmailLink) {
         aboutIssuesEmailLink.addEventListener("click", () => copyAboutEmail());
     }
+    (() => {
+        let rogueActive = false;
+        let spamClicks = [];
+        let summonStreak = 0;
+        let sessionSummonCount = 0;
+        let recentAngryHistory = [];
+        let bossMaxHp = 3;
+        let playerBaseMaxHp = 9;
+        let lastSummonAt = 0;
+        const SPAM_THRESHOLD = 7;
+        const SPAM_WINDOW_MS = 2400;
+        const STREAK_RESET_MS = 6e4;
+        const TROPHY_KEY = "gvc_issues_easter_trophy";
+        const TOTAL_SUMMONS_KEY = "gvc_issues_easter_count";
+        function applyEasterTrophy() {
+            [ headerIssuesBtn, aboutIssuesBtn ].forEach(btn => {
+                if (!btn) return;
+                btn.title = "You know what you did.";
+                if (btn.querySelector(".rogue-trophy-emoji")) return;
+                const badge = document.createElement("span");
+                badge.className = "rogue-trophy-emoji";
+                badge.textContent = "😂";
+                badge.title = "You know what you did.";
+                badge.style.marginLeft = "2px";
+                badge.style.fontSize = "12px";
+                badge.style.lineHeight = "1";
+                btn.appendChild(badge);
+            });
+        }
+        try {
+            if (localStorage.getItem(TROPHY_KEY) === "1") {
+                applyEasterTrophy();
+            }
+        } catch (e) {}
+        function pickVisibleDonateBtn(originY) {
+            const candidates = [ document.getElementById("openTipModalBtn"), document.getElementById("openTipModalBottomBtn") ].filter(Boolean);
+            let best = null;
+            let bestScore = Infinity;
+            const vh = window.innerHeight || 800;
+            for (const el of candidates) {
+                const r = el.getBoundingClientRect();
+                if (r.width === 0 || r.height === 0) continue;
+                const inView = r.bottom > 0 && r.top < vh;
+                const dist = Math.abs(r.top + r.height / 2 - originY);
+                const score = (inView ? 0 : 1e4) + dist;
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = el;
+                }
+            }
+            return best;
+        }
+        function launchRogueIssuesCursor(btnEl) {
+            if (rogueActive || !btnEl) return;
+            if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+            const origSvg = btnEl.querySelector("svg");
+            if (!origSvg) return;
+            const setArenaHidden = hide => {
+                document.documentElement.classList.toggle("rogue-arena-mode", hide);
+                const pv = document.getElementById("previewVideo");
+                if (pv) pv.style.visibility = hide ? "hidden" : "";
+                window.dispatchEvent(new CustomEvent("__gvc_arena_hide__", {
+                    detail: {
+                        hide: hide
+                    }
+                }));
+            };
+            rogueActive = true;
+            closeIssuesDropdown();
+            closeAboutIssuesDropdown();
+            setArenaHidden(true);
+            const startRect = origSvg.getBoundingClientRect();
+            const clone = origSvg.cloneNode(true);
+            clone.setAttribute("class", "rogue-issues-cursor");
+            document.body.appendChild(clone);
+            origSvg.style.opacity = "0";
+            let x = startRect.left;
+            let y = startRect.top;
+            let vx = (Math.random() > .5 ? 1 : -1) * (3.5 + Math.random() * 2);
+            let vy = -4.5 - Math.random() * 2;
+            let mouseX = startRect.left + startRect.width / 2;
+            let mouseY = startRect.top + startRect.height / 2;
+            let pointerInsideWindow = true;
+            let lastMouseMoveAt = performance.now();
+            const t0 = performance.now();
+            let popped = false;
+            let isDed = false;
+            let isPlayerDefeated = false;
+            let playerDefeatedAt = 0;
+            let donateSpamCount = 0;
+            let lastDonateSpamAt = 0;
+            let dedStartAt = 0;
+            let dedBubble = null;
+            let arenaHudPill = null;
+            let arenaCloseBtn = null;
+            const currentBossMaxHp = bossMaxHp;
+            let angryHp = currentBossMaxHp;
+            const playerMaxHp = playerBaseMaxHp;
+            let playerHp = playerMaxHp;
+            const updateArenaHud = () => {
+                if (!arenaHudPill || !isAttackMode) return;
+                arenaHudPill.textContent = `You ${Math.max(0, playerHp)}/${playerMaxHp}  ·  Boss ${Math.max(0, angryHp)}/${currentBossMaxHp}`;
+            };
+            const quitArena = () => {
+                popped = true;
+                removeInputGuards();
+                updateRogueGridPointer(0, 0, false);
+                clone.remove();
+                restoreButtonUI();
+                rogueActive = false;
+            };
+            const blockPageClick = ev => {
+                if (!ev.isTrusted) return;
+                if (arenaCloseBtn && arenaCloseBtn.contains(ev.target)) return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation();
+            };
+            const onEscapeQuit = ev => {
+                if (ev.key !== "Escape") return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation();
+                quitArena();
+            };
+            const removeInputGuards = () => {
+                window.removeEventListener("pointermove", onPointerMove);
+                document.removeEventListener("mouseleave", onPointerOut);
+                window.removeEventListener("blur", onPointerOut);
+                window.removeEventListener("pointerdown", onCatchClick, true);
+                window.removeEventListener("mousedown", blockPageClick, true);
+                window.removeEventListener("click", blockPageClick, true);
+                window.removeEventListener("keydown", onEscapeQuit, true);
+            };
+            const restoreButtonUI = () => {
+                setArenaHidden(false);
+                origSvg.style.opacity = "";
+                if (donateBtn) donateBtn.classList.remove("rogue-donate-tap");
+                if (dedBubble) {
+                    dedBubble.remove();
+                    dedBubble = null;
+                }
+                if (arenaHudPill) {
+                    arenaHudPill.remove();
+                    arenaHudPill = null;
+                }
+                if (arenaCloseBtn) {
+                    arenaCloseBtn.remove();
+                    arenaCloseBtn = null;
+                }
+            };
+            const startDedSequence = () => {
+                if (isDed || popped) return;
+                isDed = true;
+                dedStartAt = performance.now();
+                removeInputGuards();
+                updateRogueGridPointer(0, 0, false);
+                clone.classList.remove("is-angry", "is-hit");
+                clone.classList.add("is-ded");
+                if (arenaHudPill) arenaHudPill.textContent = `0/${currentBossMaxHp}`;
+                spawnPopBurst(x + 11, y + 11, 10, false);
+                dedBubble = document.createElement("div");
+                dedBubble.className = "rogue-ded-bubble";
+                dedBubble.textContent = "I'm ded";
+                document.body.appendChild(dedBubble);
+                vx = (Math.random() - .5) * 3;
+                vy = -4.5;
+                summonStreak = 0;
+                bossMaxHp = Math.min(999, bossMaxHp * 2);
+                playerBaseMaxHp += 3;
+            };
+            const popAndFinish = () => {
+                if (popped || isDed) return;
+                popped = true;
+                removeInputGuards();
+                setArenaHidden(false);
+                if (arenaHudPill) {
+                    arenaHudPill.remove();
+                    arenaHudPill = null;
+                }
+                if (arenaCloseBtn) {
+                    arenaCloseBtn.remove();
+                    arenaCloseBtn = null;
+                }
+                updateRogueGridPointer(0, 0, false);
+                spawnPopBurst(x + 11, y + 11, 12, false);
+                clone.remove();
+                if (!isAttackMode && Math.random() < .01) {
+                    const tipBtn = donateBtn || pickVisibleDonateBtn(y);
+                    if (tipBtn) setTimeout(() => tipBtn.click(), 220);
+                }
+                setTimeout(() => {
+                    restoreButtonUI();
+                    rogueActive = false;
+                }, 520);
+            };
+            const onCatchClick = ev => {
+                if (popped || isDed || isPlayerDefeated || !ev.isTrusted) return;
+                if (arenaCloseBtn && arenaCloseBtn.contains(ev.target)) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    ev.stopImmediatePropagation();
+                    quitArena();
+                    return;
+                }
+                ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation();
+                if (ev.button !== 0 || performance.now() - t0 < 500) return;
+                const cx = x + 11;
+                const cy = y + 11;
+                if (Math.hypot(ev.clientX - cx, ev.clientY - cy) <= 30) {
+                    if (isAttackMode) {
+                        angryHp -= 1;
+                        updateArenaHud(0);
+                        if (angryHp <= 0) {
+                            startDedSequence();
+                        } else {
+                            spawnPopBurst(cx, cy, 8, true);
+                            clone.classList.add("is-hit");
+                            setTimeout(() => clone.classList.remove("is-hit"), 120);
+                            const kdx = cx - ev.clientX || Math.random() - .5;
+                            const kdy = cy - ev.clientY || -1;
+                            const kdist = Math.hypot(kdx, kdy) || 1;
+                            vx = kdx / kdist * 14;
+                            vy = kdy / kdist * 14;
+                        }
+                    } else {
+                        popAndFinish();
+                    }
+                } else {
+                    triggerGridRipple(ev.clientX, ev.clientY, 155, .9);
+                }
+            };
+            const onPointerMove = ev => {
+                const innerW = document.documentElement.clientWidth || window.innerWidth || 1e3;
+                const innerH = document.documentElement.clientHeight || window.innerHeight || 700;
+                mouseX = ev.clientX;
+                mouseY = ev.clientY;
+                pointerInsideWindow = ev.clientX >= 0 && ev.clientX < innerW - 2 && ev.clientY >= 0 && ev.clientY < innerH - 2;
+                lastMouseMoveAt = performance.now();
+            };
+            const onPointerOut = () => {
+                pointerInsideWindow = false;
+            };
+            window.addEventListener("pointermove", onPointerMove, {
+                passive: true
+            });
+            document.addEventListener("mouseleave", onPointerOut, {
+                passive: true
+            });
+            window.addEventListener("blur", onPointerOut, {
+                passive: true
+            });
+            window.addEventListener("pointerdown", onCatchClick, true);
+            window.addEventListener("mousedown", blockPageClick, true);
+            window.addEventListener("click", blockPageClick, true);
+            window.addEventListener("keydown", onEscapeQuit, true);
+            let donateBtn = null;
+            let donatePicked = false;
+            const nowWall = Date.now();
+            if (nowWall - lastSummonAt > STREAK_RESET_MS) {
+                summonStreak = 0;
+            }
+            sessionSummonCount += 1;
+            try {
+                const totalSummons = (parseInt(localStorage.getItem(TOTAL_SUMMONS_KEY) || "0", 10) || 0) + 1;
+                localStorage.setItem(TOTAL_SUMMONS_KEY, String(totalSummons));
+                if (totalSummons >= 5) {
+                    localStorage.setItem(TROPHY_KEY, "1");
+                    applyEasterTrophy();
+                }
+            } catch (e) {}
+            const hadRecentAngry = recentAngryHistory.slice(-3).some(Boolean);
+            const isPityAngry = sessionSummonCount % 4 === 0 && !hadRecentAngry;
+            const attackChance = isPityAngry ? 1 : Math.min(1, .05 + summonStreak * .05);
+            const isAttackMode = Math.random() < attackChance;
+            recentAngryHistory.push(isAttackMode);
+            if (recentAngryHistory.length > 3) recentAngryHistory.shift();
+            const shouldTapDonate = !isAttackMode && Math.random() < .75;
+            arenaCloseBtn = document.createElement("button");
+            arenaCloseBtn.type = "button";
+            arenaCloseBtn.className = "rogue-arena-close";
+            arenaCloseBtn.title = "Exit (Esc)";
+            arenaCloseBtn.setAttribute("aria-label", "Exit");
+            const closeSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            closeSvg.setAttribute("viewBox", "0 0 24 24");
+            closeSvg.setAttribute("width", "16");
+            closeSvg.setAttribute("height", "16");
+            closeSvg.setAttribute("aria-hidden", "true");
+            const closePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            closePath.setAttribute("d", "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z");
+            closePath.setAttribute("fill", "currentColor");
+            closeSvg.appendChild(closePath);
+            arenaCloseBtn.appendChild(closeSvg);
+            arenaCloseBtn.addEventListener("click", ev => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                quitArena();
+            });
+            document.body.appendChild(arenaCloseBtn);
+            if (isAttackMode) {
+                arenaHudPill = document.createElement("div");
+                arenaHudPill.className = "rogue-arena-hud is-angry";
+                document.body.appendChild(arenaHudPill);
+                clone.classList.add("is-angry");
+                updateArenaHud();
+            }
+            let fleeMs = Math.min(3e4, 1e4 + summonStreak * 1e3);
+            summonStreak += 1;
+            lastSummonAt = nowWall;
+            const TAP_MS = 1100;
+            const RETURN_MS = 480;
+            let tapped1 = false;
+            let tapped2 = false;
+            let retStartX = x;
+            let retStartY = y;
+            let retInited = false;
+            let cornerStress = 0;
+            let lastBounceRippleAt = 0;
+            let lastBiteAt = 0;
+            let lastWallSlamAt = 0;
+            let wanderTargetX = (window.innerWidth || 1e3) * .5;
+            let wanderTargetY = (window.innerHeight || 700) * .5;
+            let wanderNextPickAt = 0;
+            let wanderPace = 7;
+            const triggerGridRipple = (rx, ry, maxRadius = 150, strength = .85) => {
+                window.dispatchEvent(new CustomEvent("gvc-dot-grid-ripple", {
+                    detail: {
+                        x: rx,
+                        y: ry,
+                        maxRadius: maxRadius,
+                        strength: strength
+                    }
+                }));
+            };
+            const updateRogueGridPointer = (rx, ry, active, angry = false) => {
+                window.dispatchEvent(new CustomEvent("gvc-dot-grid-rogue", {
+                    detail: {
+                        x: rx,
+                        y: ry,
+                        active: active,
+                        angry: angry
+                    }
+                }));
+            };
+            const spawnPopBurst = (px, py, count = 12, angry = false) => {
+                triggerGridRipple(px, py, 240, 1.25);
+                setTimeout(() => triggerGridRipple(px, py, 190, .9), 90);
+                for (let i = 0; i < count; i++) {
+                    const spark = document.createElement("div");
+                    spark.className = angry ? "rogue-pop-spark is-angry" : "rogue-pop-spark";
+                    const angle = Math.PI * 2 * i / count + (Math.random() - .5) * .35;
+                    const speed = 42 + Math.random() * 54;
+                    const dx = Math.cos(angle) * speed;
+                    const dy = Math.sin(angle) * speed;
+                    const size = 4 + Math.random() * 4;
+                    spark.style.width = `${size.toFixed(1)}px`;
+                    spark.style.height = `${size.toFixed(1)}px`;
+                    spark.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) scale(1)`;
+                    spark.style.opacity = "1";
+                    spark.style.transition = "transform 0.52s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.52s ease-out";
+                    document.body.appendChild(spark);
+                    requestAnimationFrame(() => {
+                        spark.style.transform = `translate3d(${(px + dx).toFixed(1)}px, ${(py + dy).toFixed(1)}px, 0) scale(0.15)`;
+                        spark.style.opacity = "0";
+                    });
+                    setTimeout(() => spark.remove(), 560);
+                }
+            };
+            const pulseDonate = () => {
+                if (!donateBtn) return;
+                donateBtn.classList.remove("rogue-donate-tap");
+                void donateBtn.offsetWidth;
+                donateBtn.classList.add("rogue-donate-tap");
+                const dr = donateBtn.getBoundingClientRect();
+                triggerGridRipple(dr.left + dr.width * .5, dr.top + dr.height * .5, 165, 1);
+            };
+            function step(now) {
+                if (popped) return;
+                const elapsed = now - t0;
+                const vw = document.documentElement.clientWidth || window.innerWidth || 1e3;
+                const vh = document.documentElement.clientHeight || window.innerHeight || 700;
+                let scale = 1;
+                let rot = 0;
+                if (isDed) {
+                    const dedElapsed = now - dedStartAt;
+                    const floorY = vh - 30;
+                    if (y < floorY || vy < 0) {
+                        vy += .55;
+                        x = Math.max(18, Math.min(vw - 38, x + vx));
+                        y += vy;
+                        if (y >= floorY) {
+                            y = floorY;
+                            vy = Math.abs(vy) > 3.2 ? -vy * .36 : 0;
+                            vx *= .6;
+                        }
+                    }
+                    const fadeOut = dedElapsed > 4e3 ? Math.max(0, 1 - (dedElapsed - 4e3) / 500) : 1;
+                    clone.style.opacity = String((.72 * fadeOut).toFixed(2));
+                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(180deg) scale(1.05)`;
+                    if (dedBubble) {
+                        const bx = Math.max(12, Math.min(vw - 74, x - 16));
+                        const by = Math.max(12, y - 30);
+                        dedBubble.style.opacity = String(fadeOut.toFixed(2));
+                        dedBubble.style.transform = `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0)`;
+                    }
+                    if (dedElapsed >= 4500) {
+                        clone.remove();
+                        restoreButtonUI();
+                        rogueActive = false;
+                        return;
+                    }
+                    requestAnimationFrame(step);
+                    return;
+                }
+                if (isPlayerDefeated) {
+                    const defElapsed = now - playerDefeatedAt;
+                    const SPAM_TOTAL_MS = 1800;
+                    if (defElapsed < SPAM_TOTAL_MS && donateBtn) {
+                        const dr = donateBtn.getBoundingClientRect();
+                        const tx = dr.left + dr.width * .52;
+                        const ty = dr.top + dr.height * .5;
+                        x += (tx - x) * .25;
+                        y += (ty - y) * .25;
+                        const nearDonate = Math.hypot(tx - x, ty - y) < 28;
+                        if (nearDonate && donateSpamCount < 6 && now - lastDonateSpamAt > 210) {
+                            lastDonateSpamAt = now;
+                            donateSpamCount += 1;
+                            pulseDonate();
+                            if (donateSpamCount === 6 && Math.random() < .01) {
+                                donateBtn.click();
+                            }
+                        }
+                        const squish = now - lastDonateSpamAt < 90 ? .78 : 1.18;
+                        updateRogueGridPointer(x + 11, y + 11, true, true);
+                        clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(-10deg) scale(${squish.toFixed(2)})`;
+                        requestAnimationFrame(step);
+                        return;
+                    }
+                    if (!retInited) {
+                        retInited = true;
+                        retStartX = x;
+                        retStartY = y;
+                        clone.classList.remove("is-angry");
+                    }
+                    const rt = Math.min(1, (defElapsed - (donateBtn ? SPAM_TOTAL_MS : 0)) / RETURN_MS);
+                    const ease = 1 - Math.pow(1 - rt, 3);
+                    const homeRect = origSvg.getBoundingClientRect();
+                    x = retStartX + (homeRect.left - retStartX) * ease;
+                    y = retStartY + (homeRect.top - retStartY) * ease;
+                    updateRogueGridPointer(x + 11, y + 11, true, false);
+                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${((1 - ease) * -12).toFixed(1)}deg) scale(${(1.12 - .12 * ease).toFixed(2)})`;
+                    if (rt >= 1) {
+                        updateRogueGridPointer(0, 0, false);
+                        clone.remove();
+                        restoreButtonUI();
+                        rogueActive = false;
+                        return;
+                    }
+                    requestAnimationFrame(step);
+                    return;
+                }
+                if (!isAttackMode && elapsed >= fleeMs) {
+                    clone.classList.remove("is-angry");
+                    setArenaHidden(false);
+                    if (arenaHudPill) {
+                        arenaHudPill.remove();
+                        arenaHudPill = null;
+                    }
+                    if (arenaCloseBtn) {
+                        arenaCloseBtn.remove();
+                        arenaCloseBtn = null;
+                    }
+                    if (shouldTapDonate && !donatePicked) {
+                        donatePicked = true;
+                        donateBtn = pickVisibleDonateBtn(y);
+                    }
+                }
+                if (isAttackMode) {
+                    const parkedAtEdge = (mouseX <= 26 || mouseX >= vw - 26 || mouseY <= 26 || mouseY >= vh - 26) && now - lastMouseMoveAt > 250;
+                    const targetX = !pointerInsideWindow || parkedAtEdge ? vw * .5 : mouseX;
+                    const targetY = !pointerInsideWindow || parkedAtEdge ? vh * .5 : mouseY;
+                    const isStalkingCenter = !pointerInsideWindow || parkedAtEdge;
+                    const dx = targetX - (x + 11);
+                    const dy = targetY - (y + 11);
+                    const dist = Math.hypot(dx, dy) || 1;
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+                    const cycleT = elapsed % 3500;
+                    const isDirectLunge = !isStalkingCenter && cycleT >= 3e3;
+                    if (isStalkingCenter) {
+                        const safePad = 95;
+                        const reached = Math.hypot(wanderTargetX - x, wanderTargetY - y) < 38;
+                        if (now >= wanderNextPickAt || reached) {
+                            const modeRoll = Math.random();
+                            if (modeRoll < .22) {
+                                wanderTargetX = x + (Math.random() - .5) * 28;
+                                wanderTargetY = y + (Math.random() - .5) * 28;
+                                wanderPace = 2.5;
+                                wanderNextPickAt = now + 380 + Math.random() * 480;
+                            } else if (modeRoll < .62) {
+                                wanderTargetX = safePad + Math.random() * Math.max(80, vw - safePad * 2);
+                                wanderTargetY = safePad + Math.random() * Math.max(80, vh - safePad * 2);
+                                wanderPace = 13 + Math.random() * 5;
+                                wanderNextPickAt = now + 550 + Math.random() * 650;
+                            } else {
+                                wanderTargetX = safePad + Math.random() * Math.max(80, vw - safePad * 2);
+                                wanderTargetY = safePad + Math.random() * Math.max(80, vh - safePad * 2);
+                                wanderPace = 4.2 + Math.random() * 3.5;
+                                wanderNextPickAt = now + 900 + Math.random() * 900;
+                            }
+                        }
+                        const wdx = wanderTargetX - x;
+                        const wdy = wanderTargetY - y;
+                        const wdist = Math.hypot(wdx, wdy) || 1;
+                        const wnx = wdx / wdist;
+                        const wny = wdy / wdist;
+                        const curve = Math.sin(now * .0045) * .45;
+                        const accel = wanderPace > 10 ? 1.15 : .45;
+                        vx += (wnx - wny * curve) * accel;
+                        vy += (wny + wnx * curve) * accel;
+                        if (x < safePad) vx += (safePad - x) * .06;
+                        if (x > vw - safePad) vx -= (x - (vw - safePad)) * .06;
+                        if (y < safePad) vy += (safePad - y) * .06;
+                        if (y > vh - safePad) vy -= (y - (vh - safePad)) * .06;
+                        vx *= .92;
+                        vy *= .92;
+                        const spd = Math.hypot(vx, vy);
+                        if (spd > wanderPace) {
+                            vx = vx / spd * wanderPace;
+                            vy = vy / spd * wanderPace;
+                        }
+                    } else if (isDirectLunge) {
+                        const accel = dist > 60 ? 1.85 : 2.5;
+                        vx += nx * accel + (Math.random() - .5) * .45;
+                        vy += ny * accel + (Math.random() - .5) * .45;
+                        vx *= .92;
+                        vy *= .92;
+                        const maxSpd = 17;
+                        const spd = Math.hypot(vx, vy);
+                        if (spd > maxSpd) {
+                            vx = vx / spd * maxSpd;
+                            vy = vy / spd * maxSpd;
+                        }
+                    } else {
+                        const sweepDir = Math.floor(elapsed / 1200) % 2 === 0 ? 1 : -1;
+                        const tx = -ny * sweepDir;
+                        const ty = nx * sweepDir;
+                        const divePull = dist > 90 ? 1.85 : .75;
+                        const curvePush = dist > 90 ? .55 : .25;
+                        vx += nx * divePull + tx * curvePush;
+                        vy += ny * divePull + ty * curvePush;
+                        vx *= .965;
+                        vy *= .965;
+                        const maxSpd = 21;
+                        const spd = Math.hypot(vx, vy);
+                        if (spd > maxSpd) {
+                            vx = vx / spd * maxSpd;
+                            vy = vy / spd * maxSpd;
+                        }
+                    }
+                    x += vx;
+                    y += vy;
+                    const pad = 12;
+                    let slammedWall = false;
+                    const impactSpd = Math.hypot(vx, vy);
+                    if (x < pad) {
+                        x = pad;
+                        vx = Math.abs(vx) * .8 + 1.5;
+                        slammedWall = true;
+                    }
+                    if (x > vw - 34) {
+                        x = vw - 34;
+                        vx = -Math.abs(vx) * .8 - 1.5;
+                        slammedWall = true;
+                    }
+                    if (y < pad) {
+                        y = pad;
+                        vy = Math.abs(vy) * .8 + 1.5;
+                        slammedWall = true;
+                    }
+                    if (y > vh - 34) {
+                        y = vh - 34;
+                        vy = -Math.abs(vy) * .8 - 1.5;
+                        slammedWall = true;
+                    }
+                    if (!isStalkingCenter && slammedWall && impactSpd >= 10 && elapsed >= 500 && now - lastWallSlamAt > 450 && now - lastMouseMoveAt < 700) {
+                        lastWallSlamAt = now;
+                        angryHp -= 1;
+                        updateArenaHud(fleeMs - elapsed);
+                        if (angryHp <= 0) {
+                            startDedSequence();
+                            requestAnimationFrame(step);
+                            return;
+                        }
+                        spawnPopBurst(x + 11, y + 11, 8, true);
+                        clone.classList.add("is-hit");
+                        setTimeout(() => clone.classList.remove("is-hit"), 120);
+                    }
+                    if (!isStalkingCenter && dist < 24 && elapsed >= 500 && now - lastBiteAt > 380) {
+                        lastBiteAt = now;
+                        spawnPopBurst(mouseX, mouseY, 6, true);
+                        vx = -nx * 13;
+                        vy = -ny * 13;
+                        playerHp -= 1;
+                        updateArenaHud(fleeMs - elapsed);
+                        if (playerHp <= 0) {
+                            isPlayerDefeated = true;
+                            playerDefeatedAt = now;
+                            removeInputGuards();
+                            setArenaHidden(false);
+                            if (arenaHudPill) {
+                                arenaHudPill.remove();
+                                arenaHudPill = null;
+                            }
+                            donateBtn = pickVisibleDonateBtn(y);
+                            requestAnimationFrame(step);
+                            return;
+                        }
+                    }
+                    const aimDeg = Math.atan2(vy, vx) * 180 / Math.PI + 135;
+                    const rageShake = Math.sin(now * .09) * (isDirectLunge ? 10 : 5);
+                    scale = (isDirectLunge ? 1.36 : 1.24) + Math.sin(now * .04) * .05;
+                    updateRogueGridPointer(x + 11, y + 11, true, true);
+                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(aimDeg + rageShake).toFixed(1)}deg) scale(${scale.toFixed(2)})`;
+                    requestAnimationFrame(step);
+                    return;
+                }
+                if (isPlayerDefeated) {
+                    const defElapsed = now - playerDefeatedAt;
+                    const SPAM_TOTAL_MS = 1800;
+                    if (defElapsed < SPAM_TOTAL_MS && donateBtn) {
+                        const dr = donateBtn.getBoundingClientRect();
+                        const tx = dr.left + dr.width * .52;
+                        const ty = dr.top + dr.height * .5;
+                        x += (tx - x) * .25;
+                        y += (ty - y) * .25;
+                        const nearDonate = Math.hypot(tx - x, ty - y) < 28;
+                        if (nearDonate && donateSpamCount < 6 && now - lastDonateSpamAt > 210) {
+                            lastDonateSpamAt = now;
+                            donateSpamCount += 1;
+                            pulseDonate();
+                            if (donateSpamCount === 6 && Math.random() < .01) {
+                                donateBtn.click();
+                            }
+                        }
+                        const squish = now - lastDonateSpamAt < 90 ? .78 : 1.18;
+                        updateRogueGridPointer(x + 11, y + 11, true, true);
+                        clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(-10deg) scale(${squish.toFixed(2)})`;
+                        requestAnimationFrame(step);
+                        return;
+                    }
+                    if (!retInited) {
+                        retInited = true;
+                        retStartX = x;
+                        retStartY = y;
+                        clone.classList.remove("is-angry");
+                    }
+                    const rt = Math.min(1, (defElapsed - (donateBtn ? SPAM_TOTAL_MS : 0)) / RETURN_MS);
+                    const ease = 1 - Math.pow(1 - rt, 3);
+                    const homeRect = origSvg.getBoundingClientRect();
+                    x = retStartX + (homeRect.left - retStartX) * ease;
+                    y = retStartY + (homeRect.top - retStartY) * ease;
+                    updateRogueGridPointer(x + 11, y + 11, true, false);
+                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${((1 - ease) * -12).toFixed(1)}deg) scale(${(1.12 - .12 * ease).toFixed(2)})`;
+                    if (rt >= 1) {
+                        updateRogueGridPointer(0, 0, false);
+                        clone.remove();
+                        restoreButtonUI();
+                        rogueActive = false;
+                        return;
+                    }
+                    requestAnimationFrame(step);
+                    return;
+                }
+                if (elapsed < fleeMs) {
+                    const dx = x - mouseX;
+                    const dy = y - mouseY;
+                    const dist = Math.hypot(dx, dy) || 1;
+                    const panic = Math.max(0, Math.min(1, (250 - dist) / 210));
+                    if (dist < 230) {
+                        const push = (230 - dist) / 230 * 3.8;
+                        const juke = (Math.random() - .5) * panic * 2.6;
+                        const nx = dx / dist;
+                        const ny = dy / dist;
+                        vx += nx * push - ny * juke;
+                        vy += ny * push + nx * juke;
+                    } else {
+                        vx += (Math.random() - .5) * 1.1;
+                        vy += (Math.random() - .5) * 1.1;
+                    }
+                    vx *= .91;
+                    vy *= .91;
+                    const maxSpd = 11 + panic * 9;
+                    const spd = Math.hypot(vx, vy);
+                    if (spd > maxSpd) {
+                        vx = vx / spd * maxSpd;
+                        vy = vy / spd * maxSpd;
+                    }
+                    x += vx;
+                    y += vy;
+                    const pad = 18;
+                    let hitX = false;
+                    let hitY = false;
+                    if (x < pad) {
+                        x = pad;
+                        vx = Math.abs(vx) * .9 + 2.4;
+                        hitX = true;
+                    }
+                    if (x > vw - 36) {
+                        x = vw - 36;
+                        vx = -Math.abs(vx) * .9 - 2.4;
+                        hitX = true;
+                    }
+                    if (y < pad) {
+                        y = pad;
+                        vy = Math.abs(vy) * .9 + 2.4;
+                        hitY = true;
+                    }
+                    if (y > vh - 36) {
+                        y = vh - 36;
+                        vy = -Math.abs(vy) * .9 - 2.4;
+                        hitY = true;
+                    }
+                    if ((hitX || hitY) && now - lastBounceRippleAt > 140) {
+                        lastBounceRippleAt = now;
+                        triggerGridRipple(x + 11, y + 11, 110, .55);
+                    }
+                    const nearXWall = x <= pad + 14 || x >= vw - 50;
+                    const nearYWall = y <= pad + 14 || y >= vh - 50;
+                    const inCorner = nearXWall && nearYWall && dist < 140;
+                    if (elapsed >= 500) {
+                        if (inCorner && (hitX || hitY)) {
+                            cornerStress += .028;
+                        } else if (inCorner) {
+                            cornerStress += .012;
+                        } else {
+                            cornerStress = Math.max(0, cornerStress - .012);
+                        }
+                    }
+                    if (cornerStress >= 1) {
+                        popAndFinish();
+                        return;
+                    }
+                    const shiverAmp = .25 + panic * .75 + cornerStress * 1.1;
+                    const shiverRot = Math.sin(now * .068) * 16 * shiverAmp;
+                    const shiverX = (Math.random() - .5) * 3.8 * shiverAmp;
+                    const shiverY = (Math.random() - .5) * 3.8 * shiverAmp;
+                    rot = Math.max(-35, Math.min(35, vx * 2.6)) + shiverRot;
+                    scale = 1.12 - panic * .1 + cornerStress * .38;
+                    updateRogueGridPointer(x + 11, y + 11, true);
+                    clone.style.transform = `translate3d(${(x + shiverX).toFixed(1)}px, ${(y + shiverY).toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(2)})`;
+                    requestAnimationFrame(step);
+                    return;
+                } else if (elapsed < fleeMs + TAP_MS && donateBtn) {
+                    const dr = donateBtn.getBoundingClientRect();
+                    const tx = dr.left + dr.width * .52;
+                    const ty = dr.top + dr.height * .5;
+                    const tapElapsed = elapsed - fleeMs;
+                    x += (tx - x) * .22;
+                    y += (ty - y) * .22;
+                    if (tapElapsed > 420 && tapElapsed < 560) {
+                        scale = .82;
+                        if (!tapped1) {
+                            tapped1 = true;
+                            pulseDonate();
+                        }
+                    } else if (tapElapsed > 740 && tapElapsed < 880) {
+                        scale = .82;
+                        if (!tapped2) {
+                            tapped2 = true;
+                            pulseDonate();
+                            if (Math.random() < .05 && donateBtn) {
+                                donateBtn.click();
+                            }
+                        }
+                    } else {
+                        scale = 1.12;
+                    }
+                    rot = -8;
+                } else {
+                    if (!retInited) {
+                        retInited = true;
+                        retStartX = x;
+                        retStartY = y;
+                    }
+                    const rt = Math.min(1, (elapsed - (fleeMs + (donateBtn ? TAP_MS : 0))) / RETURN_MS);
+                    const ease = 1 - Math.pow(1 - rt, 3);
+                    const homeRect = origSvg.getBoundingClientRect();
+                    x = retStartX + (homeRect.left - retStartX) * ease;
+                    y = retStartY + (homeRect.top - retStartY) * ease;
+                    scale = 1.12 - .12 * ease;
+                    rot = (1 - ease) * -12;
+                    if (rt >= 1) {
+                        removeInputGuards();
+                        updateRogueGridPointer(0, 0, false);
+                        clone.remove();
+                        restoreButtonUI();
+                        rogueActive = false;
+                        return;
+                    }
+                }
+                updateRogueGridPointer(x + 11, y + 11, true);
+                clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(2)})`;
+                requestAnimationFrame(step);
+            }
+            requestAnimationFrame(step);
+        }
+        function onIssuesBtnSpamCheck(btnEl) {
+            if (rogueActive) return;
+            const now = Date.now();
+            spamClicks = spamClicks.filter(t => now - t < SPAM_WINDOW_MS);
+            spamClicks.push(now);
+            if (spamClicks.length >= SPAM_THRESHOLD) {
+                spamClicks = [];
+                launchRogueIssuesCursor(btnEl);
+            }
+        }
+        if (headerIssuesBtn) {
+            headerIssuesBtn.addEventListener("click", () => onIssuesBtnSpamCheck(headerIssuesBtn));
+        }
+        if (aboutIssuesBtn) {
+            aboutIssuesBtn.addEventListener("click", () => onIssuesBtnSpamCheck(aboutIssuesBtn));
+        }
+    })();
     if (headerIssuesDropdown) {
         headerIssuesDropdown.addEventListener("click", e => {
             e.stopPropagation();

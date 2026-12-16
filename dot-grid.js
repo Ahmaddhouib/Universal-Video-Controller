@@ -51,6 +51,12 @@
         y: -9999,
         active: false
     };
+    const roguePointer = {
+        x: -9999,
+        y: -9999,
+        active: false,
+        angry: false
+    };
     const shockwaves = [];
     let rafId = 0;
     function parseColorToRGB(str, fallback) {
@@ -142,8 +148,8 @@
         const hrSq = hr * hr;
         const baseA = isLight ? CFG.lightBaseAlpha : CFG.darkBaseAlpha;
         const peakA = isLight ? CFG.lightPeakAlpha : CFG.darkPeakAlpha;
-        const [pr, pg, pb] = primaryRGB;
-        const [sr, sg, sb] = secondaryRGB;
+        const [pr, pg, pb] = roguePointer.angry ? [ 239, 68, 68 ] : primaryRGB;
+        const [sr, sg, sb] = roguePointer.angry ? [ 248, 113, 113 ] : secondaryRGB;
         for (let i = shockwaves.length - 1; i >= 0; i--) {
             const sw = shockwaves[i];
             sw.radius += isPopup ? 5.5 : 8.5;
@@ -171,6 +177,20 @@
                     const t = 1 - dist / hr;
                     const ease = t * t * (3 - 2 * t);
                     targetGlow = ease;
+                    const push = ease * CFG.repelStrength;
+                    fx += dx / dist * push;
+                    fy += dy / dist * push;
+                }
+            }
+            if (!reducedMotion && roguePointer.active) {
+                const dx = d.bx - roguePointer.x;
+                const dy = baseY - roguePointer.y;
+                const distSq = dx * dx + dy * dy;
+                if (distSq < hrSq) {
+                    const dist = Math.sqrt(distSq) || .001;
+                    const t = 1 - dist / hr;
+                    const ease = t * t * (3 - 2 * t);
+                    targetGlow = Math.max(targetGlow, ease);
                     const push = ease * CFG.repelStrength;
                     fx += dx / dist * push;
                     fy += dy / dist * push;
@@ -279,6 +299,33 @@
         scheduleFrame();
     }, {
         passive: true
+    });
+    window.addEventListener("gvc-dot-grid-ripple", e => {
+        if (reducedMotion || !e || !e.detail) return;
+        const {x: x, y: y, maxRadius: maxRadius, strength: strength} = e.detail;
+        if (typeof x !== "number" || typeof y !== "number") return;
+        if (shockwaves.length >= 8) shockwaves.shift();
+        shockwaves.push({
+            x: x,
+            y: y,
+            radius: 4,
+            maxRadius: maxRadius || (isPopup ? 90 : 165),
+            strength: strength || 1
+        });
+        scheduleFrame();
+    });
+    window.addEventListener("gvc-dot-grid-rogue", e => {
+        if (reducedMotion || !e || !e.detail) return;
+        if (e.detail.active) {
+            roguePointer.x = e.detail.x;
+            roguePointer.y = e.detail.y;
+            roguePointer.active = true;
+            roguePointer.angry = !!e.detail.angry;
+        } else {
+            roguePointer.active = false;
+            roguePointer.angry = false;
+        }
+        scheduleFrame();
     });
     function handleResize() {
         const {w: w, h: h, nextDpr: nextDpr} = getViewportSize();
