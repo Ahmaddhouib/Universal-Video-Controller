@@ -299,7 +299,6 @@ body:focus,
   height: 7px;
   border-radius: 50%;
   background: var(--accent-emerald);
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
   flex-shrink: 0;
   align-self: flex-start;
   margin-top: 4.5px;
@@ -308,7 +307,6 @@ body:focus,
 
 .status-dot.paused {
   background: var(--accent-rose);
-  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.25);
 }
 
 .domain-text-col {

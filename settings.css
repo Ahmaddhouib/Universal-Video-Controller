@@ -349,24 +349,26 @@ main,
   color: var(--accent-cyan);
 }
 
-.badge-pulse {
-  width: 6px;
-  height: 6px;
-  background: var(--accent-cyan);
-  border-radius: 50%;
-  box-shadow: 0 0 8px var(--accent-cyan);
-  animation: heroPulse 2s infinite ease-in-out;
+.hero-badge-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--accent-cyan);
+  transform-origin: center;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-@keyframes heroPulse {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  50% {
-    transform: scale(1.35);
-    opacity: 0.4;
-  }
+.about-hero-card:hover .hero-badge-icon {
+  transform: rotate(120deg);
+}
+
+.hero-badge:hover .hero-badge-icon {
+  animation: heroTriSpin 0.48s linear infinite;
+}
+
+@keyframes heroTriSpin {
+  from { transform: rotate(120deg); }
+  to { transform: rotate(480deg); }
 }
 
 
@@ -4175,7 +4177,8 @@ html.is-dragging-video-ctrl * {
 }
 
 .video-control-item[data-id="loop"] .video-control-icon:hover svg,
-.video-control-item[data-id="hide"] .video-control-icon:hover svg {
+.video-control-item[data-id="hide"] .video-control-icon:hover svg,
+.video-control-item[data-id="grayscale"] .video-control-icon:hover svg {
   transform: rotate(180deg) scale(1.14);
 }
 
@@ -4189,7 +4192,6 @@ html.is-dragging-video-ctrl * {
 }
 
 .video-control-item[data-id="brightness"] .video-control-icon:hover svg,
-.video-control-item[data-id="grayscale"] .video-control-icon:hover svg,
 .video-control-item[data-id="blur"] .video-control-icon:hover svg {
   transform: rotate(90deg) scale(1.14);
 }

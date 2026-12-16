@@ -739,10 +739,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             domainVideoSub.style.display = "none";
         }
     }
-    function updateReloadNoticeUI(needsReload) {
+    function updateReloadNoticeUI(needsReload, forceEvenWhenActive = false) {
         if (!domainReloadSub) return;
         const isInactive = siteToggleBtn && !siteToggleBtn.classList.contains("is-active");
-        if (needsReload && isInactive && !isBrowserInternalPage && currentHostname) {
+        if (needsReload && (isInactive || forceEvenWhenActive) && !isBrowserInternalPage && currentHostname) {
             domainReloadSub.textContent = "Reload recommended";
             domainReloadSub.style.display = "block";
             if (domainVideoSub) domainVideoSub.style.display = "none";
@@ -911,6 +911,12 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (chrome.runtime.lastError || !res) {
                 if (lastKnownVideoCount <= 0) {
                     updateVideoPresenceUI(0);
+                }
+                const hostLower = String(currentHostname || "").toLowerCase();
+                const isRestrictedStore = hostLower === "chromewebstore.google.com" || hostLower === "chrome.google.com" || hostLower === "addons.mozilla.org" || hostLower === "microsoftedge.microsoft.com" || hostLower === "addons.opera.com";
+                const isTabLoading = tab && tab.status === "loading";
+                if (!isBrowserInternalPage && currentHostname && currentHostname !== "local_file" && !isRestrictedStore && !isTabLoading && !isDomainExcluded(currentConfig)) {
+                    updateReloadNoticeUI(true, true);
                 }
                 return;
             }
@@ -1299,6 +1305,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         siteSpeedInput.addEventListener("blur", handleSpeedCommit);
         siteSpeedInput.addEventListener("change", handleSpeedCommit);
         siteSpeedInput.addEventListener("keydown", e => {
+            if (e.isComposing || e.keyCode === 229) return;
             if (e.key === "Enter") {
                 siteSpeedInput.blur();
             }
@@ -1595,6 +1602,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         siteVolumeInput.addEventListener("blur", handleVolumeCommit);
         siteVolumeInput.addEventListener("change", handleVolumeCommit);
         siteVolumeInput.addEventListener("keydown", e => {
+            if (e.isComposing || e.keyCode === 229) return;
             if (e.key === "Enter") {
                 siteVolumeInput.blur();
             }
@@ -1787,6 +1795,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         const effective = mode || currentConfig.uiTheme || "auto";
         const resolved = resolveTheme(effective);
         document.documentElement.setAttribute("data-theme", resolved);
+        const csMeta = document.querySelector('meta[name="color-scheme"]');
+        if (csMeta) csMeta.setAttribute("content", resolved === "light" ? "light" : "dark");
         try {
             localStorage.setItem("gvc_ui_theme", effective);
         } catch (e) {}

@@ -484,7 +484,35 @@ function getOrCreateTabFrameSecrets(tabId) {
         p2c: makeRand()
     };
     tabFrameSecrets.set(numericTabId, secrets);
+    persistTabFrameSecrets();
     return secrets;
+}
+
+function persistTabFrameSecrets() {
+    if (!storageSession) return;
+    const doPersist = () => {
+        try {
+            const obj = {};
+            for (const [tid, sec] of tabFrameSecrets.entries()) {
+                if (sec && typeof sec.c2p === "string" && typeof sec.p2c === "string") {
+                    obj[String(tid)] = {
+                        c2p: sec.c2p,
+                        p2c: sec.p2c
+                    };
+                }
+            }
+            storageSession.set({
+                tabFrameSecrets: obj
+            }, () => {
+                if (chrome.runtime && chrome.runtime.lastError) {}
+            });
+        } catch (e) {}
+    };
+    if (stateRestoredPromise) {
+        stateRestoredPromise.then(doPersist);
+    } else {
+        doPersist();
+    }
 }
 
 const pausedTabDomains = new Map;
@@ -545,7 +573,7 @@ function restoreTabVideoCounts() {
     }
     stateRestoredPromise = new Promise(resolve => {
         try {
-            storageSession.get([ "tabVideoCounts", "pausedTabDomains" ], result => {
+            storageSession.get([ "tabVideoCounts", "pausedTabDomains", "tabFrameSecrets" ], result => {
                 if (!chrome.runtime.lastError && result && result.tabVideoCounts) {
                     const raw = result.tabVideoCounts;
                     for (const [tabIdStr, frames] of Object.entries(raw)) {
@@ -579,6 +607,18 @@ function restoreTabVideoCounts() {
                                 pausedTabDomains.set(numericTabId, existing);
                             }
                             list.forEach(d => existing.add(d));
+                        }
+                    }
+                }
+                if (!chrome.runtime.lastError && result && result.tabFrameSecrets && typeof result.tabFrameSecrets === "object") {
+                    for (const [tabIdStr, sec] of Object.entries(result.tabFrameSecrets)) {
+                        const numericTabId = Number(tabIdStr);
+                        if (!numericTabId || isNaN(numericTabId) || pendingDeletedTabs.has(numericTabId)) continue;
+                        if (!tabFrameSecrets.has(numericTabId) && sec && typeof sec.c2p === "string" && typeof sec.p2c === "string") {
+                            tabFrameSecrets.set(numericTabId, {
+                                c2p: sec.c2p,
+                                p2c: sec.p2c
+                            });
                         }
                     }
                 }
@@ -708,6 +748,7 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
                 tabIconStates.delete(numericTabId);
                 setTabVideoIcon(numericTabId, false, true);
                 persistTabVideoCounts();
+                persistTabFrameSecrets();
             } else if (changeInfo.status === "complete") {
                 const frameMap = tabVideoCounts.get(numericTabId);
                 let totalVideos = 0;
@@ -774,6 +815,7 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
             pausedTabDomains.delete(numericTabId);
             persistTabVideoCounts();
             persistPausedTabDomains();
+            persistTabFrameSecrets();
         });
     }
 }
@@ -1117,21 +1159,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 } catch (_) {}
                 return false;
             }
-            try {
-                const secrets = getOrCreateTabFrameSecrets(sender.tab.id);
-                sendResponse({
-                    ok: true,
-                    c2p: secrets.c2p,
-                    p2c: secrets.p2c
-                });
-            } catch (_) {
+            const targetTabId = sender.tab.id;
+            restoreTabVideoCounts().then(() => {
                 try {
+                    const secrets = getOrCreateTabFrameSecrets(targetTabId);
                     sendResponse({
-                        ok: false
+                        ok: true,
+                        c2p: secrets.c2p,
+                        p2c: secrets.p2c
                     });
-                } catch (_2) {}
-            }
-            return false;
+                } catch (_) {
+                    try {
+                        sendResponse({
+                            ok: false
+                        });
+                    } catch (_2) {}
+                }
+            });
+            return true;
         }
 
       case "pauseAllTabsVideos":

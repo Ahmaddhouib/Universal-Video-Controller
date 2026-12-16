@@ -945,7 +945,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     });
     document.addEventListener("keydown", e => {
-        if ((e.key === "Enter" || e.code === "Enter") && e.target && e.target.matches && e.target.matches('input[type="checkbox"][role="switch"]')) {
+        if (!e.isComposing && e.keyCode !== 229 && (e.key === "Enter" || e.code === "Enter") && e.target && e.target.matches && e.target.matches('input[type="checkbox"][role="switch"]')) {
             e.preventDefault();
             e.target.click();
         }
@@ -2010,7 +2010,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         controlsFadeInDelayInput.addEventListener("change", handleControlsFadeInCommit);
         controlsFadeInDelayInput.addEventListener("blur", handleControlsFadeInCommit);
         controlsFadeInDelayInput.addEventListener("keydown", e => {
-            if (e.key === "Enter") controlsFadeInDelayInput.blur();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") controlsFadeInDelayInput.blur();
         });
     }
     if (hideControlsDurationInput) {
@@ -2023,7 +2023,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         hideControlsDurationInput.addEventListener("change", handleHideControlsCommit);
         hideControlsDurationInput.addEventListener("blur", handleHideControlsCommit);
         hideControlsDurationInput.addEventListener("keydown", e => {
-            if (e.key === "Enter") hideControlsDurationInput.blur();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") hideControlsDurationInput.blur();
         });
     }
     if (holdSpaceSpeedSwitch) {
@@ -2080,7 +2080,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         hideCursorTimeoutInput.addEventListener("change", handleHideCursorCommit);
         hideCursorTimeoutInput.addEventListener("blur", handleHideCursorCommit);
         hideCursorTimeoutInput.addEventListener("keydown", e => {
-            if (e.key === "Enter") hideCursorTimeoutInput.blur();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") hideCursorTimeoutInput.blur();
         });
     }
     if (volumeBoostSwitch) {
@@ -2185,7 +2185,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
         newControlsDomainInput.addEventListener("keydown", e => {
-            if (e.key === "Enter") addControlsDomainBtn.click();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addControlsDomainBtn.click();
         });
     }
     function renderExcludedDomains() {
@@ -2233,7 +2233,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
         newDomainInput.addEventListener("keydown", e => {
-            if (e.key === "Enter") addDomainBtn.click();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addDomainBtn.click();
         });
     }
     function reconcileFullControlsOrder(activeList, storedFullList) {
@@ -2665,12 +2665,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (newSiteSpeedDomain && addSiteSpeedBtn) {
         newSiteSpeedDomain.addEventListener("keydown", e => {
-            if (e.key === "Enter") addSiteSpeedBtn.click();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteSpeedBtn.click();
         });
     }
     if (newSiteSpeedValue && addSiteSpeedBtn) {
         newSiteSpeedValue.addEventListener("keydown", e => {
-            if (e.key === "Enter") addSiteSpeedBtn.click();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteSpeedBtn.click();
         });
     }
     function renderSiteVolumes() {
@@ -2778,7 +2778,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (newSiteVolumeDomain) {
         newSiteVolumeDomain.addEventListener("keydown", e => {
-            if (e.key === "Enter") addSiteVolumeBtn.click();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteVolumeBtn.click();
         });
     }
     if (newSiteVolumeValue) {
@@ -2797,7 +2797,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
         newSiteVolumeValue.addEventListener("keydown", e => {
-            if (e.key === "Enter") addSiteVolumeBtn.click();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteVolumeBtn.click();
         });
     }
     function renderSiteLoopRules() {
@@ -2858,7 +2858,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (newSiteLoopDomain) {
         newSiteLoopDomain.addEventListener("keydown", e => {
-            if (e.key === "Enter") addSiteLoopBtn.click();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteLoopBtn.click();
         });
     }
     function renderSitePlayRules() {
@@ -2920,7 +2920,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (newSitePlayDomain) {
         newSitePlayDomain.addEventListener("keydown", e => {
-            if (e.key === "Enter") addSitePlayBtn.click();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSitePlayBtn.click();
         });
     }
     function renderAutoScrollCustomList() {
@@ -2966,7 +2966,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
         newAutoScrollPattern.addEventListener("keydown", e => {
-            if (e.key === "Enter") addAutoScrollBtn.click();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addAutoScrollBtn.click();
         });
     }
     if (autoScrollCustomListEl) {
@@ -3523,6 +3523,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         defaultSpeedInput.addEventListener("blur", handleDefaultSpeedCommit);
         defaultSpeedInput.addEventListener("change", handleDefaultSpeedCommit);
         defaultSpeedInput.addEventListener("keydown", e => {
+            if (e.isComposing || e.keyCode === 229) return;
             if (e.key === "Enter") {
                 defaultSpeedInput.blur();
             }
@@ -3574,6 +3575,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         defaultVolumeInput.addEventListener("blur", handleDefaultVolumeCommit);
         defaultVolumeInput.addEventListener("change", handleDefaultVolumeCommit);
         defaultVolumeInput.addEventListener("keydown", e => {
+            if (e.isComposing || e.keyCode === 229) return;
             if (e.key === "Enter") {
                 defaultVolumeInput.blur();
             }
@@ -3667,7 +3669,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         autoReactivateDelayInput.addEventListener("change", () => onAutoReactivateChange(true));
         autoReactivateDelayInput.addEventListener("blur", () => onAutoReactivateChange(true));
         autoReactivateDelayInput.addEventListener("keydown", e => {
-            if (e.key === "Enter") autoReactivateDelayInput.blur();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") autoReactivateDelayInput.blur();
         });
     }
     if (holdToReactivateDelayInput) {
@@ -3683,7 +3685,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         holdToReactivateDelayInput.addEventListener("change", () => onHoldReactivateChange(true));
         holdToReactivateDelayInput.addEventListener("blur", () => onHoldReactivateChange(true));
         holdToReactivateDelayInput.addEventListener("keydown", e => {
-            if (e.key === "Enter") holdToReactivateDelayInput.blur();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") holdToReactivateDelayInput.blur();
         });
     }
     if (speedJumpSelect) {
@@ -3736,7 +3738,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         maxSpeedInput.addEventListener("change", handleMaxSpeedCommit);
         maxSpeedInput.addEventListener("blur", handleMaxSpeedCommit);
         maxSpeedInput.addEventListener("keydown", e => {
-            if (e.key === "Enter") maxSpeedInput.blur();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") maxSpeedInput.blur();
         });
     }
     const speedAndSkipInputs = [ {
@@ -3807,7 +3809,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         el.addEventListener("change", handleCommit);
         el.addEventListener("blur", handleCommit);
         el.addEventListener("keydown", e => {
-            if (e.key === "Enter") el.blur();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") el.blur();
         });
     });
     if (showHotkeyHUDSwitch) {
@@ -5201,6 +5203,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         const effectiveMode = mode || "auto";
         const resolved = resolveTheme(effectiveMode);
         document.documentElement.setAttribute("data-theme", resolved);
+        const csMeta = document.querySelector('meta[name="color-scheme"]');
+        if (csMeta) csMeta.setAttribute("content", resolved === "light" ? "light" : "dark");
         try {
             localStorage.setItem("gvc_ui_theme", effectiveMode);
         } catch (e) {}
@@ -5422,7 +5426,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const SPAM_WINDOW_MS = 2400;
         const STREAK_RESET_MS = 6e4;
         const TROPHY_KEY = "gvc_issues_easter_trophy";
-        const TOTAL_SUMMONS_KEY = "gvc_issues_easter_count";
+        const BOSS_DEFEATS_KEY = "gvc_issues_boss_defeats";
         function applyEasterTrophy() {
             [ headerIssuesBtn, aboutIssuesBtn ].forEach(btn => {
                 if (!btn) return;
@@ -5579,6 +5583,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                 summonStreak = 0;
                 bossMaxHp = Math.min(999, bossMaxHp * 2);
                 playerBaseMaxHp += 3;
+                try {
+                    const defeats = (parseInt(localStorage.getItem(BOSS_DEFEATS_KEY) || "0", 10) || 0) + 1;
+                    localStorage.setItem(BOSS_DEFEATS_KEY, String(defeats));
+                    if (defeats >= 3) {
+                        localStorage.setItem(TROPHY_KEY, "1");
+                        applyEasterTrophy();
+                    }
+                } catch (e) {}
             };
             const popAndFinish = () => {
                 if (popped || isDed) return;
@@ -5674,14 +5686,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                 summonStreak = 0;
             }
             sessionSummonCount += 1;
-            try {
-                const totalSummons = (parseInt(localStorage.getItem(TOTAL_SUMMONS_KEY) || "0", 10) || 0) + 1;
-                localStorage.setItem(TOTAL_SUMMONS_KEY, String(totalSummons));
-                if (totalSummons >= 5) {
-                    localStorage.setItem(TROPHY_KEY, "1");
-                    applyEasterTrophy();
-                }
-            } catch (e) {}
             const hadRecentAngry = recentAngryHistory.slice(-3).some(Boolean);
             const isPityAngry = sessionSummonCount % 4 === 0 && !hadRecentAngry;
             const attackChance = isPityAngry ? 1 : Math.min(1, .05 + summonStreak * .05);
@@ -6019,6 +6023,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         if (playerHp <= 0) {
                             isPlayerDefeated = true;
                             playerDefeatedAt = now;
+                            playerBaseMaxHp += 3;
                             removeInputGuards();
                             setArenaHidden(false);
                             if (arenaHudPill) {

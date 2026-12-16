@@ -75,6 +75,8 @@
             initial = prefersLight ? "light" : "dark";
         }
         document.documentElement.setAttribute("data-theme", initial);
+        const csMeta = document.querySelector('meta[name="color-scheme"]');
+        if (csMeta) csMeta.setAttribute("content", initial === "light" ? "light" : "dark");
         const savedActiveColor = localStorage.getItem("gvc_active_color");
         const savedStateColor = localStorage.getItem("gvc_state_color") || "#a855f7";
         const savedThemeName = localStorage.getItem("gvc_theme_name") || "monochrome";
