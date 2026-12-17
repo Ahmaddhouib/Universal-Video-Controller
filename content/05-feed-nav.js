@@ -4,6 +4,33 @@
     const {activeControllers: activeControllers, isShortFormPlatform: isShortFormPlatform, tryClickPlatformNavButton: tryClickPlatformNavButton, findScrollableAncestor: findScrollableAncestor, isAmbientOrDecorativeVideo: isAmbientOrDecorativeVideo} = GVC;
     GVC.createFeedNav = function createFeedNav(ctx) {
         const {showGlobalActionHUD: showGlobalActionHUD, isAutoScrollShortsActiveForCurrentPage: isAutoScrollShortsActiveForCurrentPage, findAllVideos: findAllVideos} = ctx;
+        function getFullscreenEl() {
+            return document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || null;
+        }
+        function exitFullscreenThen(fn) {
+            if (!getFullscreenEl()) {
+                fn();
+                return;
+            }
+            let done = false;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                requestAnimationFrame(() => fn());
+            };
+            try {
+                const exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen;
+                const p = exitFn ? exitFn.call(document) : null;
+                if (p && typeof p.then === "function") {
+                    p.then(finish, finish);
+                } else {
+                    setTimeout(finish, 60);
+                }
+            } catch (_) {
+                finish();
+            }
+            setTimeout(finish, 250);
+        }
         function triggerUniversalShortFormNav(direction = "down", videoElement = null, ctrl = null) {
             const now = Date.now();
             if (now - ctx.lastGlobalScrollNavTime < 500) {
@@ -12,38 +39,41 @@
             ctx.lastGlobalScrollNavTime = now;
             const isDown = direction === "down";
             const video = videoElement || (ctrl ? ctrl.video : null);
-            const key = isDown ? "ArrowDown" : "ArrowUp";
-            const code = isDown ? "ArrowDown" : "ArrowUp";
-            const keyCode = isDown ? 40 : 38;
-            const eventInit = {
-                key: key,
-                code: code,
-                keyCode: keyCode,
-                which: keyCode,
-                bubbles: true,
-                cancelable: true,
-                composed: true,
-                view: window
-            };
-            let active = document.activeElement;
-            if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) {
-                active.blur();
-                active = null;
-            }
-            const target = video && video.isConnected ? video : active && active !== document.body ? active : document.body || document.documentElement || window;
-            try {
-                if (target && typeof target.dispatchEvent === "function") {
-                    target.dispatchEvent(new KeyboardEvent("keydown", eventInit));
+            const runShortFormDispatch = () => {
+                const key = isDown ? "ArrowDown" : "ArrowUp";
+                const code = isDown ? "ArrowDown" : "ArrowUp";
+                const keyCode = isDown ? 40 : 38;
+                const eventInit = {
+                    key: key,
+                    code: code,
+                    keyCode: keyCode,
+                    which: keyCode,
+                    bubbles: true,
+                    cancelable: true,
+                    composed: true,
+                    view: window
+                };
+                let active = document.activeElement;
+                if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) {
+                    active.blur();
+                    active = null;
                 }
-            } catch (e) {}
-            setTimeout(() => {
+                const target = video && video.isConnected ? video : active && active !== document.body ? active : document.body || document.documentElement || window;
                 try {
                     if (target && typeof target.dispatchEvent === "function") {
-                        target.dispatchEvent(new KeyboardEvent("keyup", eventInit));
+                        target.dispatchEvent(new KeyboardEvent("keydown", eventInit));
                     }
                 } catch (e) {}
-            }, 100);
-            showGlobalActionHUD(isDown ? "Next Video" : "Previous Video", ctrl);
+                setTimeout(() => {
+                    try {
+                        if (target && typeof target.dispatchEvent === "function") {
+                            target.dispatchEvent(new KeyboardEvent("keyup", eventInit));
+                        }
+                    } catch (e) {}
+                }, 100);
+                showGlobalActionHUD(isDown ? "Next Video" : "Previous Video", ctrl);
+            };
+            exitFullscreenThen(runShortFormDispatch);
         }
         function isNavigableFeedVideo(v) {
             if (!v || !v.isConnected) return false;
@@ -102,64 +132,78 @@
                 showGlobalActionHUD("Next Video", ctrl);
                 return;
             }
-            const feedVideos = findAllVideos(document).filter(isNavigableFeedVideo).map(v => {
-                const r = v.getBoundingClientRect();
-                return {
-                    v: v,
-                    cy: r.top + r.height / 2,
-                    top: r.top,
-                    bottom: r.bottom
-                };
-            }).sort((a, b) => a.cy - b.cy);
-            const scrollContainer = findScrollableAncestor(currentVideo);
-            const viewH = scrollContainer ? scrollContainer.clientHeight : window.innerHeight;
-            const viewMid = scrollContainer ? (() => {
-                const sr = scrollContainer.getBoundingClientRect();
-                return sr.top + sr.height / 2;
-            })() : viewH / 2;
-            let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
-            if (!curEntry || curEntry.bottom < 0 || curEntry.top > window.innerHeight) {
-                curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
-            }
-            const refY = curEntry ? curEntry.cy : viewMid;
-            const nextEntry = feedVideos.find(e => e.v !== (curEntry && curEntry.v) && e.cy > refY + 40);
-            const curScrollY = scrollContainer ? scrollContainer.scrollTop : window.scrollY || window.pageYOffset || 0;
-            if (nextEntry) {
-                if (curEntry && curEntry.v) {
-                    feedNavHistory.push({
-                        video: curEntry.v,
-                        scrollY: curScrollY
-                    });
-                    if (feedNavHistory.length > 30) feedNavHistory.shift();
-                    if (!curEntry.v.paused) curEntry.v.pause();
+            const runVerticalFeedNext = () => {
+                const feedVideos = findAllVideos(document).filter(isNavigableFeedVideo).map(v => {
+                    const r = v.getBoundingClientRect();
+                    return {
+                        v: v,
+                        cy: r.top + r.height / 2,
+                        top: r.top,
+                        bottom: r.bottom
+                    };
+                }).sort((a, b) => a.cy - b.cy);
+                const scrollContainer = findScrollableAncestor(currentVideo);
+                const viewH = scrollContainer ? scrollContainer.clientHeight : window.innerHeight;
+                const viewMid = scrollContainer ? (() => {
+                    const sr = scrollContainer.getBoundingClientRect();
+                    return sr.top + sr.height / 2;
+                })() : viewH / 2;
+                let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
+                if (!curEntry || curEntry.bottom < 0 || curEntry.top > window.innerHeight) {
+                    curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
                 }
-                startFeedVideoScroll({
-                    direction: "down",
-                    originVideo: curEntry && curEntry.v || currentVideo || null,
-                    targetVideo: nextEntry.v,
-                    ctrl: ctrl
-                });
+                const refY = curEntry ? curEntry.cy : viewMid;
+                const nextEntry = feedVideos.find(e => e.v !== (curEntry && curEntry.v) && e.cy > refY + 40);
+                const curScrollY = scrollContainer ? scrollContainer.scrollTop : window.scrollY || window.pageYOffset || 0;
+                if (nextEntry) {
+                    if (curEntry && curEntry.v) {
+                        feedNavHistory.push({
+                            video: curEntry.v,
+                            scrollY: curScrollY
+                        });
+                        if (feedNavHistory.length > 30) feedNavHistory.shift();
+                        if (!curEntry.v.paused) curEntry.v.pause();
+                    }
+                    startFeedVideoScroll({
+                        direction: "down",
+                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        targetVideo: nextEntry.v,
+                        ctrl: ctrl
+                    });
+                    return;
+                }
+                const maxScrollY = scrollContainer ? Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight) : Math.max(0, (document.documentElement ? document.documentElement.scrollHeight : 0) - window.innerHeight);
+                if ((!ctx.currentConfig || ctx.currentConfig.feedAutoScanScroll !== false) && maxScrollY - curScrollY > 30) {
+                    if (curEntry && curEntry.v) {
+                        feedNavHistory.push({
+                            video: curEntry.v,
+                            scrollY: curScrollY
+                        });
+                        if (feedNavHistory.length > 30) feedNavHistory.shift();
+                        if (!curEntry.v.paused) curEntry.v.pause();
+                    }
+                    startFeedVideoScroll({
+                        direction: "down",
+                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        targetVideo: null,
+                        ctrl: ctrl
+                    });
+                    return;
+                }
+                showGlobalActionHUD("No Next Video Detected", ctrl);
+            };
+            if (getFullscreenEl()) {
+                const hasOtherVideo = findAllVideos(document).some(v => v !== currentVideo && isNavigableFeedVideo(v));
+                const sc = findScrollableAncestor(currentVideo);
+                const canScroll = sc ? sc.scrollHeight - sc.clientHeight > 120 : (document.documentElement ? document.documentElement.scrollHeight : 0) - window.innerHeight > 120;
+                if (hasOtherVideo || canScroll) {
+                    exitFullscreenThen(runVerticalFeedNext);
+                    return;
+                }
+                showGlobalActionHUD("No Next Video Detected", ctrl);
                 return;
             }
-            const maxScrollY = scrollContainer ? Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight) : Math.max(0, (document.documentElement ? document.documentElement.scrollHeight : 0) - window.innerHeight);
-            if ((!ctx.currentConfig || ctx.currentConfig.feedAutoScanScroll !== false) && maxScrollY - curScrollY > 30) {
-                if (curEntry && curEntry.v) {
-                    feedNavHistory.push({
-                        video: curEntry.v,
-                        scrollY: curScrollY
-                    });
-                    if (feedNavHistory.length > 30) feedNavHistory.shift();
-                    if (!curEntry.v.paused) curEntry.v.pause();
-                }
-                startFeedVideoScroll({
-                    direction: "down",
-                    originVideo: curEntry && curEntry.v || currentVideo || null,
-                    targetVideo: null,
-                    ctrl: ctrl
-                });
-                return;
-            }
-            showGlobalActionHUD("No Next Video Detected", ctrl);
+            runVerticalFeedNext();
         }
         const feedNavHistory = [];
         let activeFeedScroll = null;
@@ -404,76 +448,91 @@
                 showGlobalActionHUD("Previous Video", ctrl);
                 return;
             }
-            const feedVideos = findAllVideos(document).filter(isNavigableFeedVideo).map(v => {
-                const r = v.getBoundingClientRect();
-                return {
-                    v: v,
-                    cy: r.top + r.height / 2,
-                    top: r.top,
-                    bottom: r.bottom
-                };
-            }).sort((a, b) => a.cy - b.cy);
-            const scrollContainer = findScrollableAncestor(currentVideo);
-            const viewH = scrollContainer ? scrollContainer.clientHeight : window.innerHeight;
-            const viewMid = scrollContainer ? (() => {
-                const sr = scrollContainer.getBoundingClientRect();
-                return sr.top + sr.height / 2;
-            })() : viewH / 2;
-            let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
-            if (!curEntry || curEntry.bottom < 0 || curEntry.top > window.innerHeight) {
-                curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
-            }
-            const refY = curEntry ? curEntry.cy : viewMid;
-            const prevCandidates = feedVideos.filter(e => e.v !== (curEntry && curEntry.v) && e.cy < refY - 40);
-            const prevEntry = prevCandidates.length > 0 ? prevCandidates[prevCandidates.length - 1] : null;
-            if (prevEntry) {
-                if (feedNavHistory.length > 0 && feedNavHistory[feedNavHistory.length - 1].video === prevEntry.v) {
-                    feedNavHistory.pop();
+            const runVerticalFeedPrev = () => {
+                const feedVideos = findAllVideos(document).filter(isNavigableFeedVideo).map(v => {
+                    const r = v.getBoundingClientRect();
+                    return {
+                        v: v,
+                        cy: r.top + r.height / 2,
+                        top: r.top,
+                        bottom: r.bottom
+                    };
+                }).sort((a, b) => a.cy - b.cy);
+                const scrollContainer = findScrollableAncestor(currentVideo);
+                const viewH = scrollContainer ? scrollContainer.clientHeight : window.innerHeight;
+                const viewMid = scrollContainer ? (() => {
+                    const sr = scrollContainer.getBoundingClientRect();
+                    return sr.top + sr.height / 2;
+                })() : viewH / 2;
+                let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
+                if (!curEntry || curEntry.bottom < 0 || curEntry.top > window.innerHeight) {
+                    curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
                 }
-                if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
-                startFeedVideoScroll({
-                    direction: "up",
-                    originVideo: curEntry && curEntry.v || currentVideo || null,
-                    targetVideo: prevEntry.v,
-                    ctrl: ctrl
-                });
+                const refY = curEntry ? curEntry.cy : viewMid;
+                const prevCandidates = feedVideos.filter(e => e.v !== (curEntry && curEntry.v) && e.cy < refY - 40);
+                const prevEntry = prevCandidates.length > 0 ? prevCandidates[prevCandidates.length - 1] : null;
+                if (prevEntry) {
+                    if (feedNavHistory.length > 0 && feedNavHistory[feedNavHistory.length - 1].video === prevEntry.v) {
+                        feedNavHistory.pop();
+                    }
+                    if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
+                    startFeedVideoScroll({
+                        direction: "up",
+                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        targetVideo: prevEntry.v,
+                        ctrl: ctrl
+                    });
+                    return;
+                }
+                const curScrollY = scrollContainer ? scrollContainer.scrollTop : window.scrollY || window.pageYOffset || 0;
+                while (feedNavHistory.length > 0) {
+                    const prevHist = feedNavHistory.pop();
+                    const hasMountedHist = !!(prevHist.video && prevHist.video.isConnected && prevHist.video.offsetHeight > 40);
+                    if (hasMountedHist) {
+                        const hr = prevHist.video.getBoundingClientRect();
+                        const hCy = hr.top + hr.height / 2;
+                        if (hCy >= refY - 40) continue;
+                    } else if (prevHist.scrollY >= curScrollY - 40) {
+                        continue;
+                    }
+                    if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
+                    if (!hasMountedHist) {
+                        showGlobalActionHUD("Previous Video", ctrl);
+                    }
+                    startFeedVideoScroll({
+                        direction: "up",
+                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        targetVideo: hasMountedHist ? prevHist.video : null,
+                        ctrl: ctrl,
+                        fallbackScrollY: hasMountedHist ? null : Math.max(0, prevHist.scrollY)
+                    });
+                    return;
+                }
+                if ((!ctx.currentConfig || ctx.currentConfig.feedAutoScanScroll !== false) && curScrollY > 30) {
+                    if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
+                    startFeedVideoScroll({
+                        direction: "up",
+                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        targetVideo: null,
+                        ctrl: ctrl
+                    });
+                    return;
+                }
+                showGlobalActionHUD("No Previous Video Detected", ctrl);
+            };
+            if (getFullscreenEl()) {
+                const hasOtherVideo = findAllVideos(document).some(v => v !== currentVideo && isNavigableFeedVideo(v));
+                const sc = findScrollableAncestor(currentVideo);
+                const curScrollY = sc ? sc.scrollTop : window.scrollY || window.pageYOffset || 0;
+                const canScroll = curScrollY > 30 || (sc ? sc.scrollHeight - sc.clientHeight > 120 : (document.documentElement ? document.documentElement.scrollHeight : 0) - window.innerHeight > 120);
+                if (hasOtherVideo || feedNavHistory.length > 0 || canScroll) {
+                    exitFullscreenThen(runVerticalFeedPrev);
+                    return;
+                }
+                showGlobalActionHUD("No Previous Video Detected", ctrl);
                 return;
             }
-            const curScrollY = scrollContainer ? scrollContainer.scrollTop : window.scrollY || window.pageYOffset || 0;
-            while (feedNavHistory.length > 0) {
-                const prevHist = feedNavHistory.pop();
-                const hasMountedHist = !!(prevHist.video && prevHist.video.isConnected && prevHist.video.offsetHeight > 40);
-                if (hasMountedHist) {
-                    const hr = prevHist.video.getBoundingClientRect();
-                    const hCy = hr.top + hr.height / 2;
-                    if (hCy >= refY - 40) continue;
-                } else if (prevHist.scrollY >= curScrollY - 40) {
-                    continue;
-                }
-                if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
-                if (!hasMountedHist) {
-                    showGlobalActionHUD("Previous Video", ctrl);
-                }
-                startFeedVideoScroll({
-                    direction: "up",
-                    originVideo: curEntry && curEntry.v || currentVideo || null,
-                    targetVideo: hasMountedHist ? prevHist.video : null,
-                    ctrl: ctrl,
-                    fallbackScrollY: hasMountedHist ? null : Math.max(0, prevHist.scrollY)
-                });
-                return;
-            }
-            if ((!ctx.currentConfig || ctx.currentConfig.feedAutoScanScroll !== false) && curScrollY > 30) {
-                if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
-                startFeedVideoScroll({
-                    direction: "up",
-                    originVideo: curEntry && curEntry.v || currentVideo || null,
-                    targetVideo: null,
-                    ctrl: ctrl
-                });
-                return;
-            }
-            showGlobalActionHUD("No Previous Video Detected", ctrl);
+            runVerticalFeedPrev();
         }
         return {
             triggerUniversalShortFormNav: triggerUniversalShortFormNav,

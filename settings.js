@@ -1182,22 +1182,18 @@ document.addEventListener("DOMContentLoaded", async () => {
             try {
                 localStorage.setItem("gvc_dismissed_review_banner", "true");
                 localStorage.setItem("gvc_dismissed_settings_review", "true");
-                localStorage.setItem("gvc_dismissed_popup_review", "true");
             } catch (err) {}
             document.documentElement.classList.add("hide-settings-review-banner");
-            document.documentElement.classList.add("hide-popup-review-banner");
             try {
                 await ensureSettingsLoaded();
             } catch (err) {}
             const flagPayload = {
                 dismissedReviewBanner: true,
-                dismissedSettingsReview: true,
-                dismissedPopupReview: true
+                dismissedSettingsReview: true
             };
             if (isSettingsLoaded && currentConfig && Object.keys(currentConfig).length > 0) {
                 currentConfig.dismissedReviewBanner = true;
                 currentConfig.dismissedSettingsReview = true;
-                currentConfig.dismissedPopupReview = true;
             }
             if (typeof chrome !== "undefined" && chrome.storage) {
                 if (chrome.storage.sync) {
@@ -3270,7 +3266,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             dismissedPopupReloadTip: latestConfig.dismissedPopupReloadTip !== undefined ? latestConfig.dismissedPopupReloadTip : localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true",
             dismissedReviewBanner: latestConfig.dismissedReviewBanner !== undefined ? latestConfig.dismissedReviewBanner : localStorage.getItem("gvc_dismissed_review_banner") === "true",
             dismissedSettingsReview: latestConfig.dismissedSettingsReview !== undefined ? latestConfig.dismissedSettingsReview : localStorage.getItem("gvc_dismissed_settings_review") === "true",
-            dismissedPopupReview: latestConfig.dismissedPopupReview !== undefined ? latestConfig.dismissedPopupReview : localStorage.getItem("gvc_dismissed_popup_review") === "true",
             uiTheme: uiThemeSelect ? uiThemeSelect.value : latestConfig.uiTheme || "auto",
             keyboardLayout: currentLayout,
             keyboardShortcuts: currentShortcuts,
@@ -3913,14 +3908,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                         const wasPopupTipDismissed = currentConfig.dismissedPopupReloadTip || localStorage.getItem("gvc_dismissed_popup_reload_tip") === "true";
                         const wasReviewBannerDismissed = currentConfig.dismissedReviewBanner || localStorage.getItem("gvc_dismissed_review_banner") === "true";
                         const wasSettingsReviewDismissed = currentConfig.dismissedSettingsReview || localStorage.getItem("gvc_dismissed_settings_review") === "true";
-                        const wasPopupReviewDismissed = currentConfig.dismissedPopupReview || localStorage.getItem("gvc_dismissed_popup_review") === "true";
                         const cfg = {
                             ...res.config,
                             dismissedSettingsReloadTip: wasSettingsTipDismissed,
                             dismissedPopupReloadTip: wasPopupTipDismissed,
                             dismissedReviewBanner: wasReviewBannerDismissed,
                             dismissedSettingsReview: wasSettingsReviewDismissed,
-                            dismissedPopupReview: wasPopupReviewDismissed,
                             keyboardLayout: detected,
                             keyboardShortcuts: JSON.parse(JSON.stringify(LAYOUT_PRESETS[detected] || LAYOUT_PRESETS.qwerty)),
                             layoutDetected: true,
@@ -5430,7 +5423,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         function applyEasterTrophy() {
             [ headerIssuesBtn, aboutIssuesBtn ].forEach(btn => {
                 if (!btn) return;
-                btn.title = "You know what you did.";
+                btn.title = "Having issues? Click to report a bug";
                 if (btn.querySelector(".rogue-trophy-emoji")) return;
                 const badge = document.createElement("span");
                 badge.className = "rogue-trophy-emoji";
@@ -5442,11 +5435,24 @@ document.addEventListener("DOMContentLoaded", async () => {
                 btn.appendChild(badge);
             });
         }
+        const rollIssuesTooltip = btn => {
+            if (!btn) return;
+            if (btn.querySelector(".rogue-trophy-emoji")) {
+                btn.title = "Having issues? Click to report a bug";
+                return;
+            }
+            btn.title = Math.random() < .25 ? "Try spamming this button 😉" : "Having issues? Click to report a bug";
+        };
         try {
             if (localStorage.getItem(TROPHY_KEY) === "1") {
                 applyEasterTrophy();
             }
         } catch (e) {}
+        [ headerIssuesBtn, aboutIssuesBtn ].forEach(btn => {
+            if (!btn) return;
+            rollIssuesTooltip(btn);
+            btn.addEventListener("pointerenter", () => rollIssuesTooltip(btn));
+        });
         function pickVisibleDonateBtn(originY) {
             const candidates = [ document.getElementById("openTipModalBtn"), document.getElementById("openTipModalBottomBtn") ].filter(Boolean);
             let best = null;
@@ -5608,7 +5614,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 updateRogueGridPointer(0, 0, false);
                 spawnPopBurst(x + 11, y + 11, 12, false);
                 clone.remove();
-                if (!isAttackMode && Math.random() < .01) {
+                if (!isAttackMode && Math.random() < .25) {
                     const tipBtn = donateBtn || pickVisibleDonateBtn(y);
                     if (tipBtn) setTimeout(() => tipBtn.click(), 220);
                 }
@@ -5692,7 +5698,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const isAttackMode = Math.random() < attackChance;
             recentAngryHistory.push(isAttackMode);
             if (recentAngryHistory.length > 3) recentAngryHistory.shift();
-            const shouldTapDonate = !isAttackMode && Math.random() < .75;
+            const shouldTapDonate = !isAttackMode;
             arenaCloseBtn = document.createElement("button");
             arenaCloseBtn.type = "button";
             arenaCloseBtn.className = "rogue-arena-close";
@@ -5725,13 +5731,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             summonStreak += 1;
             lastSummonAt = nowWall;
             const TAP_MS = 1100;
-            const RETURN_MS = 480;
+            const RETURN_MS = 900;
             let tapped1 = false;
             let tapped2 = false;
             let retStartX = x;
             let retStartY = y;
             let retInited = false;
             let cornerStress = 0;
+            let scaredHeading = Math.atan2(vy, vx) * 180 / Math.PI + 45;
+            let lastSweatAt = 0;
             let lastBounceRippleAt = 0;
             let lastBiteAt = 0;
             let lastWallSlamAt = 0;
@@ -5783,6 +5791,26 @@ document.addEventListener("DOMContentLoaded", async () => {
                     setTimeout(() => spark.remove(), 560);
                 }
             };
+            const spawnSweatDrop = (px, py) => {
+                const drop = document.createElement("div");
+                drop.className = "rogue-sweat-drop";
+                const side = Math.random() > .5 ? 1 : -1;
+                const angle = -Math.PI * .5 + side * (.25 + Math.random() * .85);
+                const dist = 16 + Math.random() * 18;
+                const dx = Math.cos(angle) * dist;
+                const dy = Math.sin(angle) * dist;
+                const size = 3 + Math.random() * 1.8;
+                drop.style.width = `${size.toFixed(1)}px`;
+                drop.style.height = `${size.toFixed(1)}px`;
+                drop.style.setProperty("--sx0", `${(px + side * 4).toFixed(1)}px`);
+                drop.style.setProperty("--sy0", `${(py - 4).toFixed(1)}px`);
+                drop.style.setProperty("--sx1", `${(px + side * 4 + dx * .65).toFixed(1)}px`);
+                drop.style.setProperty("--sy1", `${(py - 4 + dy * .85).toFixed(1)}px`);
+                drop.style.setProperty("--sx2", `${(px + side * 4 + dx * 1.15).toFixed(1)}px`);
+                drop.style.setProperty("--sy2", `${(py - 4 + dy * .25 + 22).toFixed(1)}px`);
+                document.body.appendChild(drop);
+                setTimeout(() => drop.remove(), 480);
+            };
             const pulseDonate = () => {
                 if (!donateBtn) return;
                 donateBtn.classList.remove("rogue-donate-tap");
@@ -5812,8 +5840,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                         }
                     }
                     const fadeOut = dedElapsed > 4e3 ? Math.max(0, 1 - (dedElapsed - 4e3) / 500) : 1;
+                    clone.style.setProperty("--wind", "0");
                     clone.style.opacity = String((.72 * fadeOut).toFixed(2));
-                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(180deg) scale(1.05)`;
+                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(0deg) scale(1.05)`;
                     if (dedBubble) {
                         const bx = Math.max(12, Math.min(vw - 74, x - 16));
                         const by = Math.max(12, y - 30);
@@ -5843,11 +5872,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                             lastDonateSpamAt = now;
                             donateSpamCount += 1;
                             pulseDonate();
-                            if (donateSpamCount === 6 && Math.random() < .01) {
+                            if (donateSpamCount === 6 && Math.random() < .25) {
                                 donateBtn.click();
                             }
                         }
                         const squish = now - lastDonateSpamAt < 90 ? .78 : 1.18;
+                        const tapWind = now - lastDonateSpamAt < 110 ? 1 : .78;
+                        clone.style.setProperty("--wind", tapWind.toFixed(2));
                         updateRogueGridPointer(x + 11, y + 11, true, true);
                         clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(-10deg) scale(${squish.toFixed(2)})`;
                         requestAnimationFrame(step);
@@ -5862,10 +5893,15 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const rt = Math.min(1, (defElapsed - (donateBtn ? SPAM_TOTAL_MS : 0)) / RETURN_MS);
                     const ease = 1 - Math.pow(1 - rt, 3);
                     const homeRect = origSvg.getBoundingClientRect();
-                    x = retStartX + (homeRect.left - retStartX) * ease;
-                    y = retStartY + (homeRect.top - retStartY) * ease;
+                    const homeDx = homeRect.left - retStartX;
+                    const homeDy = homeRect.top - retStartY;
+                    const homeDeg = Math.hypot(homeDx, homeDy) > 10 ? Math.atan2(homeDy, homeDx) * 180 / Math.PI + 45 : 0;
+                    const dockRot = homeDeg * (1 - Math.pow(rt, 3));
+                    x = retStartX + homeDx * ease;
+                    y = retStartY + homeDy * ease;
+                    clone.style.setProperty("--wind", Math.max(.15, (1 - ease) * .95).toFixed(2));
                     updateRogueGridPointer(x + 11, y + 11, true, false);
-                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${((1 - ease) * -12).toFixed(1)}deg) scale(${(1.12 - .12 * ease).toFixed(2)})`;
+                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${dockRot.toFixed(1)}deg) scale(${(1.12 - .12 * ease).toFixed(2)})`;
                     if (rt >= 1) {
                         updateRogueGridPointer(0, 0, false);
                         clone.remove();
@@ -6035,58 +6071,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                             return;
                         }
                     }
-                    const aimDeg = Math.atan2(vy, vx) * 180 / Math.PI + 135;
-                    const rageShake = Math.sin(now * .09) * (isDirectLunge ? 10 : 5);
+                    const aimDeg = Math.atan2(vy, vx) * 180 / Math.PI + 45;
+                    const rageShake = Math.sin(now * .09) * (isDirectLunge ? 8 : 4);
+                    const windAmt = Math.min(1, Math.max(0, (Math.hypot(vx, vy) - 2.5) / 9.5));
                     scale = (isDirectLunge ? 1.36 : 1.24) + Math.sin(now * .04) * .05;
+                    clone.style.setProperty("--wind", windAmt.toFixed(2));
                     updateRogueGridPointer(x + 11, y + 11, true, true);
                     clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(aimDeg + rageShake).toFixed(1)}deg) scale(${scale.toFixed(2)})`;
-                    requestAnimationFrame(step);
-                    return;
-                }
-                if (isPlayerDefeated) {
-                    const defElapsed = now - playerDefeatedAt;
-                    const SPAM_TOTAL_MS = 1800;
-                    if (defElapsed < SPAM_TOTAL_MS && donateBtn) {
-                        const dr = donateBtn.getBoundingClientRect();
-                        const tx = dr.left + dr.width * .52;
-                        const ty = dr.top + dr.height * .5;
-                        x += (tx - x) * .25;
-                        y += (ty - y) * .25;
-                        const nearDonate = Math.hypot(tx - x, ty - y) < 28;
-                        if (nearDonate && donateSpamCount < 6 && now - lastDonateSpamAt > 210) {
-                            lastDonateSpamAt = now;
-                            donateSpamCount += 1;
-                            pulseDonate();
-                            if (donateSpamCount === 6 && Math.random() < .01) {
-                                donateBtn.click();
-                            }
-                        }
-                        const squish = now - lastDonateSpamAt < 90 ? .78 : 1.18;
-                        updateRogueGridPointer(x + 11, y + 11, true, true);
-                        clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(-10deg) scale(${squish.toFixed(2)})`;
-                        requestAnimationFrame(step);
-                        return;
-                    }
-                    if (!retInited) {
-                        retInited = true;
-                        retStartX = x;
-                        retStartY = y;
-                        clone.classList.remove("is-angry");
-                    }
-                    const rt = Math.min(1, (defElapsed - (donateBtn ? SPAM_TOTAL_MS : 0)) / RETURN_MS);
-                    const ease = 1 - Math.pow(1 - rt, 3);
-                    const homeRect = origSvg.getBoundingClientRect();
-                    x = retStartX + (homeRect.left - retStartX) * ease;
-                    y = retStartY + (homeRect.top - retStartY) * ease;
-                    updateRogueGridPointer(x + 11, y + 11, true, false);
-                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${((1 - ease) * -12).toFixed(1)}deg) scale(${(1.12 - .12 * ease).toFixed(2)})`;
-                    if (rt >= 1) {
-                        updateRogueGridPointer(0, 0, false);
-                        clone.remove();
-                        restoreButtonUI();
-                        rogueActive = false;
-                        return;
-                    }
                     requestAnimationFrame(step);
                     return;
                 }
@@ -6159,14 +6150,27 @@ document.addEventListener("DOMContentLoaded", async () => {
                         popAndFinish();
                         return;
                     }
-                    const shiverAmp = .25 + panic * .75 + cornerStress * 1.1;
-                    const shiverRot = Math.sin(now * .068) * 16 * shiverAmp;
-                    const shiverX = (Math.random() - .5) * 3.8 * shiverAmp;
-                    const shiverY = (Math.random() - .5) * 3.8 * shiverAmp;
-                    rot = Math.max(-35, Math.min(35, vx * 2.6)) + shiverRot;
-                    scale = 1.12 - panic * .1 + cornerStress * .38;
+                    const flightSpd = Math.hypot(vx, vy);
+                    if (flightSpd > .6) {
+                        const targetDeg = Math.atan2(vy, vx) * 180 / Math.PI + 45;
+                        const delta = (targetDeg - scaredHeading + 540) % 360 - 180;
+                        scaredHeading += delta * .18;
+                    }
+                    const nervousWobble = Math.sin(now * .028) * (2.5 + panic * 4.5 + cornerStress * 5.5);
+                    rot = scaredHeading + nervousWobble;
+                    scale = 1.12 - panic * .08 + cornerStress * .3;
+                    const stressLevel = Math.max(panic, cornerStress);
+                    const sweatInterval = Math.max(55, 125 - stressLevel * 70);
+                    if (now - lastSweatAt > sweatInterval) {
+                        lastSweatAt = now;
+                        const burstCount = stressLevel > .45 ? 3 : 2;
+                        for (let s = 0; s < burstCount; s++) {
+                            spawnSweatDrop(x + 11, y + 11);
+                        }
+                    }
+                    clone.style.setProperty("--wind", Math.min(.95, Math.max(0, (flightSpd - 1.8) / 8)).toFixed(2));
                     updateRogueGridPointer(x + 11, y + 11, true);
-                    clone.style.transform = `translate3d(${(x + shiverX).toFixed(1)}px, ${(y + shiverY).toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(2)})`;
+                    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale.toFixed(2)})`;
                     requestAnimationFrame(step);
                     return;
                 } else if (elapsed < fleeMs + TAP_MS && donateBtn) {
@@ -6187,7 +6191,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         if (!tapped2) {
                             tapped2 = true;
                             pulseDonate();
-                            if (Math.random() < .05 && donateBtn) {
+                            if (Math.random() < .25 && donateBtn) {
                                 donateBtn.click();
                             }
                         }
@@ -6195,6 +6199,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         scale = 1.12;
                     }
                     rot = -8;
+                    clone.style.setProperty("--wind", scale < 1 ? "1" : "0.78");
                 } else {
                     if (!retInited) {
                         retInited = true;
@@ -6204,10 +6209,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const rt = Math.min(1, (elapsed - (fleeMs + (donateBtn ? TAP_MS : 0))) / RETURN_MS);
                     const ease = 1 - Math.pow(1 - rt, 3);
                     const homeRect = origSvg.getBoundingClientRect();
-                    x = retStartX + (homeRect.left - retStartX) * ease;
-                    y = retStartY + (homeRect.top - retStartY) * ease;
+                    const homeDx = homeRect.left - retStartX;
+                    const homeDy = homeRect.top - retStartY;
+                    const homeDeg = Math.hypot(homeDx, homeDy) > 10 ? Math.atan2(homeDy, homeDx) * 180 / Math.PI + 45 : 0;
+                    x = retStartX + homeDx * ease;
+                    y = retStartY + homeDy * ease;
                     scale = 1.12 - .12 * ease;
-                    rot = (1 - ease) * -12;
+                    rot = homeDeg * (1 - Math.pow(rt, 3));
+                    clone.style.setProperty("--wind", Math.max(.15, (1 - ease) * .95).toFixed(2));
                     if (rt >= 1) {
                         removeInputGuards();
                         updateRogueGridPointer(0, 0, false);

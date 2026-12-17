@@ -149,62 +149,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     const siteProgressBarText = document.getElementById("siteProgressBarText");
     const openSettingsBtn = document.getElementById("openSettingsBtn");
     const openTipBtn = document.getElementById("openTipBtn");
-    const rateUsLink = document.getElementById("rateUsLink");
-    const popupRatePrompt = document.getElementById("popupRatePrompt") || document.querySelector(".rate-prompt");
-    const dismissPopupReviewBtn = document.getElementById("dismissPopupReviewBtn");
-    if (popupRatePrompt) {
-        try {
-            if (localStorage.getItem("gvc_dismissed_review_banner") === "true" || localStorage.getItem("gvc_dismissed_popup_review") === "true") {
-                popupRatePrompt.style.display = "none";
-                document.documentElement.classList.add("hide-popup-review-banner");
-            }
-        } catch (e) {}
-    }
-    if (dismissPopupReviewBtn && popupRatePrompt) {
-        dismissPopupReviewBtn.addEventListener("click", async e => {
-            e.preventDefault();
-            e.stopPropagation();
-            popupRatePrompt.style.opacity = "0";
-            popupRatePrompt.style.transform = "translateY(-4px)";
-            setTimeout(() => {
-                popupRatePrompt.style.display = "none";
-            }, 200);
-            try {
-                localStorage.setItem("gvc_dismissed_review_banner", "true");
-                localStorage.setItem("gvc_dismissed_popup_review", "true");
-                localStorage.setItem("gvc_dismissed_settings_review", "true");
-            } catch (err) {}
-            document.documentElement.classList.add("hide-popup-review-banner");
-            currentConfig.dismissedReviewBanner = true;
-            currentConfig.dismissedPopupReview = true;
-            currentConfig.dismissedSettingsReview = true;
-            try {
-                await savePopupConfig(cfg => {
-                    const target = cfg && typeof cfg === "object" ? cfg : {};
-                    target.dismissedReviewBanner = true;
-                    target.dismissedPopupReview = true;
-                    target.dismissedSettingsReview = true;
-                    return target;
-                });
-                if (typeof chrome !== "undefined" && chrome.storage) {
-                    if (chrome.storage.sync) {
-                        chrome.storage.sync.set({
-                            dismissedReviewBanner: true,
-                            dismissedPopupReview: true,
-                            dismissedSettingsReview: true
-                        }).catch(() => {});
-                    }
-                    if (chrome.storage.local) {
-                        chrome.storage.local.set({
-                            dismissedReviewBanner: true,
-                            dismissedPopupReview: true,
-                            dismissedSettingsReview: true
-                        }).catch(() => {});
-                    }
-                }
-            } catch (err) {}
-        });
-    }
     const themeToggleBtn = document.getElementById("themeToggleBtn");
     const popupToast = document.getElementById("popupToast");
     let popupToastTimeout = null;
@@ -388,14 +332,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         ...currentConfig
     };
     applyActiveTheme(currentConfig);
-    if ((currentConfig.dismissedReviewBanner || currentConfig.dismissedPopupReview) && popupRatePrompt) {
-        popupRatePrompt.style.display = "none";
-        document.documentElement.classList.add("hide-popup-review-banner");
-        try {
-            localStorage.setItem("gvc_dismissed_review_banner", "true");
-            localStorage.setItem("gvc_dismissed_popup_review", "true");
-        } catch (err) {}
-    }
     let currentHost = "";
     let currentHostname = "";
     function setInputsDisabled(disabled) {
@@ -896,6 +832,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (siteToggleBtn) siteToggleBtn.classList.remove("no-transition");
     });
     let isCurrentTabPaused = false;
+    let isTabContentDisconnected = false;
     if (tab && tab.id && currentHostname) {
         try {
             chrome.runtime.sendMessage({
@@ -916,10 +853,32 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const isRestrictedStore = hostLower === "chromewebstore.google.com" || hostLower === "chrome.google.com" || hostLower === "addons.mozilla.org" || hostLower === "microsoftedge.microsoft.com" || hostLower === "addons.opera.com";
                 const isTabLoading = tab && tab.status === "loading";
                 if (!isBrowserInternalPage && currentHostname && currentHostname !== "local_file" && !isRestrictedStore && !isTabLoading && !isDomainExcluded(currentConfig)) {
-                    updateReloadNoticeUI(true, true);
+                    isTabContentDisconnected = true;
+                    const applyDisconnectedUI = paused => {
+                        isCurrentTabPaused = !!paused;
+                        updateActiveToggleUI(false, false, false);
+                        if (siteToggleText) siteToggleText.textContent = isCurrentTabPaused ? "Paused" : "Inactive";
+                        updateReloadNoticeUI(true, true);
+                    };
+                    try {
+                        chrome.runtime.sendMessage({
+                            type: "getTabPauseState",
+                            tabId: tab.id,
+                            domain: currentHostname
+                        }, pauseRes => {
+                            if (chrome.runtime && chrome.runtime.lastError) {
+                                applyDisconnectedUI(false);
+                                return;
+                            }
+                            applyDisconnectedUI(Boolean(pauseRes && pauseRes.paused));
+                        });
+                    } catch (e) {
+                        applyDisconnectedUI(false);
+                    }
                 }
                 return;
             }
+            isTabContentDisconnected = false;
             if (res.domain) {
                 const resNorm = String(res.domain).toLowerCase().replace(/^www\./, "");
                 const curNorm = String(currentHostname).toLowerCase().replace(/^www\./, "");
@@ -1057,6 +1016,23 @@ document.addEventListener("DOMContentLoaded", async () => {
             await toggleSiteExclusion({
                 clearTabPause: true
             });
+            return;
+        }
+        if (isTabContentDisconnected) {
+            const nextPaused = !isCurrentTabPaused;
+            isCurrentTabPaused = nextPaused;
+            updateActiveToggleUI(false, false, false);
+            if (siteToggleText) siteToggleText.textContent = nextPaused ? "Paused" : "Inactive";
+            updateReloadNoticeUI(true, true);
+            chrome.runtime.sendMessage({
+                type: "setTabPauseState",
+                tabId: tab.id,
+                domain: currentHostname,
+                paused: nextPaused
+            }, () => {
+                if (chrome.runtime && chrome.runtime.lastError) {}
+            });
+            showPopupToast("Reload tab to apply");
             return;
         }
         const currentlyActive = siteToggleBtn && siteToggleBtn.classList.contains("is-active");
@@ -1770,20 +1746,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                 });
             } catch (_) {}
             setTimeout(closeOnce, 150);
-        });
-    }
-    if (rateUsLink) {
-        const isFirefoxEnv = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getURL && chrome.runtime.getURL("").startsWith("moz-extension://") || navigator.userAgent && navigator.userAgent.toLowerCase().includes("firefox");
-        const STORE_REVIEW_URL = isFirefoxEnv ? "https://addons.mozilla.org/en-US/firefox/addon/universal-video-controller-ff/" : "https://chromewebstore.google.com/detail/universal-video-controlle/dmepibiilnbbpgchbjdfegbibklhmgdi";
-        rateUsLink.href = STORE_REVIEW_URL;
-        if (isFirefoxEnv) {
-            rateUsLink.title = "Rate us 5 stars on Firefox Add-ons!";
-        }
-        rateUsLink.addEventListener("click", e => {
-            e.preventDefault();
-            chrome.tabs.create({
-                url: STORE_REVIEW_URL
-            });
         });
     }
     function resolveTheme(mode) {

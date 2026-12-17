@@ -72,7 +72,6 @@ const DEFAULT_CONFIG = {
     dismissedPopupReloadTip: false,
     dismissedReviewBanner: false,
     dismissedSettingsReview: false,
-    dismissedPopupReview: false,
     uiTheme: "auto",
     keyboardLayout: "qwerty",
     keyboardShortcuts: {
