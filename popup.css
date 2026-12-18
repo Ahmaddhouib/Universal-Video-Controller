@@ -366,6 +366,54 @@ body:focus,
 
 
 
+.site-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.site-reload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: var(--accent-rose);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.site-reload-btn svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.site-reload-btn:hover {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(244, 63, 94, 0.55);
+}
+
+.site-reload-btn:hover svg {
+  transform: rotate(360deg);
+}
+
+.site-reload-btn:active {
+  transform: scale(0.92);
+}
+
+.site-reload-btn:focus-visible {
+  outline: 2px solid var(--accent-rose);
+  outline-offset: 2px;
+}
+
+
 .site-toggle-btn {
   background: transparent;
   border: none;
@@ -466,6 +514,12 @@ body:focus,
 .custom-title-icon {
   width: 14px;
   height: 14px;
+  transform-origin: center;
+  transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.custom-title-row:hover .custom-title-icon {
+  transform: rotate(90deg);
 }
 
 .clear-site-rules-btn {
@@ -750,9 +804,27 @@ body:focus,
 }
 
 .nav-item-tip {
+  position: relative;
+  overflow: hidden;
   background: #221e11;
   border-color: rgba(234, 179, 8, 0.3);
   color: #facc15;
+}
+
+.nav-item-tip::before {
+  content: "";
+  position: absolute;
+  inset: -40% -20%;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(250, 204, 21, 0.22) 40%,
+    rgba(254, 240, 138, 0.5) 52%,
+    rgba(250, 204, 21, 0.2) 66%,
+    transparent 84%
+  );
+  transform: translateX(-140%);
+  pointer-events: none;
 }
 
 .nav-item-tip:hover {
@@ -760,6 +832,15 @@ body:focus,
   border-color: rgba(234, 179, 8, 0.55);
   box-shadow: 0 0 14px rgba(234, 179, 8, 0.25);
   color: #fef08a;
+}
+
+.nav-item-tip.is-waving::before {
+  animation: goldGlassWave 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes goldGlassWave {
+  from { transform: translateX(-140%); }
+  to { transform: translateX(140%); }
 }
 
 .nav-tip-icon {

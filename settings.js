@@ -2354,10 +2354,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const nameSpan = document.createElement("span");
             nameSpan.className = "video-control-name";
             nameSpan.textContent = meta.name;
-            const badgeSpan = document.createElement("span");
-            badgeSpan.className = `video-control-badge${ctrl.enabled ? "" : " removed"}`;
-            badgeSpan.textContent = ctrl.enabled ? "Enabled" : "Removed";
-            nameRow.append(nameSpan, badgeSpan);
+            nameRow.append(nameSpan);
             const descSpan = document.createElement("span");
             descSpan.className = "video-control-desc";
             descSpan.textContent = meta.desc;
@@ -6491,7 +6488,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
     }
-    const openExtAccessBtn = document.getElementById("openExtAccessBtn");
     const incognitoAccessRow = document.getElementById("incognitoAccessRow");
     const incognitoAccessBadge = document.getElementById("incognitoAccessBadge");
     const fileAccessBadge = document.getElementById("fileAccessBadge");
@@ -6547,16 +6543,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden) refreshBrowserAccessStatus();
     });
-    if (openExtAccessBtn) {
-        if (isFirefoxBrowser) {
-            openExtAccessBtn.hidden = true;
-            if (firefoxAccessNote) firefoxAccessNote.hidden = false;
-        } else {
-            openExtAccessBtn.addEventListener("click", () => {
-                openChromeExtensionSettings();
-            });
-        }
+    if (isFirefoxBrowser && firefoxAccessNote) {
+        firefoxAccessNote.hidden = false;
     }
+    document.querySelectorAll(".about-version-pill, .header-coffee-link, .coffee-badge").forEach(el => {
+        let waveTimer = null;
+        el.addEventListener("pointerenter", () => {
+            if (el.classList.contains("is-waving")) return;
+            el.classList.add("is-waving");
+            clearTimeout(waveTimer);
+            waveTimer = setTimeout(() => el.classList.remove("is-waving"), 980);
+        });
+    });
     if (!isFirefoxBrowser) {
         const bindAccessRowLink = (rowEl, textFragment, titleText) => {
             if (!rowEl) return;

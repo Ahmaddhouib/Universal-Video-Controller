@@ -135,6 +135,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const statusDot = document.getElementById("statusDot");
     const domainVideoSub = document.getElementById("domainVideoSub");
     const domainReloadSub = document.getElementById("domainReloadSub");
+    const siteReloadBtn = document.getElementById("siteReloadBtn");
     const siteInternalNotice = document.getElementById("siteInternalNotice");
     const clearAllSiteRulesBtn = document.getElementById("clearAllSiteRulesBtn");
     const siteStatusBadge = document.getElementById("siteStatusBadge");
@@ -681,9 +682,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (needsReload && (isInactive || forceEvenWhenActive) && !isBrowserInternalPage && currentHostname) {
             domainReloadSub.textContent = "Reload recommended";
             domainReloadSub.style.display = "block";
+            if (siteReloadBtn) siteReloadBtn.style.display = "inline-flex";
             if (domainVideoSub) domainVideoSub.style.display = "none";
         } else {
             domainReloadSub.style.display = "none";
+            if (siteReloadBtn) siteReloadBtn.style.display = "none";
             if (!isInactive) {
                 updateVideoPresenceUI(lastKnownVideoCount);
             } else if (domainVideoSub) {
@@ -1071,14 +1074,27 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (siteToggleBtn) siteToggleBtn.addEventListener("click", toggleActiveState);
     if (siteStatusBadge) siteStatusBadge.addEventListener("click", () => toggleSiteExclusion());
+    const reloadCurrentTab = () => {
+        if (tab && tab.id) {
+            chrome.tabs.reload(tab.id);
+            window.close();
+        }
+    };
     if (domainReloadSub) {
-        domainReloadSub.addEventListener("click", () => {
-            if (tab && tab.id) {
-                chrome.tabs.reload(tab.id);
-                window.close();
-            }
-        });
+        domainReloadSub.addEventListener("click", reloadCurrentTab);
     }
+    if (siteReloadBtn) {
+        siteReloadBtn.addEventListener("click", reloadCurrentTab);
+    }
+    document.querySelectorAll(".nav-item-tip").forEach(el => {
+        let waveTimer = null;
+        el.addEventListener("pointerenter", () => {
+            if (el.classList.contains("is-waving")) return;
+            el.classList.add("is-waving");
+            clearTimeout(waveTimer);
+            waveTimer = setTimeout(() => el.classList.remove("is-waving"), 980);
+        });
+    });
     async function saveSiteSpeed(speedValue, forceCommit = false, raisedMaxSpeed = null) {
         if (!currentHostname && !currentHost) return;
         if (!forceCommit && storageWriteLimiter.getTier() === "stopped") {

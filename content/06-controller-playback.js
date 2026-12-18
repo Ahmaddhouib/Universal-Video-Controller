@@ -742,51 +742,155 @@
                     attributeFilter: [ "loop" ]
                 });
             }
+            syncLoopHoursVisibility() {
+                const dur = this.video && typeof this.video.duration === "number" && !isNaN(this.video.duration) && isFinite(this.video.duration) ? this.video.duration : 0;
+                const hasDays = dur >= 86400;
+                const hasHours = dur >= 3600;
+                const hasMinutes = !(dur > 0 && dur < 60);
+                if (this.loopBar) {
+                    this.loopBar.classList.toggle("has-days", hasDays);
+                    this.loopBar.classList.toggle("has-hours", hasHours);
+                    this.loopBar.classList.toggle("no-minutes", !hasMinutes);
+                }
+                if (this.startHInput) this.startHInput.max = hasDays ? "23" : "99";
+                if (this.endHInput) this.endHInput.max = hasDays ? "23" : "99";
+                if (this.startMInput) this.startMInput.max = hasHours ? "59" : "999";
+                if (this.endMInput) this.endMInput.max = hasHours ? "59" : "999";
+                return {
+                    hasDays: hasDays,
+                    hasHours: hasHours,
+                    hasMinutes: hasMinutes
+                };
+            }
+            setLoopTimeInputs(which, totalSec) {
+                const {hasDays: hasDays, hasHours: hasHours, hasMinutes: hasMinutes} = this.syncLoopHoursVisibility();
+                const clamped = Math.max(0, Math.floor(totalSec || 0));
+                const dInput = which === "start" ? this.startDInput : this.endDInput;
+                const hInput = which === "start" ? this.startHInput : this.endHInput;
+                const mInput = which === "start" ? this.startMInput : this.endMInput;
+                const sInput = which === "start" ? this.startSInput : this.endSInput;
+                if (hasDays) {
+                    const d = Math.floor(clamped / 86400);
+                    const h = Math.floor(clamped % 86400 / 3600);
+                    const m = Math.floor(clamped % 3600 / 60);
+                    const s = clamped % 60;
+                    if (dInput) dInput.value = String(d);
+                    if (hInput) hInput.value = String(h).padStart(2, "0");
+                    if (mInput) mInput.value = String(m).padStart(2, "0");
+                    if (sInput) sInput.value = String(s).padStart(2, "0");
+                } else if (hasHours) {
+                    const h = Math.floor(clamped / 3600);
+                    const m = Math.floor(clamped % 3600 / 60);
+                    const s = clamped % 60;
+                    if (dInput) dInput.value = "0";
+                    if (hInput) hInput.value = String(h);
+                    if (mInput) mInput.value = String(m).padStart(2, "0");
+                    if (sInput) sInput.value = String(s).padStart(2, "0");
+                } else if (hasMinutes) {
+                    const m = Math.floor(clamped / 60);
+                    const s = clamped % 60;
+                    if (dInput) dInput.value = "0";
+                    if (hInput) hInput.value = "0";
+                    if (mInput) mInput.value = String(m);
+                    if (sInput) sInput.value = String(s).padStart(2, "0");
+                } else {
+                    const s = Math.min(59, clamped);
+                    if (dInput) dInput.value = "0";
+                    if (hInput) hInput.value = "0";
+                    if (mInput) mInput.value = "0";
+                    if (sInput) sInput.value = String(s);
+                }
+            }
+            formatLoopTime(totalSec) {
+                const clamped = Math.max(0, Math.floor(totalSec || 0));
+                const hasDays = this.loopBar && this.loopBar.classList.contains("has-days");
+                const hasHours = this.loopBar && this.loopBar.classList.contains("has-hours");
+                const noMinutes = this.loopBar && this.loopBar.classList.contains("no-minutes");
+                if (hasDays || clamped >= 86400) {
+                    const d = Math.floor(clamped / 86400);
+                    const h = Math.floor(clamped % 86400 / 3600);
+                    const m = Math.floor(clamped % 3600 / 60);
+                    const s = clamped % 60;
+                    return `${d}d ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+                }
+                if (hasHours || clamped >= 3600) {
+                    const h = Math.floor(clamped / 3600);
+                    const m = Math.floor(clamped % 3600 / 60);
+                    const s = clamped % 60;
+                    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+                }
+                if (noMinutes && clamped < 60) {
+                    return `${clamped}s`;
+                }
+                const m = Math.floor(clamped / 60);
+                const s = clamped % 60;
+                return `${m}:${String(s).padStart(2, "0")}`;
+            }
             getLoopStartTime() {
-                const m = Math.max(0, parseInt(this.startMInput.value, 10) || 0);
-                const s = Math.max(0, Math.min(59, parseInt(this.startSInput.value, 10) || 0));
-                return m * 60 + s;
+                const hasDays = this.loopBar && this.loopBar.classList.contains("has-days");
+                const hasHours = this.loopBar && this.loopBar.classList.contains("has-hours");
+                const hasMinutes = !(this.loopBar && this.loopBar.classList.contains("no-minutes"));
+                const d = hasDays && this.startDInput ? Math.max(0, parseInt(this.startDInput.value, 10) || 0) : 0;
+                const hRaw = hasHours && this.startHInput ? Math.max(0, parseInt(this.startHInput.value, 10) || 0) : 0;
+                const h = hasDays ? Math.min(23, hRaw) : hRaw;
+                const mRaw = hasMinutes ? Math.max(0, parseInt(this.startMInput && this.startMInput.value, 10) || 0) : 0;
+                const m = hasHours ? Math.min(59, mRaw) : mRaw;
+                const s = Math.max(0, Math.min(59, parseInt(this.startSInput && this.startSInput.value, 10) || 0));
+                return d * 86400 + h * 3600 + m * 60 + s;
             }
             getLoopEndTime() {
-                const m = Math.max(0, parseInt(this.endMInput.value, 10) || 0);
-                const s = Math.max(0, Math.min(59, parseInt(this.endSInput.value, 10) || 0));
-                return m * 60 + s;
+                const hasDays = this.loopBar && this.loopBar.classList.contains("has-days");
+                const hasHours = this.loopBar && this.loopBar.classList.contains("has-hours");
+                const hasMinutes = !(this.loopBar && this.loopBar.classList.contains("no-minutes"));
+                const d = hasDays && this.endDInput ? Math.max(0, parseInt(this.endDInput.value, 10) || 0) : 0;
+                const hRaw = hasHours && this.endHInput ? Math.max(0, parseInt(this.endHInput.value, 10) || 0) : 0;
+                const h = hasDays ? Math.min(23, hRaw) : hRaw;
+                const mRaw = hasMinutes ? Math.max(0, parseInt(this.endMInput && this.endMInput.value, 10) || 0) : 0;
+                const m = hasHours ? Math.min(59, mRaw) : mRaw;
+                const s = Math.max(0, Math.min(59, parseInt(this.endSInput && this.endSInput.value, 10) || 0));
+                return d * 86400 + h * 3600 + m * 60 + s;
             }
             resetLoopInputs() {
-                if (this.startMInput) this.startMInput.value = 0;
-                if (this.startSInput) this.startSInput.value = 0;
+                this.setLoopTimeInputs("start", 0);
                 if (this.video && typeof this.video.duration === "number" && !isNaN(this.video.duration) && isFinite(this.video.duration) && this.video.duration > 0) {
-                    const dur = Math.floor(this.video.duration);
-                    if (this.endMInput) this.endMInput.value = Math.floor(dur / 60);
-                    if (this.endSInput) this.endSInput.value = dur % 60;
+                    this.setLoopTimeInputs("end", Math.floor(this.video.duration));
                 } else {
-                    if (this.endMInput) this.endMInput.value = 0;
-                    if (this.endSInput) this.endSInput.value = 0;
+                    this.setLoopTimeInputs("end", 0);
                 }
             }
             initLoopTimersIfUnset() {
                 if (!this.video || typeof this.video.duration !== "number" || isNaN(this.video.duration) || !isFinite(this.video.duration) || this.video.duration <= 0) {
                     return;
                 }
+                this.syncLoopHoursVisibility();
                 const currentEnd = this.getLoopEndTime();
                 if (currentEnd === 0) {
-                    const dur = Math.floor(this.video.duration);
-                    this.endMInput.value = Math.floor(dur / 60);
-                    this.endSInput.value = dur % 60;
+                    this.setLoopTimeInputs("end", Math.floor(this.video.duration));
                 }
             }
-            normalizeLoopInputs() {
-                const sM = Math.max(0, parseInt(this.startMInput.value, 10) || 0);
-                const sS = Math.max(0, Math.min(59, parseInt(this.startSInput.value, 10) || 0));
-                this.startMInput.value = sM;
-                this.startSInput.value = sS;
-                let eM = Math.max(0, parseInt(this.endMInput.value, 10) || 0);
-                let eS = Math.max(0, Math.min(59, parseInt(this.endSInput.value, 10) || 0));
-                this.endMInput.value = eM;
-                this.endSInput.value = eS;
+            normalizeLoopInputs(padValues = true) {
+                const {hasDays: hasDays, hasHours: hasHours, hasMinutes: hasMinutes} = this.syncLoopHoursVisibility();
+                const active = this.shadow ? this.shadow.activeElement : document.activeElement;
+                const clampField = (inp, maxVal, shouldPad) => {
+                    if (!inp) return;
+                    const n = Math.max(0, Math.min(maxVal, parseInt(inp.value, 10) || 0));
+                    if (padValues && active !== inp && shouldPad) {
+                        inp.value = String(n).padStart(2, "0");
+                    } else if (active !== inp) {
+                        inp.value = String(n);
+                    }
+                };
+                clampField(this.startDInput, 999, false);
+                clampField(this.startHInput, hasDays ? 23 : 99, hasDays);
+                clampField(this.startMInput, hasHours ? 59 : 999, hasHours);
+                clampField(this.startSInput, 59, hasMinutes);
+                clampField(this.endDInput, 999, false);
+                clampField(this.endHInput, hasDays ? 23 : 99, hasDays);
+                clampField(this.endMInput, hasHours ? 59 : 999, hasHours);
+                clampField(this.endSInput, 59, hasMinutes);
             }
             onLoopInputsChanged() {
-                this.normalizeLoopInputs();
+                this.normalizeLoopInputs(false);
                 const s = this.getLoopStartTime();
                 const e = this.getLoopEndTime();
                 const toggleOn = this.isLooping || this.isLoopActive() || this.loopToggle && this.loopToggle.checked;
@@ -806,9 +910,7 @@
                         this.video.currentTime = s;
                     }
                     if (promotedFromNormalLoop) {
-                        const sStr = `${this.startMInput.value}:${String(this.startSInput.value).padStart(2, "0")}`;
-                        const eStr = `${this.endMInput.value}:${String(this.endSInput.value).padStart(2, "0")}`;
-                        this.showHUD(`Loop: ${sStr} - ${eStr}`);
+                        this.showHUD(`Loop: ${this.formatLoopTime(s)} - ${this.formatLoopTime(e)}`);
                         this.updateState();
                     }
                 }
@@ -823,7 +925,7 @@
                 if (!this.shadow) return false;
                 const active = this.shadow.activeElement || document.activeElement;
                 if (!active) return false;
-                return active === this.startMInput || active === this.startSInput || active === this.endMInput || active === this.endSInput;
+                return active === this.startDInput || active === this.startHInput || active === this.startMInput || active === this.startSInput || active === this.endDInput || active === this.endHInput || active === this.endMInput || active === this.endSInput;
             }
             isAnyLoopInputFocused() {
                 return this.isAnyOverlayInputFocused();
@@ -1654,14 +1756,11 @@
                 if (this.loopToggle.checked) {
                     if (e <= s) {
                         if (this.video.duration && this.video.duration > s) {
-                            const dur = Math.floor(this.video.duration);
-                            this.endMInput.value = Math.floor(dur / 60);
-                            this.endSInput.value = dur % 60;
+                            this.setLoopTimeInputs("end", Math.floor(this.video.duration));
                             e = this.getLoopEndTime();
                         } else {
                             e = s + 5;
-                            this.endMInput.value = Math.floor(e / 60);
-                            this.endSInput.value = e % 60;
+                            this.setLoopTimeInputs("end", e);
                         }
                     }
                     this.isLooping = true;
@@ -1680,10 +1779,7 @@
                     if (this.video.currentTime < s || this.video.currentTime >= e) {
                         this.video.currentTime = s;
                     }
-                    const sStr = `${this.startMInput.value}:${String(this.startSInput.value).padStart(2, "0")}`;
-                    const eStr = `${this.endMInput.value}:${String(this.endSInput.value).padStart(2, "0")}`;
-                    const isAutoScroll = isAutoScrollShortsActiveForCurrentPage(this);
-                    this.showHUD(`Loop: ${sStr} - ${eStr}`);
+                    this.showHUD(`Loop: ${this.formatLoopTime(s)} - ${this.formatLoopTime(e)}`);
                 } else {
                     this.isLooping = false;
                     this.loopEnabled = false;

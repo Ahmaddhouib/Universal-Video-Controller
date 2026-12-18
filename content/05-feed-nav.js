@@ -150,7 +150,8 @@
                 })() : viewH / 2;
                 let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
                 if (!curEntry || curEntry.bottom < 0 || curEntry.top > window.innerHeight) {
-                    curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
+                    const visibleVideos = feedVideos.filter(e => e.bottom > 0 && e.top < window.innerHeight);
+                    curEntry = visibleVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
                 }
                 const refY = curEntry ? curEntry.cy : viewMid;
                 const nextEntry = feedVideos.find(e => e.v !== (curEntry && curEntry.v) && e.cy > refY + 40);
@@ -225,15 +226,33 @@
             cancelActiveFeedScroll();
             const isDown = direction === "down";
             const startTime = performance.now();
-            const maxDurationMs = 3600;
+            const maxDurationMs = targetVideo ? 3600 : 12e3;
             let currentTarget = targetVideo || null;
             const scrollEl = findScrollableAncestor(originVideo || targetVideo);
             const getScrollTop = () => scrollEl ? scrollEl.scrollTop : window.scrollY || window.pageYOffset || 0;
             const scrollByY = dy => {
                 if (scrollEl) {
-                    scrollEl.scrollTop += dy;
+                    try {
+                        if (typeof scrollEl.scrollBy === "function") {
+                            scrollEl.scrollBy({
+                                top: dy,
+                                behavior: "instant"
+                            });
+                        } else {
+                            scrollEl.scrollTop += dy;
+                        }
+                    } catch (_) {
+                        scrollEl.scrollTop += dy;
+                    }
                 } else {
-                    window.scrollBy(0, dy);
+                    try {
+                        window.scrollBy({
+                            top: dy,
+                            behavior: "instant"
+                        });
+                    } catch (_) {
+                        window.scrollBy(0, dy);
+                    }
                 }
             };
             const getViewMid = () => {
@@ -252,7 +271,7 @@
                 }
                 return lastScrollY + getViewMid();
             })();
-            let stuckFrames = 0;
+            let stuckSince = 0;
             let hudShown = false;
             const showFoundHUD = vid => {
                 if (hudShown) return;
@@ -397,9 +416,9 @@
                 }
                 const afterY = getScrollTop();
                 if (Math.abs(afterY - lastScrollY) < 1) {
-                    stuckFrames++;
-                    const maxStuck = currentTarget ? 4 : 22;
-                    if (stuckFrames >= maxStuck) {
+                    if (!stuckSince) stuckSince = now;
+                    const maxStuckMs = currentTarget ? 140 : 1200;
+                    if (now - stuckSince >= maxStuckMs) {
                         if (currentTarget && currentTarget.isConnected) {
                             landOnVideo(currentTarget);
                         } else {
@@ -409,7 +428,7 @@
                         return;
                     }
                 } else {
-                    stuckFrames = 0;
+                    stuckSince = 0;
                     lastScrollY = afterY;
                 }
                 state.rafId = requestAnimationFrame(step);
@@ -466,7 +485,8 @@
                 })() : viewH / 2;
                 let curEntry = currentVideo ? feedVideos.find(e => e.v === currentVideo) : null;
                 if (!curEntry || curEntry.bottom < 0 || curEntry.top > window.innerHeight) {
-                    curEntry = feedVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
+                    const visibleVideos = feedVideos.filter(e => e.bottom > 0 && e.top < window.innerHeight);
+                    curEntry = visibleVideos.reduce((best, item) => !best || Math.abs(item.cy - viewMid) < Math.abs(best.cy - viewMid) ? item : best, null);
                 }
                 const refY = curEntry ? curEntry.cy : viewMid;
                 const prevCandidates = feedVideos.filter(e => e.v !== (curEntry && curEntry.v) && e.cy < refY - 40);

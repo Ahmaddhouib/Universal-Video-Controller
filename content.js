@@ -2791,9 +2791,13 @@
             this.minBubble.title = "Universal Video Controller";
             this.loopBar = document.createElement("div");
             this.loopBar.className = "omni-loop-bar collapsed";
-            this.loopBar.innerHTML = `\n        <label class="omni-loop-switch" title="Toggle Loop">\n          <input type="checkbox" class="omni-loop-toggle" />\n          <span class="omni-loop-slider"></span>\n        </label>\n        <span class="omni-loop-label">Start:</span>\n        <input type="number" class="omni-loop-input omni-loop-start-m" min="0" max="999" value="0" />\n        <span class="omni-loop-colon">:</span>\n        <input type="number" class="omni-loop-input omni-loop-start-s" min="0" max="59" value="0" />\n        <span class="omni-loop-label" style="margin-left: 4px;">End:</span>\n        <input type="number" class="omni-loop-input omni-loop-end-m" min="0" max="999" value="0" />\n        <span class="omni-loop-colon">:</span>\n        <input type="number" class="omni-loop-input omni-loop-end-s" min="0" max="59" value="0" />\n      `;
+            this.loopBar.innerHTML = `\n        <label class="omni-loop-switch" title="Toggle Loop">\n          <input type="checkbox" class="omni-loop-toggle" />\n          <span class="omni-loop-slider"></span>\n        </label>\n        <span class="omni-loop-label">Start</span>\n        <span class="omni-loop-group">\n          <span class="omni-loop-d-wrap"><input type="number" class="omni-loop-input omni-loop-start-d" min="0" max="999" value="0" aria-label="Start days" /><span class="omni-loop-unit">d</span></span>\n          <span class="omni-loop-h-wrap"><input type="number" class="omni-loop-input omni-loop-start-h" min="0" max="99" value="0" aria-label="Start hours" /><span class="omni-loop-unit">h</span></span>\n          <span class="omni-loop-m-wrap"><input type="number" class="omni-loop-input omni-loop-start-m" min="0" max="999" value="0" aria-label="Start minutes" /><span class="omni-loop-unit">m</span></span>\n          <input type="number" class="omni-loop-input omni-loop-start-s" min="0" max="59" value="00" aria-label="Start seconds" /><span class="omni-loop-unit">s</span>\n        </span>\n        <span class="omni-loop-label" style="margin-left: 6px;">End</span>\n        <span class="omni-loop-group">\n          <span class="omni-loop-d-wrap"><input type="number" class="omni-loop-input omni-loop-end-d" min="0" max="999" value="0" aria-label="End days" /><span class="omni-loop-unit">d</span></span>\n          <span class="omni-loop-h-wrap"><input type="number" class="omni-loop-input omni-loop-end-h" min="0" max="99" value="0" aria-label="End hours" /><span class="omni-loop-unit">h</span></span>\n          <span class="omni-loop-m-wrap"><input type="number" class="omni-loop-input omni-loop-end-m" min="0" max="999" value="0" aria-label="End minutes" /><span class="omni-loop-unit">m</span></span>\n          <input type="number" class="omni-loop-input omni-loop-end-s" min="0" max="59" value="00" aria-label="End seconds" /><span class="omni-loop-unit">s</span>\n        </span>\n      `;
+            this.startDInput = this.loopBar.querySelector(".omni-loop-start-d");
+            this.startHInput = this.loopBar.querySelector(".omni-loop-start-h");
             this.startMInput = this.loopBar.querySelector(".omni-loop-start-m");
             this.startSInput = this.loopBar.querySelector(".omni-loop-start-s");
+            this.endDInput = this.loopBar.querySelector(".omni-loop-end-d");
+            this.endHInput = this.loopBar.querySelector(".omni-loop-end-h");
             this.endMInput = this.loopBar.querySelector(".omni-loop-end-m");
             this.endSInput = this.loopBar.querySelector(".omni-loop-end-s");
             this.loopToggle = this.loopBar.querySelector(".omni-loop-toggle");
@@ -4577,7 +4581,7 @@
                     this.onLoopToggleChange();
                 });
             }
-            const loopInputs = [ this.startMInput, this.startSInput, this.endMInput, this.endSInput ];
+            const loopInputs = [ this.startDInput, this.startHInput, this.startMInput, this.startSInput, this.endDInput, this.endHInput, this.endMInput, this.endSInput ];
             loopInputs.forEach(inp => {
                 if (!inp) return;
                 const stopAll = e => e.stopPropagation();
@@ -4592,7 +4596,7 @@
                     }
                 });
                 inp.addEventListener("change", () => {
-                    this.normalizeLoopInputs();
+                    this.normalizeLoopInputs(true);
                     if (this.isLooping || this.isLoopActive() || this.loopToggle && this.loopToggle.checked) {
                         this.onLoopInputsChanged();
                     }
@@ -4601,6 +4605,7 @@
                     this.clearOverlaysAutoMinimizeTimer();
                 });
                 inp.addEventListener("blur", () => {
+                    this.normalizeLoopInputs(true);
                     if (!this.isHoveringAnyOverlay() && !this.isAnyOverlayInputFocused() && !this.isSliderDragging) {
                         this.scheduleOverlaysAutoMinimize();
                     }
