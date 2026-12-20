@@ -53,87 +53,98 @@
                     }
                 }
                 const rect = precomputedRect || getVisibleVideoRect(this.video) || (this.video ? this.video.getBoundingClientRect() : null);
+                const fullRect = rect && rect.raw ? rect.raw : rect;
                 const contWidth = cbRect.width || window.innerWidth;
                 const contHeight = cbRect.height || window.innerHeight;
-                if (!rect || rect.width < 50 || rect.height < 50 || rect.bottom < 10 || rect.top > contHeight - 10 || rect.right < 10 || rect.left > contWidth - 10) {
-                    if (this.hud) this.hud.style.visibility = "hidden";
-                    if (this.auxHud) this.auxHud.style.visibility = "hidden";
-                    return;
-                }
-                if (this.hud) this.hud.style.visibility = "";
-                if (this.auxHud) this.auxHud.style.visibility = "";
-                const vLeft = rect.left - cbRect.left;
-                const vTop = rect.top - cbRect.top;
-                const vWidth = rect.width;
-                const vHeight = rect.height;
+                const videoOffscreen = !rect || rect.width < 50 || rect.height < 50 || rect.bottom < 10 || rect.top > contHeight - 10 || rect.right < 10 || rect.left > contWidth - 10;
+                const vLeft = rect ? rect.left - cbRect.left : 0;
+                const vTop = rect ? rect.top - cbRect.top : 0;
+                const vWidth = rect ? rect.width : 0;
+                const vHeight = rect ? rect.height : 0;
+                const fullLeft = fullRect ? fullRect.left - cbRect.left : vLeft;
+                const fullTop = fullRect ? fullRect.top - cbRect.top : vTop;
+                const fullWidth = fullRect ? fullRect.width : vWidth;
+                const fullHeight = fullRect ? fullRect.height : vHeight;
+                const spansViewport = !videoOffscreen && fullTop < 0 && fullTop + fullHeight > contHeight;
                 let hudScale = 1;
-                if (!isFs && vWidth > 0 && vHeight > 0 && (vWidth < 520 || vHeight < 300)) {
-                    const ratioW = vWidth / 520;
-                    const ratioH = vHeight / 300;
+                if (!isFs && !videoOffscreen && fullWidth > 0 && fullHeight > 0 && (fullWidth < 520 || fullHeight < 300)) {
+                    const ratioW = fullWidth / 520;
+                    const ratioH = fullHeight / 300;
                     hudScale = Math.max(.62, Math.min(1, Math.min(ratioW, ratioH)));
                 }
-                this.hud.style.setProperty("--omni-hud-scale", hudScale.toFixed(3));
-                const isCenterIcon = this.hud.classList.contains("is-center-icon");
-                const isSkipForward = this.hud.classList.contains("is-skip-forward");
-                const isSkipBackward = this.hud.classList.contains("is-skip-backward");
-                let left = Math.round(vLeft + vWidth / 2);
-                let top;
-                if (isCenterIcon) {
-                    const rawCenterY = Math.round(vTop + vHeight / 2);
-                    if (!isFs && (rawCenterY < 20 || rawCenterY > contHeight - 20)) {
-                        if (this.hud) this.hud.style.visibility = "hidden";
-                        if (this.auxHud) this.auxHud.style.visibility = "hidden";
-                        return;
-                    }
-                    left = isFs ? Math.round(contWidth / 2) : Math.max(24, Math.min(contWidth - 24, left));
-                    top = isFs ? Math.round(contHeight / 2) : Math.max(24, Math.min(contHeight - 24, rawCenterY));
-                } else if (isSkipForward || isSkipBackward) {
-                    const xRatio = isSkipForward ? .93 : .07;
-                    const skipHudW = Math.round(this.hud ? this.hud.offsetWidth * hudScale || 100 : 100);
-                    const halfSkipW = Math.max(36, Math.round(skipHudW / 2));
-                    if (isFs) {
-                        left = Math.max(halfSkipW + 20, Math.min(contWidth - halfSkipW - 20, Math.round(contWidth * xRatio)));
-                        top = Math.round(contHeight / 2);
+                const isCenterIcon = this.hud && this.hud.classList.contains("is-center-icon");
+                const isSkipForward = this.hud && this.hud.classList.contains("is-skip-forward");
+                const isSkipBackward = this.hud && this.hud.classList.contains("is-skip-backward");
+                const topMargin = Math.max(8, Math.round(20 * hudScale));
+                const rawCenterY = Math.round(fullTop + fullHeight / 2);
+                const rawTopY = Math.round(fullTop + topMargin);
+                const clipTop = Math.max(0, vTop);
+                const clipBottom = Math.min(contHeight, vTop + vHeight);
+                const hudPosScrolledPast = !isFs && (videoOffscreen || !spansViewport && (isCenterIcon || isSkipForward || isSkipBackward ? rawCenterY < Math.max(38, clipTop + 24) || rawCenterY > Math.min(contHeight - 38, clipBottom - 24) : rawTopY < Math.max(4, clipTop) || rawTopY > Math.min(contHeight - 24, clipBottom - 20)));
+                if (hudActive && this.hud) {
+                    if (hudPosScrolledPast) {
+                        this.hud.style.display = "none";
                     } else {
-                        const edgeMin = Math.max(halfSkipW + 12, Math.round(vLeft + halfSkipW + 14));
-                        const edgeMax = Math.min(contWidth - halfSkipW - 12, Math.round(vLeft + vWidth - halfSkipW - 14));
-                        const rawLeft = Math.round(vLeft + vWidth * xRatio);
-                        left = edgeMin <= edgeMax ? Math.max(edgeMin, Math.min(edgeMax, rawLeft)) : Math.round(vLeft + vWidth / 2);
-                        top = Math.max(24, Math.min(contHeight - 24, Math.round(vTop + vHeight / 2)));
+                        this.hud.style.display = "";
+                        this.hud.style.visibility = "";
+                        this.hud.style.setProperty("--omni-hud-scale", hudScale.toFixed(3));
+                        let left = Math.round(fullLeft + fullWidth / 2);
+                        let top;
+                        if (isCenterIcon) {
+                            left = isFs ? Math.round(contWidth / 2) : Math.max(24, Math.min(contWidth - 24, left));
+                            top = isFs ? Math.round(contHeight / 2) : spansViewport ? Math.round(contHeight / 2) : rawCenterY;
+                        } else if (isSkipForward || isSkipBackward) {
+                            const xRatio = isSkipForward ? .93 : .07;
+                            const skipHudW = Math.round(this.hud ? this.hud.offsetWidth * hudScale || 100 : 100);
+                            const halfSkipW = Math.max(36, Math.round(skipHudW / 2));
+                            if (isFs) {
+                                left = Math.max(halfSkipW + 20, Math.min(contWidth - halfSkipW - 20, Math.round(contWidth * xRatio)));
+                                top = Math.round(contHeight / 2);
+                            } else {
+                                const edgeMin = Math.max(halfSkipW + 12, Math.round(fullLeft + halfSkipW + 14));
+                                const edgeMax = Math.min(contWidth - halfSkipW - 12, Math.round(fullLeft + fullWidth - halfSkipW - 14));
+                                const rawLeft = Math.round(fullLeft + fullWidth * xRatio);
+                                left = edgeMin <= edgeMax ? Math.max(edgeMin, Math.min(edgeMax, rawLeft)) : Math.round(fullLeft + fullWidth / 2);
+                                top = spansViewport ? Math.round(contHeight / 2) : rawCenterY;
+                            }
+                        } else {
+                            const hudWidth = Math.round(this.hud ? this.hud.offsetWidth * hudScale || this.hud.getBoundingClientRect && this.hud.getBoundingClientRect().width || 120 : 120);
+                            const halfHudW = Math.max(16, Math.round(hudWidth / 2));
+                            const minLeft = 12 + halfHudW;
+                            const maxLeft = Math.max(minLeft, contWidth - halfHudW - 12);
+                            if (isFs || contWidth < hudWidth + 24) {
+                                left = Math.round(contWidth / 2);
+                            } else {
+                                left = Math.max(minLeft, Math.min(maxLeft, left));
+                            }
+                            top = isFs ? Math.max(24, Math.round(vTop + 24)) : spansViewport ? Math.max(8, rawTopY) : rawTopY;
+                        }
+                        this.hud.style.left = `${left}px`;
+                        this.hud.style.top = `${top}px`;
                     }
-                } else {
-                    const hudWidth = Math.round(this.hud ? this.hud.offsetWidth * hudScale || this.hud.getBoundingClientRect && this.hud.getBoundingClientRect().width || 120 : 120);
-                    const halfHudW = Math.max(16, Math.round(hudWidth / 2));
-                    const minLeft = 12 + halfHudW;
-                    const maxLeft = Math.max(minLeft, contWidth - halfHudW - 12);
-                    if (isFs || contWidth < hudWidth + 24) {
-                        left = Math.round(contWidth / 2);
-                    } else {
-                        left = Math.max(minLeft, Math.min(maxLeft, left));
-                    }
-                    const topMargin = Math.max(8, Math.round(20 * hudScale));
-                    top = isFs ? Math.max(24, Math.round(vTop + 24)) : Math.max(8, Math.round(vTop + topMargin));
-                }
-                if (hudActive) {
-                    this.hud.style.left = `${left}px`;
-                    this.hud.style.top = `${top}px`;
                 }
                 if (auxActive && this.auxHud) {
-                    this.auxHud.style.setProperty("--omni-hud-scale", hudScale.toFixed(3));
-                    const auxW = Math.round(this.auxHud.offsetWidth * hudScale || this.auxHud.getBoundingClientRect && this.auxHud.getBoundingClientRect().width || 80);
-                    const halfAuxW = Math.max(16, Math.round(auxW / 2));
-                    const auxMinLeft = 12 + halfAuxW;
-                    const auxMaxLeft = Math.max(auxMinLeft, contWidth - halfAuxW - 12);
-                    let auxLeft = Math.round(vLeft + vWidth / 2);
-                    if (isFs || contWidth < auxW + 24) {
-                        auxLeft = Math.round(contWidth / 2);
+                    const auxPosScrolledPast = !isFs && (videoOffscreen || !spansViewport && (rawTopY < Math.max(4, clipTop) || rawTopY > Math.min(contHeight - 24, clipBottom - 20)));
+                    if (auxPosScrolledPast) {
+                        this.auxHud.style.display = "none";
                     } else {
-                        auxLeft = Math.max(auxMinLeft, Math.min(auxMaxLeft, auxLeft));
+                        this.auxHud.style.display = "";
+                        this.auxHud.style.visibility = "";
+                        this.auxHud.style.setProperty("--omni-hud-scale", hudScale.toFixed(3));
+                        const auxW = Math.round(this.auxHud.offsetWidth * hudScale || this.auxHud.getBoundingClientRect && this.auxHud.getBoundingClientRect().width || 80);
+                        const halfAuxW = Math.max(16, Math.round(auxW / 2));
+                        const auxMinLeft = 12 + halfAuxW;
+                        const auxMaxLeft = Math.max(auxMinLeft, contWidth - halfAuxW - 12);
+                        let auxLeft = Math.round(fullLeft + fullWidth / 2);
+                        if (isFs || contWidth < auxW + 24) {
+                            auxLeft = Math.round(contWidth / 2);
+                        } else {
+                            auxLeft = Math.max(auxMinLeft, Math.min(auxMaxLeft, auxLeft));
+                        }
+                        const auxTop = isFs ? Math.max(24, Math.round(vTop + 24)) : spansViewport ? Math.max(8, rawTopY) : rawTopY;
+                        this.auxHud.style.left = `${auxLeft}px`;
+                        this.auxHud.style.top = `${auxTop}px`;
                     }
-                    const auxTopMargin = Math.max(8, Math.round(20 * hudScale));
-                    const auxTop = isFs ? Math.max(24, Math.round(vTop + 24)) : Math.max(8, Math.round(vTop + auxTopMargin));
-                    this.auxHud.style.left = `${auxLeft}px`;
-                    this.auxHud.style.top = `${auxTop}px`;
                 }
             }
             hideAuxHUD() {

@@ -485,15 +485,6 @@
         try {
             const styles = document.querySelectorAll("#omni-yt-speedmaster-suppress-style");
             styles.forEach(s => s.remove());
-            const overlays = document.querySelectorAll('[class*="ytp-speedmaster"]');
-            for (const ov of overlays) {
-                if (!ov.classList.contains("html5-video-player")) {
-                    ov.style.removeProperty("display");
-                    ov.style.removeProperty("opacity");
-                    ov.style.removeProperty("visibility");
-                    ov.style.removeProperty("pointer-events");
-                }
-            }
         } catch (_) {}
     }
     function dismissYouTubeSpeedmaster() {
@@ -503,13 +494,6 @@
         if (!isYouTube) return;
         try {
             ensureYouTubeSpeedmasterSuppressStyle();
-            const overlays = document.querySelectorAll(".ytp-speedmaster-overlay, .ytp-speedmaster, .ytp-speedmaster-user-edu");
-            for (const ov of overlays) {
-                ov.style.setProperty("display", "none", "important");
-                ov.style.setProperty("opacity", "0", "important");
-                ov.style.setProperty("visibility", "hidden", "important");
-                ov.style.setProperty("pointer-events", "none", "important");
-            }
             const player = document.querySelector("#movie_player, .html5-video-player");
             if (player) {
                 if (typeof player.classList !== "undefined") {
@@ -5929,25 +5913,44 @@
                 if (!rect || rect.width < 50 || rect.height < 50 || !this.video.isConnected) {
                     this.container.style.display = "none";
                 } else {
-                    this.container.style.display = "";
+                    const fullRect = rect.raw || rect;
                     const vLeft = rect.left - fsRect.left;
                     const vTop = rect.top - fsRect.top;
                     const vRight = rect.right - fsRect.left;
                     const vBottom = rect.bottom - fsRect.top;
+                    const fLeft = fullRect.left - fsRect.left;
+                    const fTop = fullRect.top - fsRect.top;
+                    const fRight = fullRect.right - fsRect.left;
+                    const fBottom = fullRect.bottom - fsRect.top;
+                    const contW = fsRect.width || window.innerWidth;
+                    const contH = fsRect.height || window.innerHeight;
                     const ctrlSize = Math.round(32 * userScale);
+                    const spansViewport = fTop < 0 && fBottom > contH;
+                    const keepForInteraction = this.isDragging || typeof this.isAnyOverlayInputFocused === "function" && this.isAnyOverlayInputFocused();
                     if (this.customPosition.relX !== undefined && this.customPosition.relY !== undefined) {
-                        const minX = vLeft;
-                        const maxX = Math.max(minX, vRight - ctrlSize);
-                        const minY = vTop;
-                        const maxY = Math.max(minY, vBottom - ctrlSize);
-                        mainLeft = Math.max(minX, Math.min(maxX, vLeft + this.customPosition.relX));
-                        mainTop = Math.max(minY, Math.min(maxY, vTop + this.customPosition.relY));
+                        const minX = fLeft;
+                        const maxX = Math.max(minX, fRight - ctrlSize);
+                        const minY = fTop;
+                        const maxY = Math.max(minY, fBottom - ctrlSize);
+                        mainLeft = Math.max(minX, Math.min(maxX, fLeft + this.customPosition.relX));
+                        mainTop = Math.max(minY, Math.min(maxY, fTop + this.customPosition.relY));
                     } else {
                         mainLeft = this.customPosition.x;
                         mainTop = this.customPosition.y;
                     }
-                    this.container.style.left = `${mainLeft}px`;
-                    this.container.style.top = `${mainTop}px`;
+                    const clipTopC = Math.max(4, vTop);
+                    const clipBotC = Math.min(contH - 16, vBottom - 16);
+                    const customScrolledPast = !isFs && !keepForInteraction && !spansViewport && (mainTop < clipTopC || mainTop > clipBotC || mainLeft + ctrlSize < 8 || mainLeft > contW - 8);
+                    if (customScrolledPast) {
+                        this.container.style.display = "none";
+                    } else {
+                        this.container.style.display = "";
+                        if (spansViewport && !isFs && !this.isDragging) {
+                            mainTop = Math.max(8, Math.min(mainTop, contH - 40));
+                        }
+                        this.container.style.left = `${mainLeft}px`;
+                        this.container.style.top = `${mainTop}px`;
+                    }
                     const overlayScale = parseFloat(currentConfig.overlaySize) || 1;
                     const activeControls = Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ];
                     const isBarActive = activeControls.includes("progressBar") || this.isControlsForced !== false && isControlsForcedGlobal !== false || this.controlsBar && !this.controlsBar.classList.contains("hidden");
@@ -5971,16 +5974,32 @@
                 if (!rect || rect.width < 50 || rect.height < 50 || !this.video.isConnected) {
                     this.container.style.display = "none";
                 } else {
-                    this.container.style.display = "";
+                    const fullRect = rect.raw || rect;
                     const vLeft = rect.left - fsRect.left;
                     const vTop = rect.top - fsRect.top;
                     const vRight = rect.right - fsRect.left;
                     const vBottom = rect.bottom - fsRect.top;
-                    const vHeight = rect.height;
+                    const fLeft = fullRect.left - fsRect.left;
+                    const fTop = fullRect.top - fsRect.top;
+                    const fRight = fullRect.right - fsRect.left;
+                    const fBottom = fullRect.bottom - fsRect.top;
+                    const vHeight = fullRect.height;
                     const contWidth = fsRect.width || window.innerWidth;
                     const contHeight = fsRect.height || window.innerHeight;
                     const topMargin = vHeight < 360 ? Math.max(8, Math.min(16, vHeight * .04)) : 16;
-                    const targetY = Math.max(8, Math.min(vTop + topMargin, contHeight - 40));
+                    const rawY = fTop + topMargin;
+                    const rawX = currentConfig.controllerPosition === "topRight" ? fRight - 32 - topMargin : fLeft + topMargin;
+                    const spansViewport = fTop < 0 && fBottom > contHeight;
+                    const keepForInteraction = this.isDragging || typeof this.isAnyOverlayInputFocused === "function" && this.isAnyOverlayInputFocused();
+                    const clipTopD = Math.max(4, vTop);
+                    const clipBotD = Math.min(contHeight - 16, vBottom - 16);
+                    const pillScrolledPast = !isFs && !keepForInteraction && !spansViewport && (rawY < clipTopD || rawY > clipBotD || rawX + 32 < 8 || rawX > contWidth - 8);
+                    if (pillScrolledPast) {
+                        this.container.style.display = "none";
+                    } else {
+                        this.container.style.display = "";
+                    }
+                    const targetY = isFs || spansViewport ? Math.max(8, Math.min(rawY, contHeight - 40)) : rawY;
                     const overlayScale = parseFloat(currentConfig.overlaySize) || 1;
                     const activeControls = Array.isArray(currentConfig.videoControls) ? currentConfig.videoControls : [ "brightness", "zoom", "screenshot", "loop", "cinema", "rotate" ];
                     const isBarActive = activeControls.includes("progressBar") || this.isControlsForced !== false && isControlsForcedGlobal !== false || this.controlsBar && !this.controlsBar.classList.contains("hidden");
@@ -6065,13 +6084,26 @@
                                 left = Math.max(vLeft + marginL, vRight - marginR - maxW);
                             }
                         }
-                        const barTop = Math.max(4, Math.min(vBottom - barHeight - 10, contH - barHeight - 8));
-                        const clampedLeft = Math.max(4, Math.min(contW - maxW - 4, left));
-                        const top = barTop;
-                        this.controlsBar.style.left = `${clampedLeft}px`;
-                        this.controlsBar.style.top = `${top}px`;
-                        this.controlsBar.style.width = `${maxW}px`;
-                        this.updateControlsBarResponsive(maxW);
+                        const fullBarRect = vRect.raw || vRect;
+                        const fTopBar = fullBarRect.top - fsRect.top;
+                        const fBottomBar = fullBarRect.bottom - fsRect.top;
+                        const vTopRel = vRect.top - fsRect.top;
+                        const rawBarTop = fBottomBar - barHeight - 10;
+                        const spansViewportBar = fTopBar < 0 && fBottomBar > contH;
+                        const clipTopB = Math.max(4, vTopRel);
+                        const clipBotB = Math.min(contH - 4, vBottom);
+                        const barScrolledPast = !this._isScrubbing && !spansViewportBar && (rawBarTop < clipTopB || rawBarTop + barHeight > clipBotB);
+                        if (barScrolledPast) {
+                            this.controlsBar.style.display = "none";
+                        } else {
+                            this.controlsBar.style.display = "";
+                            const barTop = spansViewportBar ? Math.max(4, Math.min(rawBarTop, contH - barHeight - 8)) : rawBarTop;
+                            const clampedLeft = Math.max(4, Math.min(contW - maxW - 4, left));
+                            this.controlsBar.style.left = `${clampedLeft}px`;
+                            this.controlsBar.style.top = `${barTop}px`;
+                            this.controlsBar.style.width = `${maxW}px`;
+                            this.updateControlsBarResponsive(maxW);
+                        }
                     }
                 }
             }
@@ -7625,7 +7657,8 @@
         const pendingSettled = [];
         activeControllers.forEach(ctrl => {
             if (!ctrl.video || !ctrl.video.isConnected) return;
-            if (ctrl === activeHoveredCtrl || ctrl._isPageFullscreen) {
+            const hasActiveOverlay = !!(ctrl.hud && ctrl.hud.classList.contains("active") || ctrl.auxHud && ctrl.auxHud.classList.contains("active") || ctrl.controlsBar && !ctrl.controlsBar.classList.contains("hidden") && ctrl.controlsBar.style.display !== "none");
+            if (ctrl === activeHoveredCtrl || ctrl._isPageFullscreen || hasActiveOverlay) {
                 const preRect = getVisibleVideoRect(ctrl.video);
                 pendingSettled.push({
                     ctrl: ctrl,
@@ -7662,7 +7695,8 @@
         const pendingUpdates = [];
         activeControllers.forEach(ctrl => {
             if (!ctrl.video || !ctrl.video.isConnected) return;
-            if (ctrl === activeHoveredCtrl || ctrl._isPageFullscreen) {
+            const hasActiveOverlay = !!(ctrl.hud && ctrl.hud.classList.contains("active") || ctrl.auxHud && ctrl.auxHud.classList.contains("active") || ctrl.controlsBar && !ctrl.controlsBar.classList.contains("hidden") && ctrl.controlsBar.style.display !== "none");
+            if (ctrl === activeHoveredCtrl || ctrl._isPageFullscreen || hasActiveOverlay) {
                 const preRect = getVisibleVideoRect(ctrl.video);
                 pendingUpdates.push({
                     ctrl: ctrl,
@@ -7670,7 +7704,7 @@
                 });
                 return;
             }
-            if (ctrl.container && (ctrl.container.classList.contains("hidden") || ctrl.container.style.display === "none")) {
+            if (ctrl.container && ctrl.container.classList.contains("hidden")) {
                 return;
             }
             try {

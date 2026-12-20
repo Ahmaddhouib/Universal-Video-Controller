@@ -167,7 +167,7 @@
                     }
                     startFeedVideoScroll({
                         direction: "down",
-                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        originVideo: curEntry && curEntry.v || null,
                         targetVideo: nextEntry.v,
                         ctrl: ctrl
                     });
@@ -185,7 +185,7 @@
                     }
                     startFeedVideoScroll({
                         direction: "down",
-                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        originVideo: curEntry && curEntry.v || null,
                         targetVideo: null,
                         ctrl: ctrl
                     });
@@ -395,6 +395,14 @@
                 const viewMid = getViewMid();
                 if (currentTarget && currentTarget.isConnected) {
                     const r = currentTarget.getBoundingClientRect();
+                    const isCollapsed = r.width < 20 || r.height < 20;
+                    const isBehindDirection = isDown ? r.bottom < 0 : r.top > window.innerHeight;
+                    if (isCollapsed || isBehindDirection) {
+                        currentTarget = null;
+                    }
+                }
+                if (currentTarget && currentTarget.isConnected) {
+                    const r = currentTarget.getBoundingClientRect();
                     const delta = r.top + r.height / 2 - viewMid;
                     if (Math.abs(delta) <= 5) {
                         landOnVideo(currentTarget);
@@ -498,7 +506,7 @@
                     if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
                     startFeedVideoScroll({
                         direction: "up",
-                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        originVideo: curEntry && curEntry.v || null,
                         targetVideo: prevEntry.v,
                         ctrl: ctrl
                     });
@@ -521,7 +529,7 @@
                     }
                     startFeedVideoScroll({
                         direction: "up",
-                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        originVideo: curEntry && curEntry.v || null,
                         targetVideo: hasMountedHist ? prevHist.video : null,
                         ctrl: ctrl,
                         fallbackScrollY: hasMountedHist ? null : Math.max(0, prevHist.scrollY)
@@ -532,7 +540,7 @@
                     if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
                     startFeedVideoScroll({
                         direction: "up",
-                        originVideo: curEntry && curEntry.v || currentVideo || null,
+                        originVideo: curEntry && curEntry.v || null,
                         targetVideo: null,
                         ctrl: ctrl
                     });

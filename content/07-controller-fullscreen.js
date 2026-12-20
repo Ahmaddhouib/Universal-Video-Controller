@@ -1372,34 +1372,6 @@
                 if (typeof ctx.scheduleCursorInactivityTimer === "function") {
                     ctx.scheduleCursorInactivityTimer();
                 }
-                try {
-                    const h = (window.location.hostname || "").toLowerCase();
-                    const isYtHost = h.includes("youtube.com") || h.includes("youtube-nocookie.com");
-                    const ytPlayer = isYtHost && this.video && typeof this.video.closest === "function" ? this.video.closest(".html5-video-player") : null;
-                    const isYtInlinePlayer = !!(ytPlayer && ytPlayer.id !== "movie_player");
-                    if (isYtInlinePlayer) {
-                        document.querySelectorAll('.html5-video-player[data-gvc-yt-quality-target="1"]').forEach(el => {
-                            if (el !== ytPlayer) delete el.dataset.gvcYtQualityTarget;
-                        });
-                        ytPlayer.dataset.gvcYtQualityTarget = "1";
-                        this._ytQualityPlayer = ytPlayer;
-                        this._ytFeedQualityBoosted = true;
-                        window.dispatchEvent(new CustomEvent("__gvc_yt_feed_quality__", {
-                            detail: "high"
-                        }));
-                        [ 350, 900 ].forEach(delay => {
-                            setTimeout(() => {
-                                if (this._isPageFullscreen && this._ytFeedQualityBoosted) {
-                                    try {
-                                        window.dispatchEvent(new CustomEvent("__gvc_yt_feed_quality__", {
-                                            detail: "high"
-                                        }));
-                                    } catch (_) {}
-                                }
-                            }, delay);
-                        });
-                    }
-                } catch (_) {}
                 this._fsInertLinks = [];
                 try {
                     const linkSet = new Set;
@@ -1435,20 +1407,6 @@
                 this._stopCorruptionWatchdog();
                 this._isPageFullscreen = false;
                 this._enteredWithNativeFs = false;
-                if (this._ytFeedQualityBoosted) {
-                    this._ytFeedQualityBoosted = false;
-                    try {
-                        window.dispatchEvent(new CustomEvent("__gvc_yt_feed_quality__", {
-                            detail: "auto"
-                        }));
-                    } catch (_) {}
-                    try {
-                        if (this._ytQualityPlayer && this._ytQualityPlayer.dataset) {
-                            delete this._ytQualityPlayer.dataset.gvcYtQualityTarget;
-                        }
-                    } catch (_) {}
-                    this._ytQualityPlayer = null;
-                }
                 if (this._fsOtherVideoBlocker) {
                     document.removeEventListener("play", this._fsOtherVideoBlocker, true);
                     this._fsOtherVideoBlocker = null;
