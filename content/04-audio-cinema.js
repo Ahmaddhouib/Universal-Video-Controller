@@ -1,7 +1,7 @@
 (() => {
     "use strict";
     const GVC = globalThis.__GVC__ = globalThis.__GVC__ || {};
-    const {activeControllers: activeControllers, getVisibleVideoRect: getVisibleVideoRect} = GVC;
+    const {activeControllers: activeControllers, getVisibleVideoRect: getVisibleVideoRect, isVideoInFullscreen: isVideoInFullscreen} = GVC;
     const audioGraphMap = new WeakMap;
     let sharedAudioCtx = null;
     function getSharedAudioContext() {

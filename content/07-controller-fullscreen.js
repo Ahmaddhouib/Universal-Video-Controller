@@ -413,7 +413,7 @@
                     return false;
                 }
                 const activeFsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
-                if (activeFsEl === this.video) {
+                if (this._isPageFullscreen || activeFsEl === this.video) {
                     return Boolean(this.video.hasAttribute("controls") || this.video.controls === true);
                 }
                 try {
@@ -1036,6 +1036,28 @@
                     passive: true,
                     capture: true
                 });
+                try {
+                    document.querySelectorAll("video").forEach(v => {
+                        if (v && v !== this.video && !v.paused) {
+                            try {
+                                v.pause();
+                            } catch (_) {}
+                        }
+                    });
+                } catch (_) {}
+                if (this._fsOtherVideoBlocker) {
+                    document.removeEventListener("play", this._fsOtherVideoBlocker, true);
+                }
+                this._fsOtherVideoBlocker = e => {
+                    if (!this._isPageFullscreen) return;
+                    const t = e && e.target;
+                    if (t && t.tagName === "VIDEO" && t !== this.video) {
+                        try {
+                            t.pause();
+                        } catch (_) {}
+                    }
+                };
+                document.addEventListener("play", this._fsOtherVideoBlocker, true);
                 if (this.video && !this._fsOrigPause) {
                     this._fsOrigPause = this.video.pause;
                     const ctrl = this;
@@ -1086,7 +1108,7 @@
                     backdrop.addEventListener("pointerdown", () => {
                         for (const ctrl of activeControllers.values()) {
                             if (ctrl && ctrl._isPageFullscreen) {
-                                if (!ctrl.video || ctrl.video.paused || ctrl.video.ended || !ctrl.video.isConnected || ctrl.video.offsetWidth === 0) {
+                                if (!ctrl.video || ctrl.video.ended || !ctrl.video.isConnected || ctrl.video.offsetWidth === 0) {
                                     ctrl.handlePlaybackCorruption("backdrop click on inactive video");
                                 }
                             }
@@ -1427,6 +1449,10 @@
                     } catch (_) {}
                     this._ytQualityPlayer = null;
                 }
+                if (this._fsOtherVideoBlocker) {
+                    document.removeEventListener("play", this._fsOtherVideoBlocker, true);
+                    this._fsOtherVideoBlocker = null;
+                }
                 if (this._fsOrigPause && this.video) {
                     this.video.pause = this._fsOrigPause;
                     this._fsOrigPause = null;
@@ -1724,7 +1750,7 @@
                             return;
                         }
                         const previewWidget = typeof this.video.closest === "function" ? this.video.closest('ytd-video-preview, [class*="inline-preview"], .video-card') : null;
-                        if (previewWidget && !isActivelyPlaying) {
+                        if (previewWidget && !isActivelyPlaying && !this._isScrubbing && !this.video.seeking && !this._userRequestedPause && !this._userExplicitlyToggledPlay) {
                             if (previewWidget.hasAttribute("hidden") || previewWidget.style.display === "none" || previewWidget.offsetWidth === 0) {
                                 this.handlePlaybackCorruption("preview player dismissed by site");
                                 return;
@@ -1735,7 +1761,7 @@
                         const isFeedVideo = !!(this.video && typeof this.video.closest === "function" && this.video.closest('ytd-video-preview, ytd-rich-grid-media, ytd-rich-item-renderer, ytd-compact-video-renderer, shreddit-post, [data-testid*="tweet"], .video-card'));
                         const elapsed = Date.now() - (this._fsEnterTime || 0);
                         if (isFeedVideo && elapsed >= 450 && elapsed <= 3500) {
-                            if (this.video.paused && !this._fsEnteredWhilePaused && !this._userExplicitlyToggledPlay) {
+                            if (this.video.paused && !this._fsEnteredWhilePaused && !this._userExplicitlyToggledPlay && !this._isScrubbing && !this.video.seeking) {
                                 this.handlePlaybackCorruption("hover-to-play video quit playback");
                                 return;
                             }

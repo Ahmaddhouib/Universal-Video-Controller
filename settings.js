@@ -1,69 +1,5 @@
 document.addEventListener("DOMContentLoaded", async () => {
-    const THEME_PRESETS = {
-        cyberNeon: {
-            buttonBgColor: "#181926",
-            activeColor: "#38bdf8",
-            buttonsColor: "#bae6fd",
-            activeStateColor: "#a855f7"
-        },
-        deepAmethyst: {
-            buttonBgColor: "#1e162d",
-            activeColor: "#c084fc",
-            buttonsColor: "#e9d5ff",
-            activeStateColor: "#ec4899"
-        },
-        emeraldWave: {
-            buttonBgColor: "#0f1f1a",
-            activeColor: "#34d399",
-            buttonsColor: "#a7f3d0",
-            activeStateColor: "#facc15"
-        },
-        goldenSunset: {
-            buttonBgColor: "#201412",
-            activeColor: "#facc15",
-            buttonsColor: "#fed7aa",
-            activeStateColor: "#f43f5e"
-        },
-        sunsetBlaze: {
-            buttonBgColor: "#201412",
-            activeColor: "#facc15",
-            buttonsColor: "#fed7aa",
-            activeStateColor: "#f43f5e"
-        },
-        monochrome: {
-            buttonBgColor: "#18181b",
-            activeColor: "#e8e8e8",
-            buttonsColor: "#9e9e9e",
-            activeStateColor: "#ffffff"
-        }
-    };
-    const THEME_LIGHT_PRESETS = {
-        cyberNeon: {
-            activeColor: "#0284c7",
-            activeStateColor: "#7c3aed"
-        },
-        deepAmethyst: {
-            activeColor: "#7c3aed",
-            activeStateColor: "#be185d"
-        },
-        emeraldWave: {
-            activeColor: "#059669",
-            activeStateColor: "#b45309"
-        },
-        goldenSunset: {
-            activeColor: "#b45309",
-            activeStateColor: "#e11d48"
-        },
-        sunsetBlaze: {
-            activeColor: "#b45309",
-            activeStateColor: "#e11d48"
-        },
-        monochrome: {
-            activeColor: "#52525b",
-            activeStateColor: "#0f172a"
-        }
-    };
-    const THEME_ALPHAS = [ .06, .08, .1, .12, .14, .15, .16, .18, .2, .22, .24, .25, .28, .3, .32, .35, .4, .45, .5, .6 ];
+    const {THEME_PRESETS: THEME_PRESETS, THEME_LIGHT_PRESETS: THEME_LIGHT_PRESETS, THEME_ALPHAS: THEME_ALPHAS, LAYOUT_PRESETS: LAYOUT_PRESETS} = globalThis.__GVC_SHARED__;
     function clampNumber(val, min, max, defaultVal, isInteger = false) {
         if (val === null || val === undefined || val === "") return defaultVal;
         const num = isInteger ? parseInt(val, 10) : parseFloat(val);
@@ -209,11 +145,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, {
         id: "frameBackward",
         title: "Frame Backward",
-        desc: "Step backward one single video frame"
+        desc: "Step back 1 frame"
     }, {
         id: "frameForward",
         title: "Frame Forward",
-        desc: "Step forward one single video frame"
+        desc: "Step forward 1 frame"
     }, {
         id: "popoutVideo",
         title: "Picture-in-Picture",
@@ -225,11 +161,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, {
         id: "toggleVisibility",
         title: "Show / Hide Video Controls",
-        desc: "Show or hide floating Video Controls on page"
+        desc: "Show or hide floating Video Controls"
     }, {
         id: "toggleVideoControls",
         title: "Show / Hide Video Progress Bar",
-        desc: "Hide or show modern floating video progress bar"
+        desc: "Show or hide floating progress bar"
     }, {
         id: "toggleCleanView",
         title: "Clean Video Mode",
@@ -247,100 +183,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         title: "Deactivate Extension",
         desc: "Pause or resume extension on current tab (for this site)"
     } ];
-    const LAYOUT_PRESETS = {
-        qwerty: {
-            togglePlay: [ "Space", "NumpadEnter" ],
-            speedUp: "KeyD",
-            speedDown: "KeyA",
-            resetSpeed: "KeyR",
-            volumeUp: "KeyW",
-            volumeDown: "KeyS",
-            toggleMute: "KeyM",
-            toggleFavoriteSpeed: "KeyQ",
-            toggleSuperSpeed: "KeyE",
-            toggleRepeat: "KeyL",
-            shortSkipForward: "KeyC",
-            shortSkipBackward: "KeyX",
-            longSkipForward: "KeyV",
-            longSkipBackward: "KeyZ",
-            nextVideo: "KeyK",
-            prevVideo: "KeyJ",
-            frameBackward: "KeyB",
-            frameForward: "KeyN",
-            popoutVideo: "KeyP",
-            forceFullscreen: "KeyF",
-            toggleVisibility: "KeyH",
-            toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO",
-            toggleCleanView: "KeyY",
-            toggleMirror: "KeyU",
-            toggleFill: "KeyI",
-            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
-            muteAllVideos: "Shift+KeyM"
-        },
-        azerty: {
-            togglePlay: [ "Space", "NumpadEnter" ],
-            speedUp: "KeyD",
-            speedDown: "KeyA",
-            resetSpeed: "KeyR",
-            volumeUp: "KeyW",
-            volumeDown: "KeyS",
-            toggleMute: "Semicolon",
-            toggleFavoriteSpeed: "KeyQ",
-            toggleSuperSpeed: "KeyE",
-            toggleRepeat: "KeyL",
-            shortSkipForward: "KeyC",
-            shortSkipBackward: "KeyX",
-            longSkipForward: "KeyV",
-            longSkipBackward: "KeyZ",
-            nextVideo: "KeyK",
-            prevVideo: "KeyJ",
-            frameBackward: "KeyB",
-            frameForward: "KeyN",
-            popoutVideo: "KeyP",
-            forceFullscreen: "KeyF",
-            toggleVisibility: "KeyH",
-            toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO",
-            toggleCleanView: "KeyY",
-            toggleMirror: "KeyU",
-            toggleFill: "KeyI",
-            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
-            muteAllVideos: "Shift+Semicolon"
-        },
-        qwertz: {
-            togglePlay: [ "Space", "NumpadEnter" ],
-            speedUp: "KeyD",
-            speedDown: "KeyA",
-            resetSpeed: "KeyR",
-            volumeUp: "KeyW",
-            volumeDown: "KeyS",
-            toggleMute: "KeyM",
-            toggleFavoriteSpeed: "KeyQ",
-            toggleSuperSpeed: "KeyE",
-            toggleRepeat: "KeyL",
-            shortSkipForward: "KeyC",
-            shortSkipBackward: "KeyX",
-            longSkipForward: "KeyV",
-            longSkipBackward: "KeyY",
-            nextVideo: "KeyK",
-            prevVideo: "KeyJ",
-            frameBackward: "KeyB",
-            frameForward: "KeyN",
-            popoutVideo: "KeyP",
-            forceFullscreen: "KeyF",
-            toggleVisibility: "KeyH",
-            toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO",
-            toggleCleanView: "KeyZ",
-            toggleMirror: "KeyU",
-            toggleFill: "KeyI",
-            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
-            muteAllVideos: "Shift+KeyM"
-        }
-    };
-    LAYOUT_PRESETS.cyrillic = Object.assign({}, LAYOUT_PRESETS.qwerty);
-    LAYOUT_PRESETS.arabic = Object.assign({}, LAYOUT_PRESETS.qwerty);
     const CYRILLIC_KEY_LABELS = {
         Backquote: "Ё",
         KeyQ: "Й",
@@ -770,7 +612,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         loop: {
             id: "loop",
             name: "Loop",
-            desc: "Loop video or specific time intervals (A-B repeat) ",
+            desc: "Loop video or A-B interval",
             icon: '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>'
         },
         speed: {
@@ -795,7 +637,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             id: "brightness",
             name: "Brightness",
             desc: "Video brightness slider",
-            icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="2" x2="12" y2="4.8"/><line x1="12" y1="19.2" x2="12" y2="22"/><line x1="2" y1="12" x2="4.8" y2="12"/><line x1="19.2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="4.93" x2="6.91" y2="6.91"/><line x1="17.09" y1="17.09" x2="19.07" y2="19.07"/><line x1="19.07" y1="4.93" x2="17.09" y2="6.91"/><line x1="6.91" y1="17.09" x2="4.93" y2="19.07"/></g></svg>'
+            icon: '<svg viewBox="0 0 24 24"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 00-1.41 0 .996.996 0 000 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 00-1.41 0 .996.996 0 000 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 00-1.41-1.41l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 00-1.41-1.41l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z" fill="currentColor"/></svg>'
         },
         saturate: {
             id: "saturate",
@@ -807,7 +649,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             id: "sepia",
             name: "Sepia",
             desc: "Warm night tint slider",
-            icon: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>'
+            icon: '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="currentColor"/></svg>'
         },
         grayscale: {
             id: "grayscale",
@@ -836,13 +678,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         cinema: {
             id: "cinema",
             name: "Cinema Mode",
-            desc: "Dim the page around the video with an adjustable backdrop slider",
+            desc: "Dim page around video",
             icon: '<svg viewBox="0 0 24 24"><path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V4h-4z"/></svg>'
         },
         settings: {
             id: "settings",
             name: "Settings",
-            desc: "Quick access to options and appearance settings",
+            desc: "Open extension settings",
             icon: '<svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>'
         },
         hide: {
@@ -854,7 +696,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         progressBar: {
             id: "progressBar",
             name: "Progress Bar",
-            desc: "Floating video progress bar and timeline scrubber",
+            desc: "Floating progress bar",
             icon: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="11" width="20" height="2" rx="1"/><circle cx="9" cy="12" r="3.5"/></svg>'
         },
         rotate: {
@@ -866,7 +708,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         zoom: {
             id: "zoom",
             name: "Zoom & Pan",
-            desc: "Zoom video up to 4× and drag to pan around the frame",
+            desc: "Zoom and drag to pan",
             icon: '<svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zm2.5-4h-2v2H9v-2H7V9h2V7h1v2h2v1z"/></svg>'
         },
         screenshot: {
@@ -2086,7 +1928,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const hasBoostedSiteRules = siteVolumes && Object.values(siteVolumes).some(v => Number(v) > 1);
                 const hasBoostedDefault = defaultVolumeInput && parseFloat(defaultVolumeInput.value) > 100;
                 if (hasBoostedSiteRules || hasBoostedDefault) {
-                    const proceed = confirm("Disabling Volume Boost will reset all volume rules above 100% back to 100%. Would you like to proceed?");
+                    const proceed = confirm("Disabling Volume Boost resets all volume rules above 100% to 100%. Continue?");
                     if (!proceed) {
                         volumeBoostSwitch.checked = true;
                         syncSwitchAria(volumeBoostSwitch);
@@ -2749,7 +2591,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 rawVal = Math.min(600, rawVal);
                 const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
                 if (rawVal > 100 && !isBoost) {
-                    const proceed = confirm("Setting a volume rule above 100% requires Volume Boost. Would you like to enable Volume Boost now?");
+                    const proceed = confirm("Volume rules above 100% require Volume Boost. Enable it?");
                     if (proceed) {
                         if (volumeBoostSwitch) {
                             volumeBoostSwitch.checked = true;
@@ -3547,7 +3389,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
             if (raw > 100 && !isBoost) {
                 defaultVolumePrompting = true;
-                const proceed = confirm("Setting Default Volume above 100% requires Volume Boost. Would you like to enable Volume Boost now?");
+                const proceed = confirm("Default volume above 100% requires Volume Boost. Enable it?");
                 defaultVolumePrompting = false;
                 if (proceed) {
                     if (volumeBoostSwitch) {
@@ -4921,15 +4763,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     const cryptoCollapseToggle = document.getElementById("cryptoCollapseToggle");
     const cryptoCollapsibleWrapper = document.getElementById("cryptoCollapsibleWrapper");
     const cryptoListContainer = document.getElementById("cryptoListContainer");
-    const cryptoToggleStatus = document.getElementById("cryptoToggleStatus");
     if (cryptoCollapseToggle && cryptoCollapsibleWrapper && cryptoListContainer) {
         cryptoCollapseToggle.addEventListener("click", () => {
             const isExpanded = cryptoCollapsibleWrapper.classList.toggle("expanded");
             cryptoCollapseToggle.setAttribute("aria-expanded", isExpanded ? "true" : "false");
             cryptoListContainer.setAttribute("aria-hidden", isExpanded ? "false" : "true");
-            if (cryptoToggleStatus) {
-                cryptoToggleStatus.textContent = isExpanded ? "Hide" : "Show";
-            }
             if (isExpanded) {
                 cryptoListContainer.style.maxHeight = Math.max(cryptoListContainer.scrollHeight + 50, 600) + "px";
                 cryptoListContainer.style.opacity = "1";
@@ -4942,43 +4780,31 @@ document.addEventListener("DOMContentLoaded", async () => {
     const defaultPlaybackCollapseToggle = document.getElementById("defaultPlaybackCollapseToggle");
     const defaultPlaybackSection = document.getElementById("defaultPlaybackSection");
     const defaultPlaybackCollapseBody = document.getElementById("defaultPlaybackCollapseBody");
-    const defaultPlaybackToggleStatus = document.getElementById("defaultPlaybackToggleStatus");
     if (defaultPlaybackCollapseToggle && defaultPlaybackSection && defaultPlaybackCollapseBody) {
         defaultPlaybackCollapseToggle.addEventListener("click", () => {
             const isExpanded = defaultPlaybackSection.classList.toggle("expanded");
             defaultPlaybackCollapseToggle.setAttribute("aria-expanded", isExpanded ? "true" : "false");
             defaultPlaybackCollapseBody.setAttribute("aria-hidden", isExpanded ? "false" : "true");
-            if (defaultPlaybackToggleStatus) {
-                defaultPlaybackToggleStatus.textContent = isExpanded ? "Hide" : "Show";
-            }
         });
     }
     const customizationsCollapseToggle = document.getElementById("customizationsCollapseToggle");
     const websiteCustomizationsSection = document.getElementById("websiteCustomizationsSection");
     const customizationsCollapseBody = document.getElementById("customizationsCollapseBody");
-    const customizationsToggleStatus = document.getElementById("customizationsToggleStatus");
     if (customizationsCollapseToggle && websiteCustomizationsSection && customizationsCollapseBody) {
         customizationsCollapseToggle.addEventListener("click", () => {
             const isExpanded = websiteCustomizationsSection.classList.toggle("expanded");
             customizationsCollapseToggle.setAttribute("aria-expanded", isExpanded ? "true" : "false");
             customizationsCollapseBody.setAttribute("aria-hidden", isExpanded ? "false" : "true");
-            if (customizationsToggleStatus) {
-                customizationsToggleStatus.textContent = isExpanded ? "Hide" : "Show";
-            }
         });
     }
     const patreonsCollapseToggle = document.getElementById("patreonsCollapseToggle");
     const patreonsSection = document.getElementById("patreonsSection");
     const patreonsCollapseBody = document.getElementById("patreonsCollapseBody");
-    const patreonsToggleStatus = document.getElementById("patreonsToggleStatus");
     if (patreonsCollapseToggle && patreonsSection && patreonsCollapseBody) {
         patreonsCollapseToggle.addEventListener("click", () => {
             const isExpanded = patreonsSection.classList.toggle("expanded");
             patreonsCollapseToggle.setAttribute("aria-expanded", isExpanded ? "true" : "false");
             patreonsCollapseBody.setAttribute("aria-hidden", isExpanded ? "false" : "true");
-            if (patreonsToggleStatus) {
-                patreonsToggleStatus.textContent = isExpanded ? "Hide" : "Show";
-            }
         });
     }
     const isFirefoxEnv = typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getURL && chrome.runtime.getURL("").startsWith("moz-extension://") || navigator.userAgent && navigator.userAgent.toLowerCase().includes("firefox");
@@ -5468,12 +5294,50 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             return best;
         }
+        const POST_EVENT_IMMUNITY_MS = 500;
+        const POST_EVENT_BLOCKED_EVENTS = [ "pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "contextmenu" ];
+        let postEventImmunityTimer = null;
+        const blockPostEventClick = ev => {
+            if (!ev.isTrusted) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            ev.stopImmediatePropagation();
+        };
+        const clearPostEventClickImmunity = () => {
+            if (!postEventImmunityTimer) return;
+            clearTimeout(postEventImmunityTimer);
+            postEventImmunityTimer = null;
+            for (const evtName of POST_EVENT_BLOCKED_EVENTS) {
+                window.removeEventListener(evtName, blockPostEventClick, true);
+            }
+        };
+        const activatePostEventClickImmunity = (durationMs = POST_EVENT_IMMUNITY_MS) => {
+            if (!postEventImmunityTimer) {
+                for (const evtName of POST_EVENT_BLOCKED_EVENTS) {
+                    window.addEventListener(evtName, blockPostEventClick, true);
+                }
+            } else {
+                clearTimeout(postEventImmunityTimer);
+            }
+            postEventImmunityTimer = setTimeout(() => {
+                postEventImmunityTimer = null;
+                for (const evtName of POST_EVENT_BLOCKED_EVENTS) {
+                    window.removeEventListener(evtName, blockPostEventClick, true);
+                }
+            }, durationMs);
+        };
         function launchRogueIssuesCursor(btnEl) {
             if (rogueActive || !btnEl) return;
             if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
             const origSvg = btnEl.querySelector("svg");
             if (!origSvg) return;
             const setArenaHidden = hide => {
+                const wasHidden = document.documentElement.classList.contains("rogue-arena-mode");
+                if (hide) {
+                    clearPostEventClickImmunity();
+                } else if (wasHidden) {
+                    activatePostEventClickImmunity(POST_EVENT_IMMUNITY_MS);
+                }
                 document.documentElement.classList.toggle("rogue-arena-mode", hide);
                 const pv = document.getElementById("previewVideo");
                 if (pv) pv.style.visibility = hide ? "hidden" : "";
@@ -5508,6 +5372,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             let donateSpamCount = 0;
             let lastDonateSpamAt = 0;
             let dedStartAt = 0;
+            let nudgeCount = 0;
+            let lastNudgeAt = 0;
+            let prevMouseX = mouseX;
+            let prevMouseY = mouseY;
+            let mouseSpeed = 0;
             let dedBubble = null;
             let arenaHudPill = null;
             let arenaCloseBtn = null;
@@ -5611,10 +5480,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                 updateRogueGridPointer(0, 0, false);
                 spawnPopBurst(x + 11, y + 11, 12, false);
                 clone.remove();
-                if (!isAttackMode && Math.random() < .25) {
-                    const tipBtn = donateBtn || pickVisibleDonateBtn(y);
-                    if (tipBtn) setTimeout(() => tipBtn.click(), 220);
-                }
                 setTimeout(() => {
                     restoreButtonUI();
                     rogueActive = false;
@@ -5661,6 +5526,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             const onPointerMove = ev => {
                 const innerW = document.documentElement.clientWidth || window.innerWidth || 1e3;
                 const innerH = document.documentElement.clientHeight || window.innerHeight || 700;
+                mouseSpeed = Math.hypot(ev.clientX - prevMouseX, ev.clientY - prevMouseY);
+                prevMouseX = ev.clientX;
+                prevMouseY = ev.clientY;
                 mouseX = ev.clientX;
                 mouseY = ev.clientY;
                 pointerInsideWindow = ev.clientX >= 0 && ev.clientX < innerW - 2 && ev.clientY >= 0 && ev.clientY < innerH - 2;
@@ -6104,6 +5972,25 @@ document.addEventListener("DOMContentLoaded", async () => {
                     }
                     x += vx;
                     y += vy;
+                    const cx = x + 11;
+                    const cy = y + 11;
+                    const hitDist = Math.hypot(cx - mouseX, cy - mouseY);
+                    if (pointerInsideWindow && elapsed >= 500 && hitDist <= 18 && now - lastMouseMoveAt < 80 && mouseSpeed >= 6 && now - lastNudgeAt >= 450) {
+                        lastNudgeAt = now;
+                        nudgeCount += 1;
+                        if (nudgeCount >= 3) {
+                            popAndFinish();
+                            return;
+                        }
+                        const ndx = cx - mouseX || Math.random() - .5;
+                        const ndy = cy - mouseY || -1;
+                        const ndist = Math.hypot(ndx, ndy) || 1;
+                        vx = ndx / ndist * 14;
+                        vy = ndy / ndist * 14;
+                        clone.classList.add("is-hit");
+                        setTimeout(() => clone.classList.remove("is-hit"), 120);
+                        spawnPopBurst(cx, cy, 5, false);
+                    }
                     const pad = 18;
                     let hitX = false;
                     let hitY = false;
@@ -6479,7 +6366,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (typeof loadSettings === "function") {
                     await loadSettings();
                 }
-                showToast("Settings imported successfully!");
+                showToast("Settings imported");
             } catch (err) {
                 console.error("Failed to import settings:", err);
                 showToast("Failed to import — please select a valid JSON backup file.");
@@ -6555,6 +6442,36 @@ document.addEventListener("DOMContentLoaded", async () => {
             waveTimer = setTimeout(() => el.classList.remove("is-waving"), 980);
         });
     });
+    const aboutVersionPill = document.getElementById("aboutVersionTag");
+    if (aboutVersionPill) {
+        let verClicks = [];
+        let activeHint = null;
+        aboutVersionPill.addEventListener("click", () => {
+            const now = Date.now();
+            verClicks = verClicks.filter(t => now - t < 2400);
+            verClicks.push(now);
+            if (verClicks.length >= 5) {
+                verClicks = [];
+                const targetBtn = document.getElementById("aboutIssuesBtn") || document.getElementById("headerIssuesBtn");
+                if (!targetBtn) return;
+                const r = targetBtn.getBoundingClientRect();
+                if (activeHint) activeHint.remove();
+                const hint = document.createElement("div");
+                hint.className = "version-spam-hint";
+                hint.textContent = "Spam here 😉";
+                const hx = r.left + r.width / 2;
+                const hy = Math.max(12, r.top - 40);
+                hint.style.setProperty("--hx", `${hx.toFixed(1)}px`);
+                hint.style.setProperty("--hy", `${hy.toFixed(1)}px`);
+                document.body.appendChild(hint);
+                activeHint = hint;
+                setTimeout(() => {
+                    hint.remove();
+                    if (activeHint === hint) activeHint = null;
+                }, 2450);
+            }
+        });
+    }
     if (!isFirefoxBrowser) {
         const bindAccessRowLink = (rowEl, textFragment, titleText) => {
             if (!rowEl) return;
@@ -6571,8 +6488,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
             });
         };
-        bindAccessRowLink(incognitoAccessRow, "Allow in Incognito", "Jump directly to Allow in Incognito setting");
-        bindAccessRowLink(fileAccessRow, "Allow access to file URLs", "Jump directly to Allow access to file URLs setting");
+        bindAccessRowLink(incognitoAccessRow, "Allow in Incognito", "Open Allow in Incognito setting");
+        bindAccessRowLink(fileAccessRow, "Allow access to file URLs", "Open Allow access to file URLs setting");
     }
     const aboutVersionTag = document.getElementById("aboutVersionTag");
     if (aboutVersionTag && typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function") {

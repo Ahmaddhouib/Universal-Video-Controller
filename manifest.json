@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Universal Video Controller",
   "short_name": "UVC",
-  "version": "1.2.2.7",
+  "version": "1.2.3.1",
   "description": "Control any video on the web with custom hotkeys and per-site rules.",
   "permissions": [
     "storage",
@@ -48,6 +48,7 @@
       "all_frames": true,
       "run_at": "document_start",
       "js": [
+        "shared-config.js",
         "content/01-constants.js",
         "content/02-styles-icons.js",
         "content/03-dom-utils.js",

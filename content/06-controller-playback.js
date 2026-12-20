@@ -647,10 +647,15 @@
                 const maxSpd = Math.max(2, Math.min(16, Number(ctx.currentConfig.maxSpeed) || 4));
                 const rawTarget = ctx.currentConfig.superSpeed !== undefined && !isNaN(Number(ctx.currentConfig.superSpeed)) && Number(ctx.currentConfig.superSpeed) > 0 ? Number(ctx.currentConfig.superSpeed) : 2.5;
                 const target = Math.max(.1, Math.min(maxSpd, rawTarget));
-                if (Math.abs(this.video.playbackRate - target) < .05) {
-                    this.setSpeed(1, true, false, false);
-                    this.showActualSpeedHUD("Speed", 1);
+                const cur = this.video.playbackRate || 1;
+                if (Math.abs(cur - target) < .05) {
+                    const savedPrev = this._preSuperSpeed;
+                    const restoreSpd = typeof savedPrev === "number" && isFinite(savedPrev) && savedPrev > 0 && Math.abs(savedPrev - target) >= .05 ? Math.max(.1, Math.min(maxSpd, savedPrev)) : 1;
+                    this._preSuperSpeed = null;
+                    this.setSpeed(restoreSpd, true, false, false);
+                    this.showActualSpeedHUD("Speed", restoreSpd);
                 } else {
+                    this._preSuperSpeed = cur;
                     this.setSpeed(target, true, false, false);
                     this.showActualSpeedHUD("Super Speed", target);
                 }
@@ -659,10 +664,15 @@
                 const maxSpd = Math.max(2, Math.min(16, Number(ctx.currentConfig.maxSpeed) || 4));
                 const rawTarget = ctx.currentConfig.favoriteSpeed !== undefined && !isNaN(Number(ctx.currentConfig.favoriteSpeed)) && Number(ctx.currentConfig.favoriteSpeed) > 0 ? Number(ctx.currentConfig.favoriteSpeed) : 1.5;
                 const target = Math.max(.1, Math.min(maxSpd, rawTarget));
-                if (Math.abs(this.video.playbackRate - target) < .05) {
-                    this.setSpeed(1, true, false, false);
-                    this.showActualSpeedHUD("Speed", 1);
+                const cur = this.video.playbackRate || 1;
+                if (Math.abs(cur - target) < .05) {
+                    const savedPrev = this._preFavoriteSpeed;
+                    const restoreSpd = typeof savedPrev === "number" && isFinite(savedPrev) && savedPrev > 0 && Math.abs(savedPrev - target) >= .05 ? Math.max(.1, Math.min(maxSpd, savedPrev)) : 1;
+                    this._preFavoriteSpeed = null;
+                    this.setSpeed(restoreSpd, true, false, false);
+                    this.showActualSpeedHUD("Speed", restoreSpd);
                 } else {
+                    this._preFavoriteSpeed = cur;
                     this.setSpeed(target, true, false, false);
                     this.showActualSpeedHUD("Favorite Speed", target);
                 }
@@ -1497,6 +1507,7 @@
                     if (typeof isNativePlayerControlOrInteractive === "function" && isNativePlayerControlOrInteractive(e.target, this, e.clientX, e.clientY)) return;
                     const rect = getVisibleVideoRect(this.video) || getUntransformedVideoRect(this.video);
                     if (!rect || e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return;
+                    if (e.cancelable) e.preventDefault();
                     this._isPanning = true;
                     this._panDidDrag = false;
                     this._panStartX = e.clientX;
@@ -1511,12 +1522,22 @@
                     const dy = e.clientY - this._panStartY;
                     if (!this._panDidDrag && Math.hypot(dx, dy) > 4) {
                         this._panDidDrag = true;
+                        if (ctx.clickHoldState && !ctx.clickHoldState.isHolding) {
+                            if (ctx.clickHoldState.timer) clearTimeout(ctx.clickHoldState.timer);
+                            ctx.clickHoldState = null;
+                        }
                     }
                     if (this._panDidDrag) {
+                        if (e.cancelable) e.preventDefault();
                         this._panX = this._panOrigX + dx;
                         this._panY = this._panOrigY + dy;
                         this._clampPan();
                         this.applyVideoTransform();
+                    }
+                };
+                this._onPanDragStart = e => {
+                    if (this._isPanning && e.cancelable) {
+                        e.preventDefault();
                     }
                 };
                 this._onPanUp = () => {
@@ -1536,8 +1557,15 @@
                     if (ev && ev.target !== window) return;
                     if (this._onPanUp) this._onPanUp();
                 };
-                window.addEventListener("pointerdown", this._onPanDown, true);
-                window.addEventListener("pointermove", this._onPanMove, true);
+                window.addEventListener("pointerdown", this._onPanDown, {
+                    capture: true,
+                    passive: false
+                });
+                window.addEventListener("pointermove", this._onPanMove, {
+                    capture: true,
+                    passive: false
+                });
+                window.addEventListener("dragstart", this._onPanDragStart, true);
                 window.addEventListener("pointerup", this._onPanUp, true);
                 window.addEventListener("pointercancel", this._onPanUp, true);
                 window.addEventListener("blur", this._onPanBlur);
@@ -1550,6 +1578,7 @@
                 if (this.video && this.video.classList) this.video.classList.remove("gvc-video-panning");
                 if (this._onPanDown) window.removeEventListener("pointerdown", this._onPanDown, true);
                 if (this._onPanMove) window.removeEventListener("pointermove", this._onPanMove, true);
+                if (this._onPanDragStart) window.removeEventListener("dragstart", this._onPanDragStart, true);
                 if (this._onPanUp) {
                     window.removeEventListener("pointerup", this._onPanUp, true);
                     window.removeEventListener("pointercancel", this._onPanUp, true);

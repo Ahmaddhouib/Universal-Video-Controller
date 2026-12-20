@@ -5,6 +5,7 @@
   <meta name="color-scheme" content="dark light">
   <title>Universal Video Controller</title>
   <link rel="stylesheet" href="popup.css">
+  <script src="shared-config.js"></script>
   <script src="theme-init.js"></script>
 </head>
 <body>
@@ -16,7 +17,7 @@
         <div class="title-group">
           <h1>Universal Video Controller</h1>
           <div class="version-row">
-            <span class="version-tag" id="versionTag">v1.2.2.7</span>
+            <span class="version-tag" id="versionTag">v1.2.3.1</span>
             <button type="button" class="check-update-btn" id="checkUpdateBtn" title="Check for updates" aria-label="Check for updates">
               <svg class="check-update-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
             </button>
@@ -64,7 +65,7 @@
       <div class="custom-header">
         <div class="custom-title-row">
           <svg class="custom-title-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" fill="currentColor"/></svg>
-          <span class="custom-title">Site Customizations</span>
+          <span class="custom-title">Site Rules</span>
         </div>
         <button type="button" id="clearAllSiteRulesBtn" class="clear-site-rules-btn" title="Clear all custom rules for this website" aria-label="Clear all custom rules for this website" style="display: none;">
           Clear Rules
@@ -73,7 +74,12 @@
 
       
       <div class="site-internal-notice" id="siteInternalNotice" style="display: none;">
-        <span>Open any website (e.g. youtube.com) to customize rules for that site.</span>
+        <span>Open a website (e.g. youtube.com) to set site rules.</span>
+      </div>
+
+      
+      <div class="site-incognito-notice" id="siteIncognitoNotice" style="display: none;">
+        <span>Incognito: site rules are saved and apply in regular tabs.</span>
       </div>
 
       
@@ -81,7 +87,7 @@
         <div class="custom-row-info">
           <span class="custom-row-label">Website Exclusion</span>
         </div>
-        <button type="button" class="site-status-badge is-not-excluded" id="siteStatusBadge" title="Click to permanently exclude this website across all tabs" aria-label="Toggle website exclusion">
+        <button type="button" class="site-status-badge is-not-excluded" id="siteStatusBadge" title="Exclude this website across all tabs" aria-label="Toggle website exclusion">
           <span id="siteStatusBadgeText">Exclude</span>
         </button>
       </div>
@@ -204,7 +210,7 @@
           <span class="popup-modal-title" id="boostConfirmTitle">Enable Volume Boost?</span>
         </div>
         <div class="popup-modal-body" id="boostConfirmModalText">
-          Setting a volume above 100% requires Volume Boost. Would you like to enable Volume Boost now?
+          Volume above 100% requires Volume Boost. Enable it?
         </div>
         <div class="popup-modal-actions">
           <button type="button" id="boostCancelBtn" class="modal-btn modal-cancel-btn">Cancel</button>

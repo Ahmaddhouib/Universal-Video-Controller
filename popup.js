@@ -1,69 +1,5 @@
 document.addEventListener("DOMContentLoaded", async () => {
-    const THEME_PRESETS = {
-        cyberNeon: {
-            buttonBgColor: "#181926",
-            activeColor: "#38bdf8",
-            buttonsColor: "#bae6fd",
-            activeStateColor: "#a855f7"
-        },
-        deepAmethyst: {
-            buttonBgColor: "#1e162d",
-            activeColor: "#c084fc",
-            buttonsColor: "#e9d5ff",
-            activeStateColor: "#ec4899"
-        },
-        emeraldWave: {
-            buttonBgColor: "#0f1f1a",
-            activeColor: "#34d399",
-            buttonsColor: "#a7f3d0",
-            activeStateColor: "#facc15"
-        },
-        goldenSunset: {
-            buttonBgColor: "#201412",
-            activeColor: "#facc15",
-            buttonsColor: "#fed7aa",
-            activeStateColor: "#f43f5e"
-        },
-        sunsetBlaze: {
-            buttonBgColor: "#201412",
-            activeColor: "#facc15",
-            buttonsColor: "#fed7aa",
-            activeStateColor: "#f43f5e"
-        },
-        monochrome: {
-            buttonBgColor: "#18181b",
-            activeColor: "#e8e8e8",
-            buttonsColor: "#9e9e9e",
-            activeStateColor: "#ffffff"
-        }
-    };
-    const THEME_LIGHT_PRESETS = {
-        cyberNeon: {
-            activeColor: "#0284c7",
-            activeStateColor: "#7c3aed"
-        },
-        deepAmethyst: {
-            activeColor: "#7c3aed",
-            activeStateColor: "#be185d"
-        },
-        emeraldWave: {
-            activeColor: "#059669",
-            activeStateColor: "#b45309"
-        },
-        goldenSunset: {
-            activeColor: "#b45309",
-            activeStateColor: "#e11d48"
-        },
-        sunsetBlaze: {
-            activeColor: "#b45309",
-            activeStateColor: "#e11d48"
-        },
-        monochrome: {
-            activeColor: "#52525b",
-            activeStateColor: "#0f172a"
-        }
-    };
-    const THEME_ALPHAS = [ .06, .08, .1, .12, .14, .15, .16, .18, .2, .22, .24, .25, .28, .3, .32, .35, .4, .45, .5, .6 ];
+    const {THEME_PRESETS: THEME_PRESETS, THEME_LIGHT_PRESETS: THEME_LIGHT_PRESETS, THEME_ALPHAS: THEME_ALPHAS, LAYOUT_PRESETS: LAYOUT_PRESETS} = globalThis.__GVC_SHARED__;
     function hexToRgba(hex, alpha) {
         if (!hex || typeof hex !== "string") return `rgba(56, 189, 248, ${alpha})`;
         const clean = hex.replace("#", "");
@@ -137,6 +73,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const domainReloadSub = document.getElementById("domainReloadSub");
     const siteReloadBtn = document.getElementById("siteReloadBtn");
     const siteInternalNotice = document.getElementById("siteInternalNotice");
+    const siteIncognitoNotice = document.getElementById("siteIncognitoNotice");
     const clearAllSiteRulesBtn = document.getElementById("clearAllSiteRulesBtn");
     const siteStatusBadge = document.getElementById("siteStatusBadge");
     const siteStatusBadgeText = document.getElementById("siteStatusBadgeText");
@@ -368,100 +305,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (siteInternalNotice) siteInternalNotice.style.display = "block";
         setInputsDisabled(true);
     }
-    const LAYOUT_PRESETS = {
-        qwerty: {
-            togglePlay: [ "Space", "NumpadEnter" ],
-            speedUp: "KeyD",
-            speedDown: "KeyA",
-            resetSpeed: "KeyR",
-            volumeUp: "KeyW",
-            volumeDown: "KeyS",
-            toggleMute: "KeyM",
-            toggleFavoriteSpeed: "KeyQ",
-            toggleSuperSpeed: "KeyE",
-            toggleRepeat: "KeyL",
-            shortSkipForward: "KeyC",
-            shortSkipBackward: "KeyX",
-            longSkipForward: "KeyV",
-            longSkipBackward: "KeyZ",
-            nextVideo: "KeyK",
-            prevVideo: "KeyJ",
-            frameBackward: "KeyB",
-            frameForward: "KeyN",
-            popoutVideo: "KeyP",
-            forceFullscreen: "KeyF",
-            toggleVisibility: "KeyH",
-            toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO",
-            toggleCleanView: "KeyY",
-            toggleMirror: "KeyU",
-            toggleFill: "KeyI",
-            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
-            muteAllVideos: "Shift+KeyM"
-        },
-        azerty: {
-            togglePlay: [ "Space", "NumpadEnter" ],
-            speedUp: "KeyD",
-            speedDown: "KeyA",
-            resetSpeed: "KeyR",
-            volumeUp: "KeyW",
-            volumeDown: "KeyS",
-            toggleMute: "Semicolon",
-            toggleFavoriteSpeed: "KeyQ",
-            toggleSuperSpeed: "KeyE",
-            toggleRepeat: "KeyL",
-            shortSkipForward: "KeyC",
-            shortSkipBackward: "KeyX",
-            longSkipForward: "KeyV",
-            longSkipBackward: "KeyZ",
-            nextVideo: "KeyK",
-            prevVideo: "KeyJ",
-            frameBackward: "KeyB",
-            frameForward: "KeyN",
-            popoutVideo: "KeyP",
-            forceFullscreen: "KeyF",
-            toggleVisibility: "KeyH",
-            toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO",
-            toggleCleanView: "KeyY",
-            toggleMirror: "KeyU",
-            toggleFill: "KeyI",
-            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
-            muteAllVideos: "Shift+Semicolon"
-        },
-        qwertz: {
-            togglePlay: [ "Space", "NumpadEnter" ],
-            speedUp: "KeyD",
-            speedDown: "KeyA",
-            resetSpeed: "KeyR",
-            volumeUp: "KeyW",
-            volumeDown: "KeyS",
-            toggleMute: "KeyM",
-            toggleFavoriteSpeed: "KeyQ",
-            toggleSuperSpeed: "KeyE",
-            toggleRepeat: "KeyL",
-            shortSkipForward: "KeyC",
-            shortSkipBackward: "KeyX",
-            longSkipForward: "KeyV",
-            longSkipBackward: "KeyY",
-            nextVideo: "KeyK",
-            prevVideo: "KeyJ",
-            frameBackward: "KeyB",
-            frameForward: "KeyN",
-            popoutVideo: "KeyP",
-            forceFullscreen: "KeyF",
-            toggleVisibility: "KeyH",
-            toggleDeactivate: "KeyT",
-            toggleVideoControls: "KeyO",
-            toggleCleanView: "KeyZ",
-            toggleMirror: "KeyU",
-            toggleFill: "KeyI",
-            pauseAllVideos: [ "KeyG", "Shift+Space", "Shift+NumpadEnter" ],
-            muteAllVideos: "Shift+KeyM"
-        }
-    };
-    LAYOUT_PRESETS.cyrillic = Object.assign({}, LAYOUT_PRESETS.qwerty);
-    LAYOUT_PRESETS.arabic = Object.assign({}, LAYOUT_PRESETS.qwerty);
+    if (siteIncognitoNotice) {
+        siteIncognitoNotice.style.display = tab && tab.incognito && !isBrowserInternalPage ? "block" : "none";
+    }
     if (!currentConfig.layoutDetected && navigator.keyboard && typeof navigator.keyboard.getLayoutMap === "function") {
         navigator.keyboard.getLayoutMap().then(async map => {
             const qVal = (map.get("KeyQ") || "").toLowerCase();
@@ -632,7 +478,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             if (siteStatusBadge) {
                 siteStatusBadge.className = "site-status-badge is-excluded";
-                siteStatusBadge.title = "Click to remove this website from excluded sites";
+                siteStatusBadge.title = "Remove this website from excluded sites";
             }
             if (siteStatusBadgeText) {
                 siteStatusBadgeText.textContent = "Unexclude";
@@ -640,7 +486,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         } else {
             if (siteStatusBadge) {
                 siteStatusBadge.className = "site-status-badge is-not-excluded";
-                siteStatusBadge.title = "Click to permanently exclude this website across all tabs";
+                siteStatusBadge.title = "Exclude this website across all tabs";
             }
             if (siteStatusBadgeText) {
                 siteStatusBadgeText.textContent = "Exclude";
@@ -855,28 +701,30 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const hostLower = String(currentHostname || "").toLowerCase();
                 const isRestrictedStore = hostLower === "chromewebstore.google.com" || hostLower === "chrome.google.com" || hostLower === "addons.mozilla.org" || hostLower === "microsoftedge.microsoft.com" || hostLower === "addons.opera.com";
                 const isTabLoading = tab && tab.status === "loading";
-                if (!isBrowserInternalPage && currentHostname && currentHostname !== "local_file" && !isRestrictedStore && !isTabLoading && !isDomainExcluded(currentConfig)) {
+                if (!isBrowserInternalPage && currentHostname && currentHostname !== "local_file" && !isRestrictedStore && !isTabLoading) {
                     isTabContentDisconnected = true;
-                    const applyDisconnectedUI = paused => {
-                        isCurrentTabPaused = !!paused;
-                        updateActiveToggleUI(false, false, false);
-                        if (siteToggleText) siteToggleText.textContent = isCurrentTabPaused ? "Paused" : "Inactive";
-                        updateReloadNoticeUI(true, true);
-                    };
-                    try {
-                        chrome.runtime.sendMessage({
-                            type: "getTabPauseState",
-                            tabId: tab.id,
-                            domain: currentHostname
-                        }, pauseRes => {
-                            if (chrome.runtime && chrome.runtime.lastError) {
-                                applyDisconnectedUI(false);
-                                return;
-                            }
-                            applyDisconnectedUI(Boolean(pauseRes && pauseRes.paused));
-                        });
-                    } catch (e) {
-                        applyDisconnectedUI(false);
+                    if (!isDomainExcluded(currentConfig)) {
+                        const applyDisconnectedUI = paused => {
+                            isCurrentTabPaused = !!paused;
+                            updateActiveToggleUI(false, false, false);
+                            if (siteToggleText) siteToggleText.textContent = isCurrentTabPaused ? "Paused" : "Inactive";
+                            updateReloadNoticeUI(true, true);
+                        };
+                        try {
+                            chrome.runtime.sendMessage({
+                                type: "getTabPauseState",
+                                tabId: tab.id,
+                                domain: currentHostname
+                            }, pauseRes => {
+                                if (chrome.runtime && chrome.runtime.lastError) {
+                                    applyDisconnectedUI(false);
+                                    return;
+                                }
+                                applyDisconnectedUI(Boolean(pauseRes && pauseRes.paused));
+                            });
+                        } catch (e) {
+                            applyDisconnectedUI(false);
+                        }
                     }
                 }
                 return;
@@ -941,10 +789,19 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!willBeExcluded && clearTabPause) {
             isCurrentTabPaused = false;
         }
+        const wasActive = !currentlyExcluded && !priorTabPaused;
         const willBeActive = !willBeExcluded && !isCurrentTabPaused;
         updateExclusionUI(willBeExcluded);
-        updateActiveToggleUI(willBeActive, true, willBeExcluded);
-        updateReloadNoticeUI(!willBeActive);
+        if (isTabContentDisconnected) {
+            updateActiveToggleUI(false, willBeExcluded, willBeExcluded);
+            if (!willBeExcluded && siteToggleText) {
+                siteToggleText.textContent = isCurrentTabPaused ? "Paused" : "Inactive";
+            }
+            updateReloadNoticeUI(!willBeExcluded, !willBeExcluded);
+        } else {
+            updateActiveToggleUI(willBeActive, true, willBeExcluded);
+            updateReloadNoticeUI(!willBeActive && (wasActive || priorReloadNeeded));
+        }
         const candidateSet = new Set(getDomainCandidates().map(c => c.toLowerCase()));
         const key = getDomainKey();
         let finalList = [];
@@ -1311,7 +1168,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const confirmBtn = document.getElementById("boostConfirmBtn");
             const cancelBtn = document.getElementById("boostCancelBtn");
             if (!modal || !confirmBtn || !cancelBtn) {
-                resolve(confirm(message || "Setting a volume above 100% requires Volume Boost. Would you like to enable Volume Boost now?"));
+                resolve(confirm(message || "Volume above 100% requires Volume Boost. Enable it?"));
                 return;
             }
             if (titleEl) titleEl.textContent = title;
@@ -1560,7 +1417,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const isBoost = currentConfig.volumeBoostEnabled === true;
                 if (pct > 100 && !isBoost) {
                     promptActive = true;
-                    const proceed = await promptBoostConfirm("Setting a volume rule above 100% requires Volume Boost. Would you like to enable Volume Boost now?");
+                    const proceed = await promptBoostConfirm("Volume rules above 100% require Volume Boost. Enable it?");
                     promptActive = false;
                     if (proceed) {
                         currentConfig.volumeBoostEnabled = true;

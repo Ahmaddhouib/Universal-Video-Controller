@@ -377,9 +377,13 @@
                 const boostSpd = Math.max(.1, Math.min(maxSpd, rawBoost));
                 const cur = ctrl.video.playbackRate || 1;
                 if (Math.abs(cur - boostSpd) < .05) {
-                    ctrl.setSpeed(1, true, false, false);
-                    ctrl.showActualSpeedHUD("Speed", 1);
+                    const savedPrev = ctrl._preDoubleTapBoostSpeed;
+                    const restoreSpd = typeof savedPrev === "number" && isFinite(savedPrev) && savedPrev > 0 && Math.abs(savedPrev - boostSpd) >= .05 ? Math.max(.1, Math.min(maxSpd, savedPrev)) : 1;
+                    ctrl._preDoubleTapBoostSpeed = null;
+                    ctrl.setSpeed(restoreSpd, true, false, false);
+                    ctrl.showActualSpeedHUD("Speed", restoreSpd);
                 } else {
+                    ctrl._preDoubleTapBoostSpeed = cur;
                     ctrl.setSpeed(boostSpd, true, false, false);
                     ctrl.showActualSpeedHUD("Speed Boost", boostSpd);
                 }
@@ -529,8 +533,11 @@
         const action = currentConfig.holdClickAction;
         ensureYouTubeSpeedmasterSuppressStyle();
         if (typeof isInteractiveInputElement === "function" && isInteractiveInputElement(e)) return;
+        if (e.target && e.target.classList && e.target.classList.contains("omni-shadow-host")) {
+            return;
+        }
         if (e.target && typeof e.target.closest === "function") {
-            if (e.target.closest(".omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, " + 'input, select, textarea, [role="slider"], [role="menuitem"], [role="tab"], ' + ".ytp-chrome-bottom, .ytp-chrome-top, .ytp-progress-bar, .ytp-volume-panel, .vjs-control-bar")) {
+            if (e.target.closest(".omni-shadow-host, .omni-controls-bar, .omni-controls-container, .omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls, " + 'input, select, textarea, [role="slider"], [role="menuitem"], [role="tab"], ' + ".ytp-chrome-bottom, .ytp-chrome-top, .ytp-progress-bar, .ytp-volume-panel, .vjs-control-bar")) {
                 return;
             }
         }
@@ -2130,11 +2137,12 @@
         } catch (e) {}
     }
     function applyTabPauseState(paused) {
+        const wasPaused = isGloballyPaused;
         isTabPaused = !!paused;
         const shouldPause = isTabPaused || isDomainExcluded();
         isGloballyPaused = shouldPause;
         if (shouldPause) {
-            deactivatedWithoutReload = true;
+            if (!wasPaused) deactivatedWithoutReload = true;
             if (activeHoveredCtrl) {
                 activeHoveredCtrl.setHovered(false);
                 activeHoveredCtrl = null;
@@ -2416,6 +2424,7 @@
                     if (msg.clearTabPause) {
                         isTabPaused = false;
                     }
+                    const wasPaused = isGloballyPaused;
                     const isExc = isDomainExcluded();
                     const shouldPause = isExc || isTabPaused;
                     if (!shouldPause) {
@@ -2425,7 +2434,7 @@
                         ensureYouTubeSpeedmasterSuppressStyle();
                     } else {
                         isGloballyPaused = true;
-                        deactivatedWithoutReload = true;
+                        if (!wasPaused) deactivatedWithoutReload = true;
                         if (activeHoveredCtrl) {
                             activeHoveredCtrl.setHovered(false);
                             activeHoveredCtrl = null;
@@ -2668,6 +2677,8 @@
             });
             this.isRepeatBtnHovered = false;
             this.isMinBubbleHovered = false;
+            this._triAngle = 0;
+            this._triHoverApplied = false;
             this.isSubControlsHovered = false;
             this.isSubControlsVisible = false;
             this._hoverDismissed = false;
@@ -2834,25 +2845,25 @@
             this.volumeToggle = this.volumeBar.querySelector(".omni-volume-toggle");
             this.contrastBar = document.createElement("div");
             this.contrastBar.className = "omni-volume-bar omni-contrast-bar collapsed";
-            this.contrastBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Contrast">\n          <input type="checkbox" class="omni-contrast-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-contrast-slider" min="50" max="200" step="5" value="125" title="Contrast" />\n        <span class="omni-volume-readout omni-contrast-readout" style="cursor:pointer" title="Click to reset to 100%">125%</span>\n      `;
+            this.contrastBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Contrast">\n          <input type="checkbox" class="omni-contrast-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-contrast-slider" min="50" max="200" step="5" value="125" title="Contrast" />\n        <span class="omni-volume-readout omni-contrast-readout" style="cursor:pointer" title="Reset to 100%">125%</span>\n      `;
             this.contrastSlider = this.contrastBar.querySelector(".omni-contrast-slider");
             this.contrastReadout = this.contrastBar.querySelector(".omni-contrast-readout");
             this.contrastToggle = this.contrastBar.querySelector(".omni-contrast-toggle");
             this.brightnessBar = document.createElement("div");
             this.brightnessBar.className = "omni-volume-bar omni-brightness-bar collapsed";
-            this.brightnessBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Brightness">\n          <input type="checkbox" class="omni-brightness-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-brightness-slider" min="50" max="200" step="5" value="125" title="Brightness" />\n        <span class="omni-volume-readout omni-brightness-readout" style="cursor:pointer" title="Click to reset to 100%">125%</span>\n      `;
+            this.brightnessBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Brightness">\n          <input type="checkbox" class="omni-brightness-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-brightness-slider" min="50" max="200" step="5" value="125" title="Brightness" />\n        <span class="omni-volume-readout omni-brightness-readout" style="cursor:pointer" title="Reset to 100%">125%</span>\n      `;
             this.brightnessSlider = this.brightnessBar.querySelector(".omni-brightness-slider");
             this.brightnessReadout = this.brightnessBar.querySelector(".omni-brightness-readout");
             this.brightnessToggle = this.brightnessBar.querySelector(".omni-brightness-toggle");
             this.cinemaBar = document.createElement("div");
             this.cinemaBar.className = "omni-volume-bar omni-cinema-bar collapsed";
-            this.cinemaBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Cinema Mode">\n          <input type="checkbox" class="omni-cinema-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-cinema-slider" min="20" max="95" step="5" value="85" title="Backdrop Dimming" />\n        <span class="omni-volume-readout omni-cinema-readout" style="cursor:pointer" title="Click to reset to 85%">85%</span>\n      `;
+            this.cinemaBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Cinema Mode">\n          <input type="checkbox" class="omni-cinema-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-cinema-slider" min="20" max="95" step="5" value="85" title="Backdrop Dimming" />\n        <span class="omni-volume-readout omni-cinema-readout" style="cursor:pointer" title="Reset to 85%">85%</span>\n      `;
             this.cinemaSlider = this.cinemaBar.querySelector(".omni-cinema-slider");
             this.cinemaReadout = this.cinemaBar.querySelector(".omni-cinema-readout");
             this.cinemaToggle = this.cinemaBar.querySelector(".omni-cinema-toggle");
             this.rotateBar = document.createElement("div");
             this.rotateBar.className = "omni-volume-bar omni-rotate-bar collapsed";
-            this.rotateBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Rotate">\n          <input type="checkbox" class="omni-rotate-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <div class="omni-speed-presets">\n          <button type="button" class="omni-preset-btn omni-rotate-90" title="Rotate +90°">90°</button>\n          <button type="button" class="omni-preset-btn omni-rotate-180" title="Rotate +180°">180°</button>\n        </div>\n        <input type="range" class="omni-volume-slider omni-rotate-slider" min="0" max="360" step="1" value="0" title="Rotation Angle (0°–360°)" />\n        <span class="omni-volume-readout omni-rotate-readout" role="button" tabindex="0" style="cursor:pointer" title="Click to reset to 0°">0°</span>\n      `;
+            this.rotateBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Rotate">\n          <input type="checkbox" class="omni-rotate-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <div class="omni-speed-presets">\n          <button type="button" class="omni-preset-btn omni-rotate-90" title="Rotate +90°">90°</button>\n          <button type="button" class="omni-preset-btn omni-rotate-180" title="Rotate +180°">180°</button>\n        </div>\n        <input type="range" class="omni-volume-slider omni-rotate-slider" min="0" max="360" step="1" value="0" title="Rotation Angle (0°–360°)" />\n        <span class="omni-volume-readout omni-rotate-readout" role="button" tabindex="0" style="cursor:pointer" title="Reset to 0°">0°</span>\n      `;
             this.rotateToggle = this.rotateBar.querySelector(".omni-rotate-toggle");
             this.rotate90Btn = this.rotateBar.querySelector(".omni-rotate-90");
             this.rotate180Btn = this.rotateBar.querySelector(".omni-rotate-180");
@@ -2860,7 +2871,7 @@
             this.rotateReadout = this.rotateBar.querySelector(".omni-rotate-readout");
             this.zoomBar = document.createElement("div");
             this.zoomBar.className = "omni-volume-bar omni-zoom-bar collapsed";
-            this.zoomBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Zoom">\n          <input type="checkbox" class="omni-zoom-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-zoom-slider" min="100" max="400" step="10" value="100" title="Zoom (drag video to pan)" />\n        <span class="omni-volume-readout omni-zoom-readout" role="button" tabindex="0" style="cursor:pointer" title="Click to reset zoom & pan">1.0×</span>\n      `;
+            this.zoomBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Zoom">\n          <input type="checkbox" class="omni-zoom-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-zoom-slider" min="100" max="400" step="10" value="100" title="Zoom (drag video to pan)" />\n        <span class="omni-volume-readout omni-zoom-readout" role="button" tabindex="0" style="cursor:pointer" title="Reset zoom & pan">1.0×</span>\n      `;
             this.zoomSlider = this.zoomBar.querySelector(".omni-zoom-slider");
             this.zoomReadout = this.zoomBar.querySelector(".omni-zoom-readout");
             this.zoomToggle = this.zoomBar.querySelector(".omni-zoom-toggle");
@@ -2889,7 +2900,7 @@
                 const fReadout = document.createElement("span");
                 fReadout.className = "omni-volume-readout omni-filter-readout";
                 fReadout.style.cursor = "pointer";
-                fReadout.title = `Click to reset to ${spec.resetVal}${spec.unit}`;
+                fReadout.title = `Reset to ${spec.resetVal}${spec.unit}`;
                 fReadout.textContent = `${spec.defaultVal}${spec.unit}`;
                 bar.appendChild(fLabel);
                 bar.appendChild(fSlider);
@@ -3485,7 +3496,7 @@
                     break;
 
                   case "progressBar":
-                    title = "Toggle Video Progress Bar";
+                    title = "Progress Bar";
                     svg = ICONS.progressBar;
                     break;
 
@@ -3617,6 +3628,14 @@
             } else {
                 this.subControlsContainer.classList.remove("visible");
                 if (this.container) this.container.classList.remove("expanded");
+            }
+        }
+        spinTriangle(deltaDeg) {
+            if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+            this._triAngle = (this._triAngle || 0) + deltaDeg;
+            const svg = this.minBubble && this.minBubble.querySelector("svg");
+            if (svg) {
+                svg.style.transform = `rotate(${this._triAngle}deg)`;
             }
         }
         triggerPulse() {
@@ -4184,15 +4203,7 @@
                     this.didDrag = false;
                     return;
                 }
-                const spinClass = this.isSubControlsVisible ? "omni-tri-spin-ccw" : "omni-tri-spin-cw";
-                this.minBubble.classList.remove("omni-tri-spin-cw", "omni-tri-spin-ccw");
-                void this.minBubble.offsetWidth;
-                this.minBubble.classList.add(spinClass);
-                if (this._triFlipTimer) clearTimeout(this._triFlipTimer);
-                this._triFlipTimer = setTimeout(() => {
-                    this._triFlipTimer = null;
-                    if (this.minBubble) this.minBubble.classList.remove("omni-tri-spin-cw", "omni-tri-spin-ccw");
-                }, 360);
+                this.spinTriangle(this.isSubControlsVisible ? -120 : 120);
                 this.toggleSubControls();
             });
             this._boundOutsideClick = e => {
@@ -4209,6 +4220,10 @@
             document.addEventListener("pointerdown", this._boundOutsideClick, true);
             const onMinBubbleEnter = () => {
                 this.isMinBubbleHovered = true;
+                if (!this._triHoverApplied) {
+                    this._triHoverApplied = true;
+                    this.spinTriangle(120);
+                }
                 this.clearButtonsAutoHide();
                 if (this.controlsBar && this.isControlsForced) {
                     this.controlsBar.classList.remove("hidden");
@@ -4223,6 +4238,10 @@
             const onMinBubbleLeave = () => {
                 if (this.isDragging) return;
                 this.isMinBubbleHovered = false;
+                if (this._triHoverApplied) {
+                    this._triHoverApplied = false;
+                    this.spinTriangle(-120);
+                }
                 if (!this.isSubControlsHovered && !this.isPointerOverController) {
                     this._hoverDismissed = false;
                 }
@@ -5655,6 +5674,7 @@
                 this.isHovering = stillOverCtrl;
                 if (!stillOverCtrl) {
                     this.isMinBubbleHovered = false;
+                    this._triHoverApplied = false;
                     this.isSubControlsHovered = false;
                     if (!stillOverVideo) {
                         if (activeHoveredCtrl === this) activeHoveredCtrl = null;
@@ -6434,6 +6454,12 @@
         }
         isPointOverController(x, y) {
             if (x < 0 || y < 0) return false;
+            if (this.controlsBar && this.controlsBar.isConnected && !this.controlsBar.classList.contains("hidden") && !this.controlsBar.classList.contains("hover-hidden")) {
+                const cbRect = this.controlsBar.getBoundingClientRect();
+                if (x >= cbRect.left - 4 && x <= cbRect.right + 4 && y >= cbRect.top - 4 && y <= cbRect.bottom + 4) {
+                    return true;
+                }
+            }
             if (!this.container || !this.container.isConnected) return false;
             if (this.container.classList.contains("hidden") || this.container.classList.contains("hover-hidden")) {
                 return false;
@@ -6498,12 +6524,6 @@
                             return true;
                         }
                     }
-                }
-            }
-            if (this.controlsBar && !this.controlsBar.classList.contains("hidden") && !this.controlsBar.classList.contains("hover-hidden")) {
-                const cbRect = this.controlsBar.getBoundingClientRect();
-                if (x >= cbRect.left - 4 && x <= cbRect.right + 4 && y >= cbRect.top - 4 && y <= cbRect.bottom + 4) {
-                    return true;
                 }
             }
             return false;

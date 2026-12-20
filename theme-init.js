@@ -1,22 +1,9 @@
 (function() {
     try {
-        const THEME_ALPHAS = [ .06, .08, .1, .12, .14, .15, .16, .18, .2, .22, .24, .25, .28, .3, .32, .35, .4, .45, .5, .6 ];
-        const THEME_PRESETS_LIGHT_EARLY = {
-            cyberNeon: "#0284c7",
-            deepAmethyst: "#7c3aed",
-            emeraldWave: "#059669",
-            goldenSunset: "#b45309",
-            sunsetBlaze: "#b45309",
-            monochrome: "#52525b"
-        };
-        const THEME_STATE_PRESETS_LIGHT_EARLY = {
-            cyberNeon: "#7c3aed",
-            deepAmethyst: "#be185d",
-            emeraldWave: "#b45309",
-            goldenSunset: "#e11d48",
-            sunsetBlaze: "#e11d48",
-            monochrome: "#0f172a"
-        };
+        const SHARED = globalThis.__GVC_SHARED__ || {};
+        const THEME_ALPHAS = SHARED.THEME_ALPHAS || [ .06, .08, .1, .12, .14, .15, .16, .18, .2, .22, .24, .25, .28, .3, .32, .35, .4, .45, .5, .6 ];
+        const THEME_PRESETS = SHARED.THEME_PRESETS || {};
+        const THEME_LIGHT_PRESETS = SHARED.THEME_LIGHT_PRESETS || {};
         function hexToRgbaEarly(hex, alpha) {
             if (!hex || typeof hex !== "string") return "rgba(56, 189, 248, " + alpha + ")";
             const clean = hex.replace("#", "");
@@ -80,8 +67,9 @@
         const savedActiveColor = localStorage.getItem("gvc_active_color");
         const savedStateColor = localStorage.getItem("gvc_state_color") || "#a855f7";
         const savedThemeName = localStorage.getItem("gvc_theme_name") || "monochrome";
-        if (initial === "light" && THEME_PRESETS_LIGHT_EARLY[savedThemeName]) {
-            setAccentCssVarsEarly(THEME_PRESETS_LIGHT_EARLY[savedThemeName], THEME_STATE_PRESETS_LIGHT_EARLY[savedThemeName] || "#7c3aed");
+        const lightPresetEarly = THEME_LIGHT_PRESETS[savedThemeName];
+        if (initial === "light" && lightPresetEarly) {
+            setAccentCssVarsEarly(lightPresetEarly.activeColor, lightPresetEarly.activeStateColor || "#7c3aed");
         } else if (savedActiveColor) {
             setAccentCssVarsEarly(savedActiveColor, savedStateColor);
         }
@@ -140,26 +128,12 @@
                 try {
                     localStorage.setItem("gvc_ui_theme", t);
                 } catch (e) {}
-                const THEME_PRESETS_EARLY = {
-                    cyberNeon: "#38bdf8",
-                    deepAmethyst: "#c084fc",
-                    emeraldWave: "#34d399",
-                    goldenSunset: "#facc15",
-                    sunsetBlaze: "#facc15",
-                    monochrome: "#e8e8e8"
-                };
-                const THEME_STATE_PRESETS_EARLY = {
-                    cyberNeon: "#a855f7",
-                    deepAmethyst: "#ec4899",
-                    emeraldWave: "#facc15",
-                    goldenSunset: "#f43f5e",
-                    sunsetBlaze: "#f43f5e",
-                    monochrome: "#ffffff"
-                };
                 const thKey = cfg.theme || "monochrome";
                 document.documentElement.setAttribute("data-theme-preset", thKey);
-                let col = resolved === "light" ? THEME_PRESETS_LIGHT_EARLY[thKey] || cfg.activeColor || "#0284c7" : THEME_PRESETS_EARLY[thKey] || cfg.activeColor || "#38bdf8";
-                let sCol = resolved === "light" ? THEME_STATE_PRESETS_LIGHT_EARLY[thKey] || cfg.activeStateColor || "#7c3aed" : THEME_STATE_PRESETS_EARLY[thKey] || cfg.activeStateColor || "#a855f7";
+                const lightPreset = THEME_LIGHT_PRESETS[thKey];
+                const darkPreset = THEME_PRESETS[thKey];
+                let col = resolved === "light" ? lightPreset && lightPreset.activeColor || cfg.activeColor || "#0284c7" : darkPreset && darkPreset.activeColor || cfg.activeColor || "#38bdf8";
+                let sCol = resolved === "light" ? lightPreset && lightPreset.activeStateColor || cfg.activeStateColor || "#7c3aed" : darkPreset && darkPreset.activeStateColor || cfg.activeStateColor || "#a855f7";
                 setAccentCssVarsEarly(col, sCol);
                 document.documentElement.dataset.themeInitDone = "true";
                 try {
