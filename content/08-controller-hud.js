@@ -3,7 +3,7 @@
     const GVC = globalThis.__GVC__ = globalThis.__GVC__ || {};
     const {isVideoInFullscreen: isVideoInFullscreen, getVisibleVideoRect: getVisibleVideoRect, cleanupAudioGraph: cleanupAudioGraph, updateCinemaBackdrop: updateCinemaBackdrop, getActiveCinemaCtrl: getActiveCinemaCtrl} = GVC;
     GVC.installControllerHud = function installControllerHud(VideoController, ctx) {
-        const {cancelFollowVideo: cancelFollowVideo, frameSessionToken: frameSessionToken, isHoldReversed: isHoldReversed, isAnyHoldActive: isAnyHoldActive, isSpeedBoostHoldActive: isSpeedBoostHoldActive} = ctx;
+        const {cancelFollowVideo: cancelFollowVideo, frameSessionToken: frameSessionToken, isHoldReversed: isHoldReversed, isAnyHoldActive: isAnyHoldActive, isSpeedBoostHoldActive: isSpeedBoostHoldActive, showGlobalActionHUD: showGlobalActionHUD} = ctx;
         class _Methods {
             updateHUDPosition(precomputedRect = null, precomputedFsRect = null) {
                 const hudActive = !!(this.hud && this.hud.classList.contains("active"));
@@ -277,6 +277,28 @@
                 }
                 this.hud.classList.add("active");
                 this.updateHUDPosition();
+                if (this.hud.style.display === "none" && typeof showGlobalActionHUD === "function" && !document.fullscreenElement && !this._isPageFullscreen) {
+                    let fallbackLabel = String(text || "");
+                    if (isSkipHud && hudText && hudText.textContent) {
+                        const rawSkip = hudText.textContent.trim();
+                        const m = rawSkip.match(/^([+-])\s*(\d+(?:\.\d+)?)\s*([a-z]+)?$/i);
+                        if (m) {
+                            const sign = m[1];
+                            const num = m[2];
+                            const unit = (m[3] || "").toLowerCase();
+                            if (unit === "f" || unit === "frame" || unit === "frames") {
+                                fallbackLabel = `${sign}${num} ${Number(num) === 1 ? "frame" : "frames"}`;
+                            } else {
+                                fallbackLabel = `${sign}${num}${unit || "s"}`;
+                            }
+                        } else {
+                            fallbackLabel = rawSkip;
+                        }
+                    }
+                    if (fallbackLabel) {
+                        showGlobalActionHUD(fallbackLabel, this);
+                    }
+                }
                 if (isSkipHud) {
                     const chevronEl = this.hud.querySelector(".hud-icon-chevron");
                     if (chevronEl) {

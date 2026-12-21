@@ -2078,6 +2078,7 @@
                         }
                     } catch (_) {}
                     this._userRequestedPause = false;
+                    this._lastUserPauseAt = 0;
                     if (this.video.ended || this.video.duration && isFinite(this.video.duration) && Math.abs(this.video.currentTime - this.video.duration) < .3) {
                         this.video.currentTime = 0;
                     }
@@ -2103,6 +2104,7 @@
                     }
                 } else {
                     this._userRequestedPause = true;
+                    this._lastUserPauseAt = Date.now();
                     try {
                         if (this.video) {
                             this.video.__gvc_bypass_pause = true;

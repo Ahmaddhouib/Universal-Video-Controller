@@ -128,7 +128,7 @@
                 }
             }
             const isExtPageNext = window.location.protocol === "chrome-extension:" || window.location.protocol === "moz-extension:";
-            if (!isExtPageNext && tryClickPlatformNavButton("next", currentVideo, host)) {
+            if (!isExtPageNext && currentVideo && tryClickPlatformNavButton("next", currentVideo, host)) {
                 showGlobalActionHUD("Next Video", ctrl);
                 return;
             }
@@ -173,8 +173,11 @@
                     });
                     return;
                 }
+                const curScrollHeight = getScrollHeight(scrollContainer);
                 const maxScrollY = scrollContainer ? Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight) : Math.max(0, (document.documentElement ? document.documentElement.scrollHeight : 0) - window.innerHeight);
-                if ((!ctx.currentConfig || ctx.currentConfig.feedAutoScanScroll !== false) && maxScrollY - curScrollY > 30) {
+                const isKnownDeadEnd = !!(deadEndBottom && Date.now() - deadEndBottom.at < 15e3 && deadEndBottom.url === window.location.href && Math.abs(deadEndBottom.scrollHeight - curScrollHeight) <= 40 && curScrollY >= deadEndBottom.scannedFromY - 80);
+                if (!isKnownDeadEnd && (!ctx.currentConfig || ctx.currentConfig.feedAutoScanScroll !== false) && maxScrollY - curScrollY > 30) {
+                    deadEndBottom = null;
                     if (curEntry && curEntry.v) {
                         feedNavHistory.push({
                             video: curEntry.v,
@@ -191,7 +194,7 @@
                     });
                     return;
                 }
-                showGlobalActionHUD("No Next Video Detected", ctrl);
+                showGlobalActionHUD("No Next Video", ctrl);
             };
             if (getFullscreenEl()) {
                 const hasOtherVideo = findAllVideos(document).some(v => v !== currentVideo && isNavigableFeedVideo(v));
@@ -201,13 +204,20 @@
                     exitFullscreenThen(runVerticalFeedNext);
                     return;
                 }
-                showGlobalActionHUD("No Next Video Detected", ctrl);
+                showGlobalActionHUD("No Next Video", ctrl);
                 return;
             }
             runVerticalFeedNext();
         }
         const feedNavHistory = [];
         let activeFeedScroll = null;
+        let deadEndBottom = null;
+        window.addEventListener("online", () => {
+            deadEndBottom = null;
+        });
+        function getScrollHeight(scrollEl) {
+            return scrollEl ? scrollEl.scrollHeight : document.documentElement ? document.documentElement.scrollHeight : 0;
+        }
         function cancelActiveFeedScroll() {
             if (!activeFeedScroll) return;
             const st = activeFeedScroll;
@@ -264,6 +274,7 @@
             };
             let lastScanTime = 0;
             let lastScrollY = getScrollTop();
+            const startScrollY = lastScrollY;
             const startOriginAbsY = (() => {
                 if (originVideo && originVideo.isConnected) {
                     const or = originVideo.getBoundingClientRect();
@@ -274,6 +285,7 @@
             let stuckSince = 0;
             let hudShown = false;
             const showFoundHUD = vid => {
+                if (isDown) deadEndBottom = null;
                 if (hudShown) return;
                 hudShown = true;
                 const targetCtrl = vid && activeControllers.get(vid) || ctrl;
@@ -287,7 +299,7 @@
             const showNotFoundHUD = () => {
                 if (hudShown) return;
                 hudShown = true;
-                const label = isDown ? "No Next Video Detected" : "No Previous Video Detected";
+                const label = isDown ? "No Next Video" : "No Previous Video";
                 showGlobalActionHUD(label, ctrl);
             };
             const landOnVideo = vid => {
@@ -396,7 +408,8 @@
                 if (currentTarget && currentTarget.isConnected) {
                     const r = currentTarget.getBoundingClientRect();
                     const isCollapsed = r.width < 20 || r.height < 20;
-                    const isBehindDirection = isDown ? r.bottom < 0 : r.top > window.innerHeight;
+                    const targetDelta = r.top + r.height / 2 - viewMid;
+                    const isBehindDirection = isDown ? r.bottom < 0 || targetDelta < -120 : r.top > window.innerHeight || targetDelta > 120;
                     if (isCollapsed || isBehindDirection) {
                         currentTarget = null;
                     }
@@ -425,11 +438,19 @@
                 const afterY = getScrollTop();
                 if (Math.abs(afterY - lastScrollY) < 1) {
                     if (!stuckSince) stuckSince = now;
-                    const maxStuckMs = currentTarget ? 140 : 1200;
+                    const maxStuckMs = currentTarget ? 140 : 800;
                     if (now - stuckSince >= maxStuckMs) {
                         if (currentTarget && currentTarget.isConnected) {
                             landOnVideo(currentTarget);
                         } else {
+                            if (isDown && fallbackScrollY === null) {
+                                deadEndBottom = {
+                                    url: window.location.href,
+                                    scrollHeight: getScrollHeight(scrollEl),
+                                    scannedFromY: startScrollY,
+                                    at: Date.now()
+                                };
+                            }
                             cancelActiveFeedScroll();
                             if (fallbackScrollY === null) showNotFoundHUD();
                         }
@@ -471,7 +492,7 @@
                 }
             }
             const isExtPagePrev = window.location.protocol === "chrome-extension:" || window.location.protocol === "moz-extension:";
-            if (!isExtPagePrev && tryClickPlatformNavButton("prev", currentVideo, host)) {
+            if (!isExtPagePrev && currentVideo && tryClickPlatformNavButton("prev", currentVideo, host)) {
                 showGlobalActionHUD("Previous Video", ctrl);
                 return;
             }
@@ -546,7 +567,7 @@
                     });
                     return;
                 }
-                showGlobalActionHUD("No Previous Video Detected", ctrl);
+                showGlobalActionHUD("No Previous Video", ctrl);
             };
             if (getFullscreenEl()) {
                 const hasOtherVideo = findAllVideos(document).some(v => v !== currentVideo && isNavigableFeedVideo(v));
@@ -557,7 +578,7 @@
                     exitFullscreenThen(runVerticalFeedPrev);
                     return;
                 }
-                showGlobalActionHUD("No Previous Video Detected", ctrl);
+                showGlobalActionHUD("No Previous Video", ctrl);
                 return;
             }
             runVerticalFeedPrev();

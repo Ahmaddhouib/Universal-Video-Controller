@@ -702,7 +702,7 @@
                 if (!this.video || !this.video.isConnected) return;
                 this._isMirrored = !this._isMirrored;
                 this.applyVideoTransform();
-                this.showHUD(this._isMirrored ? "Mirrored: ON" : "Mirrored: OFF", !this._isMirrored);
+                this.showHUD(this._isMirrored ? "Mirror: ON" : "Mirror: OFF", !this._isMirrored);
             }
             toggleFill() {
                 if (!this.video || !this.video.isConnected) return;
@@ -729,7 +729,7 @@
                 if (!this.video || !this.video.isConnected) return;
                 if (this._isCleanViewActive) {
                     this.restoreCleanView();
-                    this.showHUD("Clean Video: OFF", true);
+                    this.showHUD("Clean View: OFF", true);
                     return;
                 }
                 const rootNode = typeof this.video.getRootNode === "function" ? this.video.getRootNode() : document;
@@ -826,7 +826,7 @@
                 if (typeof this.closeAllOverlays === "function") this.closeAllOverlays();
                 if (typeof this.setSubControlsVisible === "function") this.setSubControlsVisible(false);
                 this.updateVisibility();
-                this.showHUD("Clean Video: ON");
+                this.showHUD("Clean View: ON");
             }
             async toggleFullscreen() {
                 try {

@@ -155,7 +155,31 @@
     let supportRestoreTimer = null;
     let activeHoveredCtrl = null;
     let lastHoveredCtrl = null;
+    let pageHasSeenVideo = false;
+    let pageVideoTrackUrl = window.location.href;
     let pointerMoveRaf = null;
+    function syncPageVideoRoute() {
+        const curHref = window.location.href;
+        if (curHref !== pageVideoTrackUrl) {
+            pageVideoTrackUrl = curHref;
+            pageHasSeenVideo = false;
+        }
+    }
+    function markPageHasVideo() {
+        syncPageVideoRoute();
+        pageHasSeenVideo = true;
+    }
+    function hasPageVideoContext() {
+        syncPageVideoRoute();
+        if (pageHasSeenVideo) return true;
+        for (const ctrl of activeControllers.values()) {
+            if (ctrl && ctrl.video && ctrl.video.isConnected && !ctrl._isAmbientClone) {
+                pageHasSeenVideo = true;
+                return true;
+            }
+        }
+        return false;
+    }
     const activeFollowRafs = new WeakMap;
     function cancelFollowVideo(ctrl) {
         if (!ctrl) return;
@@ -2323,12 +2347,14 @@
                                 }, 150);
                             }
                         };
+                        const pausedTargets = new Map;
                         activeControllers.forEach(ctrl => {
                             if (ctrl && ctrl.video && ctrl.video.isConnected && !ctrl.video.paused) {
                                 try {
                                     ctrl._userRequestedPause = true;
                                     bypassAndPause(ctrl.video);
                                     ctrl.updateState();
+                                    pausedTargets.set(ctrl.video, ctrl);
                                 } catch (e) {}
                             }
                         });
@@ -2337,6 +2363,7 @@
                             for (const v of allVids) {
                                 if (v && v.isConnected && !v.paused) {
                                     bypassAndPause(v);
+                                    if (!pausedTargets.has(v)) pausedTargets.set(v, activeControllers.get(v) || null);
                                 }
                             }
                             if (currentConfig.pauseAllIncludeAudio === true) {
@@ -2344,6 +2371,7 @@
                                 for (const a of allAudios) {
                                     if (a && a.isConnected && !a.paused) {
                                         bypassAndPause(a);
+                                        if (!pausedTargets.has(a)) pausedTargets.set(a, null);
                                     }
                                 }
                                 try {
@@ -2351,6 +2379,67 @@
                                 } catch (e) {}
                             }
                         } catch (e) {}
+                        if (pausedTargets.size > 0) {
+                            if (typeof window.__gvcCancelPauseAllWatch === "function") {
+                                window.__gvcCancelPauseAllWatch();
+                            }
+                            let watchCancelled = false;
+                            let t1 = null;
+                            let t2 = null;
+                            const cleanupWatch = () => {
+                                watchCancelled = true;
+                                if (t1) {
+                                    clearTimeout(t1);
+                                    t1 = null;
+                                }
+                                if (t2) {
+                                    clearTimeout(t2);
+                                    t2 = null;
+                                }
+                                window.removeEventListener("pointerdown", cleanupWatch, true);
+                                window.removeEventListener("keydown", cleanupWatch, true);
+                                if (window.__gvcCancelPauseAllWatch === cleanupWatch) {
+                                    delete window.__gvcCancelPauseAllWatch;
+                                }
+                            };
+                            window.__gvcCancelPauseAllWatch = cleanupWatch;
+                            window.addEventListener("pointerdown", cleanupWatch, true);
+                            window.addEventListener("keydown", cleanupWatch, true);
+                            t1 = setTimeout(() => {
+                                t1 = null;
+                                if (watchCancelled) return;
+                                const stubborn = [];
+                                pausedTargets.forEach((ctrl, media) => {
+                                    if (!media || !media.isConnected || media.paused) return;
+                                    if (ctrl && ctrl._userRequestedPause === false) return;
+                                    if (ctrl) ctrl._userRequestedPause = true;
+                                    bypassAndPause(media);
+                                    if (ctrl) {
+                                        try {
+                                            ctrl.updateState();
+                                        } catch (e) {}
+                                    }
+                                    stubborn.push([ media, ctrl ]);
+                                });
+                                if (stubborn.length === 0) {
+                                    cleanupWatch();
+                                    return;
+                                }
+                                t2 = setTimeout(() => {
+                                    t2 = null;
+                                    if (watchCancelled) return;
+                                    for (const [media, ctrl] of stubborn) {
+                                        if (!media || !media.isConnected || media.paused) continue;
+                                        if (ctrl && ctrl._userRequestedPause === false) continue;
+                                        try {
+                                            media.muted = true;
+                                            if (ctrl) ctrl.updateState();
+                                        } catch (e) {}
+                                    }
+                                    cleanupWatch();
+                                }, 350);
+                            }, 350);
+                        }
                     }
                     if (typeof sendResponse === "function") sendResponse({
                         status: "ok"
@@ -3024,13 +3113,27 @@
         updateControlsBarProgress() {
             if (!this.controlsBar || !this.video) return;
             const cur = this.video.currentTime || 0;
-            const dur = this.video.duration;
-            const hasDur = dur && isFinite(dur) && dur > 0;
+            const range = this.getTimelineRange();
+            const hasDur = range.valid && range.span > 0;
             if (this.cbarTime) {
-                const curFormatted = this.formatVideoTime(cur);
-                if (this._lastRenderedCurTime !== curFormatted || this._lastRenderedDur !== dur) {
+                let curFormatted;
+                let durFormatted;
+                if (range.isLive) {
+                    const behind = range.valid ? Math.max(0, range.end - cur) : 0;
+                    if (!range.valid || behind <= 15) {
+                        curFormatted = "LIVE";
+                        durFormatted = "";
+                    } else {
+                        curFormatted = `-${this.formatVideoTime(behind)}`;
+                        durFormatted = " / LIVE";
+                    }
+                } else {
+                    curFormatted = this.formatVideoTime(cur);
+                    durFormatted = hasDur ? ` / ${this.formatVideoTime(range.end)}` : "";
+                }
+                if (this._lastRenderedCurTime !== curFormatted || this._lastRenderedDur !== durFormatted) {
                     this._lastRenderedCurTime = curFormatted;
-                    this._lastRenderedDur = dur;
+                    this._lastRenderedDur = durFormatted;
                     if (!this.cbarCurTime || !this.cbarDurTime) {
                         this.cbarCurTime = this.cbarTime.querySelector(".omni-cbar-cur-time");
                         this.cbarDurTime = this.cbarTime.querySelector(".omni-cbar-dur-time");
@@ -3039,22 +3142,87 @@
                         this.cbarCurTime.textContent = curFormatted;
                     }
                     if (this.cbarDurTime) {
-                        this.cbarDurTime.textContent = hasDur ? ` / ${this.formatVideoTime(dur)}` : "";
+                        this.cbarDurTime.textContent = durFormatted;
                     }
                 }
             }
-            if (!this._isScrubbing && hasDur) {
-                const pct = Math.max(0, Math.min(100, cur / dur * 100));
-                if (this.cbarProgress) this.cbarProgress.style.width = `${pct}%`;
-                if (this.cbarThumb) this.cbarThumb.style.left = `${pct}%`;
+            if (!this._isScrubbing) {
+                if (hasDur) {
+                    const pct = Math.max(0, Math.min(100, (cur - range.start) / range.span * 100));
+                    if (this.cbarProgress) this.cbarProgress.style.width = `${pct}%`;
+                    if (this.cbarThumb) this.cbarThumb.style.left = `${pct}%`;
+                } else if (range.isLive) {
+                    if (this.cbarProgress) this.cbarProgress.style.width = "100%";
+                    if (this.cbarThumb) this.cbarThumb.style.left = "100%";
+                }
             }
             if (hasDur && this.video.buffered && this.video.buffered.length > 0 && this.cbarBuffered) {
                 try {
                     const bufEnd = this.video.buffered.end(this.video.buffered.length - 1);
-                    const bufPct = Math.max(0, Math.min(100, bufEnd / dur * 100));
+                    const bufPct = Math.max(0, Math.min(100, (bufEnd - range.start) / range.span * 100));
                     this.cbarBuffered.style.width = `${bufPct}%`;
                 } catch (e) {}
             }
+        }
+        getTimelineRange() {
+            if (!this.video) return {
+                start: 0,
+                end: 0,
+                span: 0,
+                isLive: false,
+                valid: false
+            };
+            const dur = this.video.duration;
+            const hasFiniteDur = !!(dur && isFinite(dur) && dur > 0);
+            let sStart = 0;
+            let sEnd = 0;
+            let hasSeekable = false;
+            try {
+                const sk = this.video.seekable;
+                if (sk && sk.length > 0) {
+                    const st = sk.start(0);
+                    const en = sk.end(sk.length - 1);
+                    if (isFinite(st) && isFinite(en) && en > st) {
+                        sStart = st;
+                        sEnd = en;
+                        hasSeekable = true;
+                    }
+                }
+            } catch (e) {}
+            if (hasSeekable && (!hasFiniteDur || dur - sEnd > 5)) {
+                return {
+                    start: sStart,
+                    end: sEnd,
+                    span: sEnd - sStart,
+                    isLive: true,
+                    valid: true
+                };
+            }
+            if (hasFiniteDur) {
+                return {
+                    start: 0,
+                    end: dur,
+                    span: dur,
+                    isLive: false,
+                    valid: true
+                };
+            }
+            if (dur === Infinity) {
+                return {
+                    start: 0,
+                    end: 0,
+                    span: 0,
+                    isLive: true,
+                    valid: false
+                };
+            }
+            return {
+                start: 0,
+                end: 0,
+                span: 0,
+                isLive: false,
+                valid: false
+            };
         }
         getIsFullscreen(force = false) {
             const now = typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
@@ -3118,12 +3286,12 @@
                 this.toggleFullscreen();
             });
             const seekToEvent = e => {
-                const dur = this.video.duration;
-                if (!dur || !isFinite(dur) || dur <= 0) return;
+                const range = this.getTimelineRange();
+                if (!range.valid || range.span <= 0) return;
                 const rect = this.cbarTimelineTrack.getBoundingClientRect();
                 if (!rect.width) return;
                 const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                const targetTime = ratio * dur;
+                const targetTime = range.start + ratio * range.span;
                 try {
                     this.video.currentTime = targetTime;
                 } catch (err) {}
@@ -3134,20 +3302,35 @@
                 }
                 if (this.cbarProgress) this.cbarProgress.style.width = `${ratio * 100}%`;
                 if (this.cbarThumb) this.cbarThumb.style.left = `${ratio * 100}%`;
+                let curLabel;
+                let durLabel;
+                if (range.isLive) {
+                    const behind = Math.max(0, range.end - targetTime);
+                    if (behind <= 15) {
+                        curLabel = "LIVE";
+                        durLabel = "";
+                    } else {
+                        curLabel = `-${this.formatVideoTime(behind)}`;
+                        durLabel = " / LIVE";
+                    }
+                } else {
+                    curLabel = this.formatVideoTime(targetTime);
+                    durLabel = ` / ${this.formatVideoTime(range.end)}`;
+                }
                 if (this.cbarTime) {
                     if (!this.cbarCurTime || !this.cbarDurTime) {
                         this.cbarCurTime = this.cbarTime.querySelector(".omni-cbar-cur-time");
                         this.cbarDurTime = this.cbarTime.querySelector(".omni-cbar-dur-time");
                     }
                     if (this.cbarCurTime) {
-                        this.cbarCurTime.textContent = this.formatVideoTime(targetTime);
+                        this.cbarCurTime.textContent = curLabel;
                     }
                     if (this.cbarDurTime) {
-                        this.cbarDurTime.textContent = dur && isFinite(dur) && dur > 0 ? ` / ${this.formatVideoTime(dur)}` : "";
+                        this.cbarDurTime.textContent = durLabel;
                     }
                 }
                 if (this.cbarTooltip) {
-                    this.cbarTooltip.textContent = this.formatVideoTime(targetTime);
+                    this.cbarTooltip.textContent = curLabel;
                     this.cbarTooltip.style.left = `${ratio * 100}%`;
                 }
             };
@@ -3248,13 +3431,19 @@
             this.cbarTimelineWrap.addEventListener("pointerdown", onScrubStart);
             this.cbarTimelineWrap.addEventListener("pointermove", e => {
                 if (this._isScrubbing) return;
-                const dur = this.video.duration;
-                if (!dur || !isFinite(dur) || dur <= 0) return;
+                const range = this.getTimelineRange();
+                if (!range.valid || range.span <= 0) return;
                 const rect = this.cbarTimelineTrack.getBoundingClientRect();
                 if (!rect.width) return;
                 const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const hoverTime = range.start + ratio * range.span;
                 if (this.cbarTooltip) {
-                    this.cbarTooltip.textContent = this.formatVideoTime(ratio * dur);
+                    if (range.isLive) {
+                        const behind = Math.max(0, range.end - hoverTime);
+                        this.cbarTooltip.textContent = behind <= 15 ? "LIVE" : `-${this.formatVideoTime(behind)}`;
+                    } else {
+                        this.cbarTooltip.textContent = this.formatVideoTime(hoverTime);
+                    }
                     this.cbarTooltip.style.left = `${ratio * 100}%`;
                 }
             });
@@ -6807,7 +6996,8 @@
         frameSessionToken: frameSessionToken,
         isHoldReversed: isHoldReversed,
         isAnyHoldActive: isAnyHoldActive,
-        isSpeedBoostHoldActive: isSpeedBoostHoldActive
+        isSpeedBoostHoldActive: isSpeedBoostHoldActive,
+        showGlobalActionHUD: showGlobalActionHUD
     };
     globalThis.__GVC__.installControllerPlayback(VideoController, _vcCtx);
     globalThis.__GVC__.installControllerFullscreen(VideoController, _vcCtx);
@@ -6847,6 +7037,7 @@
                 ctrl._isAmbientClone = true;
             }
             activeControllers.set(video, ctrl);
+            if (!ctrl._isAmbientClone) markPageHasVideo();
             reportVideoPresence();
             if (lastClientX >= 0 && lastClientY >= 0) {
                 requestAnimationFrame(() => {
@@ -7317,6 +7508,14 @@
         }
         const newState = !currentIsActive;
         isControlsForcedGlobal = newState;
+        let anyBarVisibleOnScreen = false;
+        if (!newState) {
+            activeControllers.forEach(ctrl => {
+                if (ctrl.controlsBar && !ctrl.controlsBar.classList.contains("hidden") && !ctrl.controlsBar.classList.contains("hover-hidden") && ctrl.controlsBar.style.display !== "none") {
+                    anyBarVisibleOnScreen = true;
+                }
+            });
+        }
         activeControllers.forEach(ctrl => {
             ctrl.isControlsForced = newState;
             if (ctrl.controlsBar) {
@@ -7325,6 +7524,9 @@
                     ctrl.controlsBar.classList.remove("hover-hidden");
                     ctrl.updatePosition();
                     ctrl.updateControlsBarState();
+                    if (ctrl.controlsBar.style.display !== "none") {
+                        anyBarVisibleOnScreen = true;
+                    }
                     if (ctrl.isControlsBarPinned) {
                         ctrl.clearControlsBarAutoHide();
                     } else {
@@ -7343,6 +7545,9 @@
                 ctrl.updateProgressBarButtonState();
             }
         });
+        if (!anyBarVisibleOnScreen) {
+            showGlobalActionHUD(newState ? "Progress Bar: ON" : "Progress Bar: OFF", activeCtrl);
+        }
     }
     function restoreControlsVisibility(targetCtrl = null) {
         if (hideRestoreTimer) {
@@ -8152,11 +8357,12 @@
             } else {
                 const lastArea = getViewportIntersectionArea(lastHoveredCtrl.video);
                 const lastPlaying = !lastHoveredCtrl.video.paused && !lastHoveredCtrl.video.ended && lastHoveredCtrl.video.currentTime > 0;
+                const recentlyUserPaused = !!(lastHoveredCtrl._userRequestedPause && lastHoveredCtrl._lastUserPauseAt && Date.now() - lastHoveredCtrl._lastUserPauseAt < 5e3);
                 if (bestPlayingVisible && (!lastPlaying || lastArea <= 0) && bestPlayingVisible.ctrl !== lastHoveredCtrl) {
                     lastHoveredCtrl = bestPlayingVisible.ctrl;
                     return bestPlayingVisible.ctrl;
                 }
-                if (lastArea > 0 || lastPlaying) {
+                if (lastArea > 0 || lastPlaying || recentlyUserPaused) {
                     return lastHoveredCtrl;
                 }
             }
@@ -8615,14 +8821,14 @@
             }
         }
         if (!targetController || !targetController.video) {
-            if (action === "nextVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null))) {
+            if (action === "nextVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null) || hasPageVideoContext())) {
                 stopShortcutEvent(e);
                 activeInterceptedKeys.add(code);
                 if (e.repeat) return;
                 triggerUniversalNextVideo(null, null);
                 return;
             }
-            if (action === "prevVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null))) {
+            if (action === "prevVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null) || hasPageVideoContext())) {
                 stopShortcutEvent(e);
                 activeInterceptedKeys.add(code);
                 if (e.repeat) return;
