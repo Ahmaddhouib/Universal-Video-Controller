@@ -419,17 +419,20 @@
                 >Maximum playback speed limit</span
               >
             </div>
-            <input
-              type="number"
-              id="maxSpeed"
-              class="input-number"
-              min="2.0"
-              max="16.0"
-              step="0.05"
-              value="4.0"
-              placeholder="4.0"
-              aria-label="Maximum Speed"
-            />
+            <div class="input-unit">
+              <input
+                type="number"
+                id="maxSpeed"
+                class="input-number"
+                min="2.0"
+                max="16.0"
+                step="0.05"
+                value="4.0"
+                placeholder="4.0"
+                aria-label="Maximum Speed"
+              />
+              <span>x</span>
+            </div>
           </div>
 
           <div class="setting-row">
@@ -440,17 +443,20 @@
                 <kbd class="tip-kbd" id="favoriteSpeedKeyDesc">Q</kbd></span
               >
             </div>
-            <input
-              type="number"
-              id="favoriteSpeed"
-              class="input-number"
-              min="0.1"
-              max="16.0"
-              step="0.05"
-              value="1.5"
-              placeholder="1.5"
-              aria-label="Favorite Speed"
-            />
+            <div class="input-unit">
+              <input
+                type="number"
+                id="favoriteSpeed"
+                class="input-number"
+                min="0.1"
+                max="16.0"
+                step="0.05"
+                value="1.5"
+                placeholder="1.5"
+                aria-label="Favorite Speed"
+              />
+              <span>x</span>
+            </div>
           </div>
 
           <div class="setting-row">
@@ -461,17 +467,20 @@
                 <kbd class="tip-kbd" id="superSpeedKeyDesc">E</kbd></span
               >
             </div>
-            <input
-              type="number"
-              id="superSpeed"
-              class="input-number"
-              min="0.1"
-              max="16.0"
-              step="0.05"
-              value="2.5"
-              placeholder="2.5"
-              aria-label="Super Speed"
-            />
+            <div class="input-unit">
+              <input
+                type="number"
+                id="superSpeed"
+                class="input-number"
+                min="0.1"
+                max="16.0"
+                step="0.05"
+                value="2.5"
+                placeholder="2.5"
+                aria-label="Super Speed"
+              />
+              <span>x</span>
+            </div>
           </div>
 
           <div class="setting-row" id="holdSpaceSpeedRow">
@@ -482,17 +491,20 @@
                 <kbd class="tip-kbd" id="spaceSpeedKeyDescVal">Space</kbd></span
               >
             </div>
-            <input
-              type="number"
-              id="holdSpaceSpeed"
-              class="input-number"
-              min="1.0"
-              max="16.0"
-              step="0.05"
-              value="2.0"
-              placeholder="2.0"
-              aria-label="Speed Boost"
-            />
+            <div class="input-unit">
+              <input
+                type="number"
+                id="holdSpaceSpeed"
+                class="input-number"
+                min="1.0"
+                max="16.0"
+                step="0.05"
+                value="2.0"
+                placeholder="2.0"
+                aria-label="Speed Boost"
+              />
+              <span>x</span>
+            </div>
           </div>
         </div>
 
@@ -1096,16 +1108,19 @@
                     placeholder="e.g. youtube.com"
                     aria-label="Website domain for custom speed"
                   />
-                  <input
-                    type="number"
-                    id="newSiteSpeedValue"
-                    min="0.1"
-                    max="16.0"
-                    step="0.05"
-                    value="1"
-                    placeholder="1"
-                    aria-label="Custom speed value"
-                  />
+                  <div class="site-volume-input-wrap">
+                    <input
+                      type="number"
+                      id="newSiteSpeedValue"
+                      min="0.1"
+                      max="16.0"
+                      step="0.05"
+                      value="1"
+                      placeholder="1"
+                      aria-label="Custom speed value"
+                    />
+                    <span class="site-volume-unit">x</span>
+                  </div>
                   <button id="addSiteSpeedBtn" class="btn btn-secondary btn-sm">
                     Add Rule
                   </button>
@@ -1385,22 +1400,38 @@
           </div>
 
           <div class="custom-colors-wrap" id="customColorsWrap">
-            <div class="color-item">
-              <label for="buttonBgColor">Controls Background</label>
-              <input type="color" id="buttonBgColor" value="#181926" />
-            </div>
-            <div class="color-item">
-              <label for="activeColor">Controller & HUD</label>
-              <input type="color" id="activeColor" value="#38bdf8" />
-            </div>
-            <div class="color-item">
-              <label for="buttonsColor">Controls (Default)</label>
-              <input type="color" id="buttonsColor" value="#9e9e9e" />
-            </div>
-            <div class="color-item">
-              <label for="activeStateColor">Active State Indicator</label>
-              <input type="color" id="activeStateColor" value="#a855f7" />
-            </div>
+            <button type="button" class="color-item" data-color-target="buttonBgColor">
+              <span class="color-item-meta">
+                <span class="color-item-label">Controls Background</span>
+                <span class="color-hex" data-for="buttonBgColor">#181926</span>
+              </span>
+              <span class="color-orb-swatch" data-for="buttonBgColor" style="background: #181926"></span>
+              <input type="color" id="buttonBgColor" class="color-native-input" value="#181926" tabindex="-1" aria-hidden="true" />
+            </button>
+            <button type="button" class="color-item" data-color-target="activeColor">
+              <span class="color-item-meta">
+                <span class="color-item-label">Controller & HUD</span>
+                <span class="color-hex" data-for="activeColor">#38BDF8</span>
+              </span>
+              <span class="color-orb-swatch" data-for="activeColor" style="background: #38bdf8"></span>
+              <input type="color" id="activeColor" class="color-native-input" value="#38bdf8" tabindex="-1" aria-hidden="true" />
+            </button>
+            <button type="button" class="color-item" data-color-target="buttonsColor">
+              <span class="color-item-meta">
+                <span class="color-item-label">Controls (Default)</span>
+                <span class="color-hex" data-for="buttonsColor">#9E9E9E</span>
+              </span>
+              <span class="color-orb-swatch" data-for="buttonsColor" style="background: #9e9e9e"></span>
+              <input type="color" id="buttonsColor" class="color-native-input" value="#9e9e9e" tabindex="-1" aria-hidden="true" />
+            </button>
+            <button type="button" class="color-item" data-color-target="activeStateColor">
+              <span class="color-item-meta">
+                <span class="color-item-label">Active State Indicator</span>
+                <span class="color-hex" data-for="activeStateColor">#A855F7</span>
+              </span>
+              <span class="color-orb-swatch" data-for="activeStateColor" style="background: #a855f7"></span>
+              <input type="color" id="activeStateColor" class="color-native-input" value="#a855f7" tabindex="-1" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
@@ -1979,7 +2010,7 @@
             <div>
               <h2 class="card-title">Links</h2>
             </div>
-            <span class="about-version-pill" id="aboutVersionTag">v1.2.3.4</span>
+            <span class="about-version-pill" id="aboutVersionTag">v1.2.3.5</span>
           </div>
           <div class="about-links-grid">
             <a

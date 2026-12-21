@@ -6,7 +6,7 @@ Free browser extension for controlling HTML5 videos across any website.
 
 - **Speed control:** Step speed up or down, jump to a favorite speed, or hold a key / mouse button for temporary speed boost.
 - **Shorts & feed navigation:** Auto-scroll to the next Short/Reel when one ends, and jump between videos on vertical feeds with hotkeys.
-- **Volume boost:** Adjust volume in steps, boost quiet videos past 100%, or mute/unmute with a tap.
+- **Volume & audio boost:** Adjust volume in steps, boost quiet videos past 100%, or mute/unmute with a tap.
 - **Per-site rules:** Save different speed, volume, loop, or autoplay settings per website.
 - **Frame stepping & looping:** Step forward or backward one frame at a time, and loop full videos or custom A-B segments.
 
@@ -30,3 +30,7 @@ Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/uni
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on...**
 3. Select `manifest.json` in this folder.
+
+### License
+
+Source-available for personal use and auditing. Feel free to inspect or run the code locally. Please don't re-upload clones or repackage it for extension stores without permission.

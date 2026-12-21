@@ -655,7 +655,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             id: "grayscale",
             name: "Grayscale",
             desc: "Black-and-white filter slider",
-            icon: '<svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H5V5l14 14z"/></svg>'
+            icon: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18V3z" fill="currentColor"/><path d="M12 3a9 9 0 0 1 0 18V3z" fill="currentColor" opacity="0.45"/></svg>'
         },
         blur: {
             id: "blur",
@@ -1387,6 +1387,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (shouldUpdate(activeColorInput)) activeColorInput.value = cfg.activeColor || "#38bdf8";
             if (shouldUpdate(buttonsColorInput)) buttonsColorInput.value = cfg.buttonsColor || "#bae6fd";
             if (shouldUpdate(activeStateColorInput)) activeStateColorInput.value = cfg.activeStateColor || "#a855f7";
+            syncColorHexBadges();
         }
         if (shouldUpdate(speedJumpSelect)) {
             const sj = cfg.speedJump !== undefined && cfg.speedJump !== null ? String(cfg.speedJump) : "0.25";
@@ -1721,8 +1722,304 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (activeStateColorInput) activeStateColorInput.value = p.activeStateColor;
             }
         }
+        syncColorHexBadges();
         applyActiveTheme(themeKey);
     }
+    function syncColorHexBadges() {
+        [ buttonBgColorInput, activeColorInput, buttonsColorInput, activeStateColorInput ].forEach(inp => {
+            if (!inp || !inp.id || !inp.value) return;
+            const badge = document.querySelector(`.color-hex[data-for="${inp.id}"]`);
+            if (badge) {
+                badge.textContent = inp.value.toUpperCase();
+            }
+            const orb = document.querySelector(`.color-orb-swatch[data-for="${inp.id}"]`);
+            if (orb) {
+                orb.style.background = inp.value;
+            }
+        });
+    }
+    (function initCustomColorPicker() {
+        const tiles = Array.from(document.querySelectorAll(".color-item[data-color-target]"));
+        if (!tiles.length) return;
+        const QUICK_SWATCHES = [ "#181926", "#18181b", "#38bdf8", "#a855f7", "#34d399", "#facc15", "#f43f5e", "#ffffff" ];
+        const hexToHsv = hex => {
+            let clean = String(hex || "#38bdf8").replace(/^#/, "").trim();
+            if (clean.length === 3) clean = clean.split("").map(c => c + c).join("");
+            if (!/^[0-9a-fA-F]{6}$/.test(clean)) clean = "38bdf8";
+            const r = parseInt(clean.slice(0, 2), 16) / 255;
+            const g = parseInt(clean.slice(2, 4), 16) / 255;
+            const b = parseInt(clean.slice(4, 6), 16) / 255;
+            const max = Math.max(r, g, b);
+            const min = Math.min(r, g, b);
+            const d = max - min;
+            let h = 0;
+            if (d !== 0) {
+                if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60; else if (max === g) h = ((b - r) / d + 2) * 60; else h = ((r - g) / d + 4) * 60;
+            }
+            const s = max === 0 ? 0 : d / max;
+            return {
+                h: h,
+                s: s,
+                v: max
+            };
+        };
+        const hsvToHex = (h, s, v) => {
+            const c = v * s;
+            const x = c * (1 - Math.abs(h / 60 % 2 - 1));
+            const m = v - c;
+            let r = 0, g = 0, b = 0;
+            if (h < 60) {
+                r = c;
+                g = x;
+            } else if (h < 120) {
+                r = x;
+                g = c;
+            } else if (h < 180) {
+                g = c;
+                b = x;
+            } else if (h < 240) {
+                g = x;
+                b = c;
+            } else if (h < 300) {
+                r = x;
+                b = c;
+            } else {
+                r = c;
+                b = x;
+            }
+            const toHex = n => Math.round((n + m) * 255).toString(16).padStart(2, "0");
+            return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+        };
+        const pop = document.createElement("div");
+        pop.className = "gvc-color-popover";
+        pop.id = "gvcColorPickerPopover";
+        pop.setAttribute("role", "dialog");
+        pop.setAttribute("aria-label", "Color picker");
+        const svBox = document.createElement("div");
+        svBox.className = "gvc-cp-sv";
+        const svThumb = document.createElement("div");
+        svThumb.className = "gvc-cp-sv-thumb";
+        svBox.appendChild(svThumb);
+        const hueBar = document.createElement("div");
+        hueBar.className = "gvc-cp-hue";
+        const hueThumb = document.createElement("div");
+        hueThumb.className = "gvc-cp-hue-thumb";
+        hueBar.appendChild(hueThumb);
+        const row = document.createElement("div");
+        row.className = "gvc-cp-row";
+        const previewOrb = document.createElement("span");
+        previewOrb.className = "gvc-cp-preview-orb";
+        const hexInput = document.createElement("input");
+        hexInput.type = "text";
+        hexInput.className = "gvc-cp-hex-input";
+        hexInput.maxLength = 7;
+        hexInput.spellcheck = false;
+        hexInput.setAttribute("aria-label", "Hex color code");
+        row.appendChild(previewOrb);
+        row.appendChild(hexInput);
+        if (typeof window.EyeDropper === "function") {
+            const dropBtn = document.createElement("button");
+            dropBtn.type = "button";
+            dropBtn.className = "gvc-cp-eyedropper";
+            dropBtn.title = "Pick color from screen";
+            dropBtn.setAttribute("aria-label", "Pick color from screen");
+            const svgNS = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(svgNS, "svg");
+            svg.setAttribute("viewBox", "0 0 24 24");
+            svg.setAttribute("width", "14");
+            svg.setAttribute("height", "14");
+            svg.setAttribute("fill", "none");
+            svg.setAttribute("stroke", "currentColor");
+            svg.setAttribute("stroke-width", "2");
+            svg.setAttribute("stroke-linecap", "round");
+            svg.setAttribute("stroke-linejoin", "round");
+            const p1 = document.createElementNS(svgNS, "path");
+            p1.setAttribute("d", "m2 22 1-1h3l9-9");
+            const p2 = document.createElementNS(svgNS, "path");
+            p2.setAttribute("d", "M3 21v-3l9-9");
+            const p3 = document.createElementNS(svgNS, "path");
+            p3.setAttribute("d", "m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z");
+            svg.appendChild(p1);
+            svg.appendChild(p2);
+            svg.appendChild(p3);
+            dropBtn.appendChild(svg);
+            dropBtn.addEventListener("click", async () => {
+                try {
+                    const res = await (new window.EyeDropper).open();
+                    if (res && res.sRGBHex) {
+                        state = hexToHsv(res.sRGBHex);
+                        renderPicker(true, true);
+                    }
+                } catch (_) {}
+            });
+            row.appendChild(dropBtn);
+        }
+        const swatchRow = document.createElement("div");
+        swatchRow.className = "gvc-cp-swatches";
+        QUICK_SWATCHES.forEach(col => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "gvc-cp-swatch";
+            btn.style.background = col;
+            btn.title = col.toUpperCase();
+            btn.setAttribute("aria-label", col.toUpperCase());
+            btn.addEventListener("click", () => {
+                state = hexToHsv(col);
+                renderPicker(true, true);
+            });
+            swatchRow.appendChild(btn);
+        });
+        pop.appendChild(svBox);
+        pop.appendChild(hueBar);
+        pop.appendChild(row);
+        pop.appendChild(swatchRow);
+        document.body.appendChild(pop);
+        let activeTile = null;
+        let activeInput = null;
+        let state = {
+            h: 200,
+            s: .77,
+            v: .97
+        };
+        const renderPicker = (emitInput = false, emitChange = false) => {
+            const hex = hsvToHex(state.h, state.s, state.v);
+            svBox.style.backgroundColor = `hsl(${Math.round(state.h)}, 100%, 50%)`;
+            svThumb.style.left = `${state.s * 100}%`;
+            svThumb.style.top = `${(1 - state.v) * 100}%`;
+            svThumb.style.background = hex;
+            hueThumb.style.left = `${state.h / 360 * 100}%`;
+            hueThumb.style.background = `hsl(${Math.round(state.h)}, 100%, 50%)`;
+            previewOrb.style.background = hex;
+            if (document.activeElement !== hexInput) {
+                hexInput.value = hex.toUpperCase();
+            }
+            if (activeInput) {
+                activeInput.value = hex;
+                syncColorHexBadges();
+                if (emitInput) activeInput.dispatchEvent(new Event("input", {
+                    bubbles: true
+                }));
+                if (emitChange) activeInput.dispatchEvent(new Event("change", {
+                    bubbles: true
+                }));
+            }
+        };
+        const positionPopover = tile => {
+            const r = tile.getBoundingClientRect();
+            const popW = 244;
+            const popH = 246;
+            const gap = 8;
+            let left = r.left + r.width / 2 - popW / 2;
+            left = Math.max(10, Math.min(window.innerWidth - popW - 10, left));
+            let top = r.bottom + gap;
+            if (top + popH > window.innerHeight - 10) {
+                top = Math.max(10, r.top - popH - gap);
+            }
+            pop.style.left = `${Math.round(left)}px`;
+            pop.style.top = `${Math.round(top)}px`;
+        };
+        const closePicker = () => {
+            if (!activeTile) return;
+            activeTile.classList.remove("is-open");
+            activeTile = null;
+            activeInput = null;
+            pop.classList.remove("is-open");
+        };
+        const openPicker = tile => {
+            const targetId = tile.getAttribute("data-color-target");
+            const inp = targetId ? document.getElementById(targetId) : null;
+            if (!inp) return;
+            if (activeTile === tile) {
+                closePicker();
+                return;
+            }
+            if (activeTile) activeTile.classList.remove("is-open");
+            activeTile = tile;
+            activeInput = inp;
+            activeTile.classList.add("is-open");
+            state = hexToHsv(inp.value || "#38bdf8");
+            renderPicker(false, false);
+            positionPopover(tile);
+            pop.classList.add("is-open");
+        };
+        tiles.forEach(tile => {
+            tile.addEventListener("click", e => {
+                e.preventDefault();
+                e.stopPropagation();
+                openPicker(tile);
+            });
+        });
+        const attachDrag = (el, onMove) => {
+            el.addEventListener("pointerdown", e => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                onMove(e, true, false);
+                const move = ev => onMove(ev, true, false);
+                const up = ev => {
+                    onMove(ev, false, true);
+                    window.removeEventListener("pointermove", move);
+                    window.removeEventListener("pointerup", up);
+                    window.removeEventListener("pointercancel", up);
+                };
+                window.addEventListener("pointermove", move);
+                window.addEventListener("pointerup", up);
+                window.addEventListener("pointercancel", up);
+            });
+        };
+        attachDrag(svBox, (e, emitIn, emitCh) => {
+            const r = svBox.getBoundingClientRect();
+            if (!r.width || !r.height) return;
+            state.s = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+            state.v = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+            renderPicker(emitIn, emitCh);
+        });
+        attachDrag(hueBar, (e, emitIn, emitCh) => {
+            const r = hueBar.getBoundingClientRect();
+            if (!r.width) return;
+            state.h = Math.max(0, Math.min(359.99, (e.clientX - r.left) / r.width * 360));
+            renderPicker(emitIn, emitCh);
+        });
+        hexInput.addEventListener("input", () => {
+            const raw = hexInput.value.trim();
+            if (/^#?[0-9a-fA-F]{6}$/.test(raw)) {
+                state = hexToHsv(raw);
+                renderPicker(true, false);
+            }
+        });
+        hexInput.addEventListener("change", () => {
+            const raw = hexInput.value.trim();
+            if (/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(raw)) {
+                state = hexToHsv(raw);
+                renderPicker(true, true);
+            } else {
+                renderPicker(false, false);
+            }
+        });
+        hexInput.addEventListener("keydown", e => {
+            if (e.key === "Enter") {
+                hexInput.blur();
+            }
+        });
+        document.addEventListener("pointerdown", e => {
+            if (!activeTile) return;
+            if (pop.contains(e.target) || activeTile.contains(e.target)) return;
+            closePicker();
+        });
+        document.addEventListener("keydown", e => {
+            if (e.key === "Escape" && activeTile) closePicker();
+        });
+        window.addEventListener("scroll", () => {
+            if (activeTile) closePicker();
+        }, {
+            passive: true,
+            capture: true
+        });
+        window.addEventListener("resize", () => {
+            if (activeTile) positionPopover(activeTile);
+        }, {
+            passive: true
+        });
+    })();
     function notifyLiveTheme() {
         const draft = {
             theme: currentTheme,
@@ -1784,6 +2081,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     [ buttonBgColorInput, activeColorInput, buttonsColorInput, activeStateColorInput ].forEach(inp => {
         if (inp) {
             inp.addEventListener("input", () => {
+                syncColorHexBadges();
                 throttledColorSync();
                 scheduleAutoSave(300);
             });
@@ -1792,6 +2090,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     clearTimeout(colorSyncTimer);
                     colorSyncTimer = null;
                 }
+                syncColorHexBadges();
                 syncCustomColorsLive();
                 scheduleAutoSave(300);
             });

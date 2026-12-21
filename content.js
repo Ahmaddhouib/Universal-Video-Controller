@@ -2696,6 +2696,7 @@
         constructor(video) {
             this.video = video;
             this.isDragging = false;
+            this._isSliderDragging = false;
             this.isHovered = false;
             this.isHovering = false;
             this.isMinimized = currentConfig.autoMinimize;
@@ -3968,7 +3969,7 @@
             }
         }
         onSubControlsHoverLeave() {
-            if (this._isReorderingSubControls || this.isDragging) return;
+            if (this._isReorderingSubControls || this.isDragging || this._isSliderDragging || this._isScrubbing) return;
             if (this.subControlsFadeInTimer) {
                 clearTimeout(this.subControlsFadeInTimer);
                 this.subControlsFadeInTimer = null;
@@ -3977,7 +3978,7 @@
             if (this.subControlsFadeOutTimer) return;
             this.subControlsFadeOutTimer = setTimeout(() => {
                 this.subControlsFadeOutTimer = null;
-                if (this.isDragging) return;
+                if (this.isDragging || this._isSliderDragging || this._isScrubbing) return;
                 if (!this.isPointerOverController && !this.isAnySubOverlayOpen()) {
                     this.setSubControlsVisible(false);
                 }
@@ -4459,6 +4460,28 @@
             };
             this.minBubble.addEventListener("pointerenter", onMinBubbleEnter);
             this.minBubble.addEventListener("pointerleave", onMinBubbleLeave);
+            this.container.addEventListener("pointerdown", e => {
+                const tgt = e.target;
+                if (!tgt || tgt.tagName !== "INPUT" || tgt.type !== "range") return;
+                this._isSliderDragging = true;
+                this.clearButtonsAutoHide();
+                if (this.subControlsFadeOutTimer) {
+                    clearTimeout(this.subControlsFadeOutTimer);
+                    this.subControlsFadeOutTimer = null;
+                }
+                const finishSliderDrag = () => {
+                    this._isSliderDragging = false;
+                    window.removeEventListener("pointerup", finishSliderDrag, true);
+                    window.removeEventListener("pointercancel", finishSliderDrag, true);
+                    window.removeEventListener("blur", finishSliderDrag, true);
+                    if (lastClientX >= 0 && lastClientY >= 0) {
+                        updateHoveredVideo(lastClientX, lastClientY, false);
+                    }
+                };
+                window.addEventListener("pointerup", finishSliderDrag, true);
+                window.addEventListener("pointercancel", finishSliderDrag, true);
+                window.addEventListener("blur", finishSliderDrag, true);
+            }, true);
             const onSubControlsEnter = () => {
                 this.isSubControlsHovered = true;
                 this.clearButtonsAutoHide();
@@ -6604,7 +6627,7 @@
             this.scheduleButtonsAutoHide();
         }
         setHovered(hovered) {
-            if (!hovered && (this._isReorderingSubControls || this.isDragging)) return;
+            if (!hovered && (this._isReorderingSubControls || this.isDragging || this._isSliderDragging || this._isScrubbing)) return;
             this.isHovered = hovered;
             if (hovered) {
                 lastHoveredCtrl = this;
@@ -7433,6 +7456,9 @@
                 activeHoveredCtrl.setHovered(false);
                 activeHoveredCtrl = null;
             }
+            return;
+        }
+        if (activeHoveredCtrl && (activeHoveredCtrl._isSliderDragging || activeHoveredCtrl._isScrubbing)) {
             return;
         }
         const candidate = findControllerUnderPointer(clientX, clientY);

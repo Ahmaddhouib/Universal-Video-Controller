@@ -374,7 +374,7 @@ body:focus,
 .site-reload-btn svg {
   width: 14px;
   height: 14px;
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .site-reload-btn:hover {
@@ -502,11 +502,11 @@ body:focus,
   width: 14px;
   height: 14px;
   transform-origin: center;
-  transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .custom-title-row:hover .custom-title-icon {
-  transform: rotate(90deg);
+  transform: rotate(60deg);
 }
 
 .clear-site-rules-btn {
@@ -792,7 +792,7 @@ body:focus,
   fill: var(--accent-cyan);
   flex-shrink: 0;
   transform-origin: center;
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
   will-change: transform;
 }
 
@@ -908,7 +908,7 @@ body:focus,
   display: block;
   transform: rotate(0deg);
   transform-origin: center;
-  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .popup-theme-btn:hover .theme-icon.sun-icon {
