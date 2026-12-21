@@ -297,6 +297,15 @@
     function setActiveCinemaCtrl(ctrl) {
         activeCinemaCtrl = ctrl;
     }
+    function destroyCinemaBackdrop() {
+        activeCinemaCtrl = null;
+        hideCinemaBackdrop();
+        if (cinemaBackdropHost && cinemaBackdropHost.parentNode) {
+            cinemaBackdropHost.remove();
+        }
+        cinemaBackdropHost = null;
+        cinemaPanels = null;
+    }
     Object.assign(GVC, {
         audioGraphMap: audioGraphMap,
         getSharedAudioContext: getSharedAudioContext,
@@ -311,6 +320,7 @@
         attachCinemaTracking: attachCinemaTracking,
         detachCinemaTracking: detachCinemaTracking,
         hideCinemaBackdrop: hideCinemaBackdrop,
+        destroyCinemaBackdrop: destroyCinemaBackdrop,
         updateCinemaBackdrop: updateCinemaBackdrop,
         getActiveCinemaCtrl: getActiveCinemaCtrl,
         setActiveCinemaCtrl: setActiveCinemaCtrl

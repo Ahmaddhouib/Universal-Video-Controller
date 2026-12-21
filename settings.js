@@ -848,9 +848,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
     function updatePersistentSpeedBoostHUDState() {
-        const isHUDActive = showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : true;
-        const isSpaceBoostOn = holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true;
-        const isEnabled = isHUDActive && isSpaceBoostOn;
+        const isEnabled = showHotkeyHUDSwitch ? showHotkeyHUDSwitch.checked : true;
         if (persistentSpeedBoostHUDRow) {
             persistentSpeedBoostHUDRow.classList.toggle("is-disabled", !isEnabled);
         }
@@ -4235,7 +4233,27 @@ document.addEventListener("DOMContentLoaded", async () => {
                     removeBtn.dataset.code = k;
                     removeBtn.title = `Remove ${formatKeyCode(k, currentLayout)}`;
                     removeBtn.setAttribute("aria-label", "Remove key");
-                    removeBtn.innerHTML = '<svg viewBox="0 0 12 12" width="8" height="8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"></line><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"></line></svg>';
+                    const svgNS = "http://www.w3.org/2000/svg";
+                    const svgEl = document.createElementNS(svgNS, "svg");
+                    svgEl.setAttribute("viewBox", "0 0 12 12");
+                    svgEl.setAttribute("width", "8");
+                    svgEl.setAttribute("height", "8");
+                    svgEl.setAttribute("stroke", "currentColor");
+                    svgEl.setAttribute("stroke-width", "2.2");
+                    svgEl.setAttribute("stroke-linecap", "round");
+                    const l1 = document.createElementNS(svgNS, "line");
+                    l1.setAttribute("x1", "2.5");
+                    l1.setAttribute("y1", "2.5");
+                    l1.setAttribute("x2", "9.5");
+                    l1.setAttribute("y2", "9.5");
+                    const l2 = document.createElementNS(svgNS, "line");
+                    l2.setAttribute("x1", "9.5");
+                    l2.setAttribute("y1", "2.5");
+                    l2.setAttribute("x2", "2.5");
+                    l2.setAttribute("y2", "9.5");
+                    svgEl.appendChild(l1);
+                    svgEl.appendChild(l2);
+                    removeBtn.appendChild(svgEl);
                     item.appendChild(badge);
                     item.appendChild(removeBtn);
                     keyBadgesList.appendChild(item);

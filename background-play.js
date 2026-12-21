@@ -76,12 +76,15 @@
             }
         } catch (_) {}
     };
-    try {
-        if (document.documentElement && document.documentElement.dataset) {
-            document.documentElement.dataset.gvcBgNonce = handshakeNonce;
-        }
-    } catch (_) {}
-    const nonceCleanupTimer = setTimeout(clearNonceAttr, 2e3);
+    const onNonceReq = () => {
+        if (bgPlayPort) return;
+        try {
+            if (document.documentElement && document.documentElement.dataset) {
+                document.documentElement.dataset.gvcBgNonce = handshakeNonce;
+            }
+        } catch (_) {}
+    };
+    window.addEventListener("__gvc_bg_req__", onNonceReq, true);
     const initHandler = e => {
         if (bgPlayPort) return;
         if (targetOrigin !== "*" && e.origin !== targetOrigin) return;
@@ -89,8 +92,8 @@
             const nonceValid = typeof e.data.nonce === "string" && e.data.nonce === handshakeNonce;
             if (!nonceValid) return;
             e.stopImmediatePropagation();
-            clearTimeout(nonceCleanupTimer);
             clearNonceAttr();
+            window.removeEventListener("__gvc_bg_req__", onNonceReq, true);
             window.removeEventListener("message", initHandler, true);
             bgPlayPort = e.ports[0];
             bgPlayPort.onmessage = msgEvt => {

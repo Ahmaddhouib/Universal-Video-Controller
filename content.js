@@ -1,7 +1,7 @@
 (() => {
     if (window.__omniVideoControlLoaded) return;
     window.__omniVideoControlLoaded = true;
-    const {THEME_PRESETS: THEME_PRESETS, DEFAULT_CONFIG: DEFAULT_CONFIG, ALLOWED_CROSS_FRAME_ACTIONS: ALLOWED_CROSS_FRAME_ACTIONS, GVC_SUBTITLE_SELECTOR: GVC_SUBTITLE_SELECTOR, LAYOUT_PRESETS: LAYOUT_PRESETS, CYRILLIC_KEY_LABELS: CYRILLIC_KEY_LABELS, ARABIC_KEY_LABELS: ARABIC_KEY_LABELS, BLOCKED_PROTOTYPE_KEYS: BLOCKED_PROTOTYPE_KEYS, EXTRA_FILTER_SPECS: EXTRA_FILTER_SPECS, EXTRA_FILTER_MAP: EXTRA_FILTER_MAP, ICONS: ICONS, setSvgIcon: setSvgIcon, buildHudContents: buildHudContents, OMNI_CSS: OMNI_CSS, ensureGlobalOmniHostStyle: ensureGlobalOmniHostStyle, ensurePageFullscreenStyles: ensurePageFullscreenStyles, ensureCursorHideStyle: ensureCursorHideStyle, activeControllers: activeControllers, findAllIframes: findAllIframes, formatSpeedHUD: formatSpeedHUD, findPlayerContainerForSubtitles: findPlayerContainerForSubtitles, findSubtitleContainersInRoot: findSubtitleContainersInRoot, isIpAddress: isIpAddress, getRootDomain: getRootDomain, isVideoInFullscreen: isVideoInFullscreen, getUntransformedVideoRect: getUntransformedVideoRect, getVisibleVideoRect: getVisibleVideoRect, isAmbientOrDecorativeVideo: isAmbientOrDecorativeVideo, isElementAssociatedWithVideo: isElementAssociatedWithVideo, isNodeInsideOurOverlay: isNodeInsideOurOverlay, isInteractiveInputElement: isInteractiveInputElement, getViewportIntersectionArea: getViewportIntersectionArea, stopShortcutEvent: stopShortcutEvent, findScrollableAncestor: findScrollableAncestor, isShortFormPlatform: isShortFormPlatform, tryClickPlatformNavButton: tryClickPlatformNavButton, isSpaceKey: isSpaceKey, audioGraphMap: audioGraphMap, getSharedAudioContext: getSharedAudioContext, getOrCreateAudioGraph: getOrCreateAudioGraph, cleanupAudioGraph: cleanupAudioGraph, closeSharedAudioContext: closeSharedAudioContext, hasUserGesture: hasUserGesture, onPageUserGesture: onPageUserGesture, resumeAudioGraph: resumeAudioGraph, ensureCinemaBackdrop: ensureCinemaBackdrop, scheduleCinemaBackdropUpdate: scheduleCinemaBackdropUpdate, attachCinemaTracking: attachCinemaTracking, detachCinemaTracking: detachCinemaTracking, hideCinemaBackdrop: hideCinemaBackdrop, updateCinemaBackdrop: updateCinemaBackdrop, getActiveCinemaCtrl: getActiveCinemaCtrl, setActiveCinemaCtrl: setActiveCinemaCtrl} = globalThis.__GVC__;
+    const {THEME_PRESETS: THEME_PRESETS, DEFAULT_CONFIG: DEFAULT_CONFIG, ALLOWED_CROSS_FRAME_ACTIONS: ALLOWED_CROSS_FRAME_ACTIONS, GVC_SUBTITLE_SELECTOR: GVC_SUBTITLE_SELECTOR, LAYOUT_PRESETS: LAYOUT_PRESETS, CYRILLIC_KEY_LABELS: CYRILLIC_KEY_LABELS, ARABIC_KEY_LABELS: ARABIC_KEY_LABELS, BLOCKED_PROTOTYPE_KEYS: BLOCKED_PROTOTYPE_KEYS, EXTRA_FILTER_SPECS: EXTRA_FILTER_SPECS, EXTRA_FILTER_MAP: EXTRA_FILTER_MAP, ICONS: ICONS, setSvgIcon: setSvgIcon, buildHudContents: buildHudContents, OMNI_CSS: OMNI_CSS, ensureGlobalOmniHostStyle: ensureGlobalOmniHostStyle, ensurePageFullscreenStyles: ensurePageFullscreenStyles, ensureCursorHideStyle: ensureCursorHideStyle, activeControllers: activeControllers, findAllIframes: findAllIframes, formatSpeedHUD: formatSpeedHUD, findPlayerContainerForSubtitles: findPlayerContainerForSubtitles, findSubtitleContainersInRoot: findSubtitleContainersInRoot, isIpAddress: isIpAddress, getRootDomain: getRootDomain, isVideoInFullscreen: isVideoInFullscreen, getUntransformedVideoRect: getUntransformedVideoRect, getVisibleVideoRect: getVisibleVideoRect, isAmbientOrDecorativeVideo: isAmbientOrDecorativeVideo, isElementAssociatedWithVideo: isElementAssociatedWithVideo, isNodeInsideOurOverlay: isNodeInsideOurOverlay, isInteractiveInputElement: isInteractiveInputElement, getViewportIntersectionArea: getViewportIntersectionArea, stopShortcutEvent: stopShortcutEvent, findScrollableAncestor: findScrollableAncestor, isShortFormPlatform: isShortFormPlatform, tryClickPlatformNavButton: tryClickPlatformNavButton, isSpaceKey: isSpaceKey, audioGraphMap: audioGraphMap, getSharedAudioContext: getSharedAudioContext, getOrCreateAudioGraph: getOrCreateAudioGraph, cleanupAudioGraph: cleanupAudioGraph, closeSharedAudioContext: closeSharedAudioContext, hasUserGesture: hasUserGesture, onPageUserGesture: onPageUserGesture, resumeAudioGraph: resumeAudioGraph, ensureCinemaBackdrop: ensureCinemaBackdrop, scheduleCinemaBackdropUpdate: scheduleCinemaBackdropUpdate, attachCinemaTracking: attachCinemaTracking, detachCinemaTracking: detachCinemaTracking, hideCinemaBackdrop: hideCinemaBackdrop, destroyCinemaBackdrop: destroyCinemaBackdrop, updateCinemaBackdrop: updateCinemaBackdrop, getActiveCinemaCtrl: getActiveCinemaCtrl, setActiveCinemaCtrl: setActiveCinemaCtrl} = globalThis.__GVC__;
     let currentConfig = Object.assign({}, DEFAULT_CONFIG);
     let cachedSyncConfig = null;
     let cachedLocalConfig = null;
@@ -46,6 +46,7 @@
             };
             if (!bgPlayHandshakeNonce) {
                 try {
+                    window.dispatchEvent(new Event("__gvc_bg_req__"));
                     if (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.gvcBgNonce) {
                         bgPlayHandshakeNonce = document.documentElement.dataset.gvcBgNonce;
                         delete document.documentElement.dataset.gvcBgNonce;
@@ -1276,14 +1277,8 @@
                 activeControllers.forEach(ctrl => ctrl.destroy());
                 activeControllers.clear();
                 activeHoveredCtrl = null;
-                if (typeof hideCinemaBackdrop === "function") {
-                    setActiveCinemaCtrl(null);
-                    hideCinemaBackdrop();
-                    if (cinemaBackdropHost && cinemaBackdropHost.parentNode) {
-                        cinemaBackdropHost.remove();
-                    }
-                    cinemaBackdropHost = null;
-                    cinemaPanels = null;
+                if (typeof destroyCinemaBackdrop === "function") {
+                    destroyCinemaBackdrop();
                 }
                 try {
                     if (topHUDTimer) {
@@ -1396,19 +1391,6 @@
             } catch (e) {}
         }
         return window.location;
-    }
-    function syncTabDomainStatus(enabled, excludedDomains) {
-        try {
-            if (!isExtensionValid() || !chrome.runtime || !chrome.runtime.sendMessage) return;
-            chrome.runtime.sendMessage({
-                type: "syncTabDomainStatus",
-                enabled: !!enabled,
-                excludedDomains: Array.isArray(excludedDomains) ? excludedDomains : undefined,
-                sourceToken: frameSessionToken || undefined
-            }, () => {
-                if (chrome.runtime && chrome.runtime.lastError) {}
-            });
-        } catch (e) {}
     }
     function getDomainCandidates() {
         const loc = getEffectivePageLocation();
@@ -2352,6 +2334,7 @@
                             if (ctrl && ctrl.video && ctrl.video.isConnected && !ctrl.video.paused) {
                                 try {
                                     ctrl._userRequestedPause = true;
+                                    ctrl._lastUserPauseAt = Date.now();
                                     bypassAndPause(ctrl.video);
                                     ctrl.updateState();
                                     pausedTargets.set(ctrl.video, ctrl);
@@ -2447,11 +2430,29 @@
                     return;
                 } else if (msg.type === "queryVideoPresence") {
                     const count = isGloballyPaused || isDomainExcluded() ? 0 : activeControllers.size;
-                    sendResponse({
-                        hasVideo: count > 0,
-                        videoCount: count
-                    });
-                    return true;
+                    const isTop = window === window.top;
+                    if (!isTop && count > 0) {
+                        reportVideoPresence();
+                    }
+                    if (isTop || count > 0) {
+                        sendResponse({
+                            hasVideo: count > 0,
+                            videoCount: count,
+                            isTopFrame: isTop
+                        });
+                        return true;
+                    }
+                    return false;
+                } else if (msg.type === "gvc_child_hud_osd") {
+                    if (window === window.top && typeof msg.text === "string" && msg.text.length <= 64 && typeof msg.token === "string" && msg.token) {
+                        for (const [ifr, tok] of iframeTokens.entries()) {
+                            if (tok === msg.token && ifr && ifr.isConnected) {
+                                showTopFrameHUDForIframe(ifr, msg.text, !!msg.isReverse, !!msg.stopSpin);
+                                break;
+                            }
+                        }
+                    }
+                    return false;
                 } else if (msg.type === "supportModalState") {
                     setSupportActive(msg.open, msg.duration);
                     if (typeof sendResponse === "function") sendResponse({
@@ -2649,7 +2650,7 @@
                         siteVolume: getDomainVolume()
                     });
                 }
-                return true;
+                return false;
             });
         }
     } catch (e) {}
@@ -3189,14 +3190,38 @@
                     }
                 }
             } catch (e) {}
-            if (hasSeekable && (!hasFiniteDur || dur - sEnd > 5)) {
-                return {
-                    start: sStart,
-                    end: sEnd,
-                    span: sEnd - sStart,
-                    isLive: true,
-                    valid: true
-                };
+            if (hasSeekable) {
+                let isLiveRange = !hasFiniteDur || sStart > 5;
+                if (!isLiveRange && dur - sEnd > 5) {
+                    let isLiveBadge = false;
+                    try {
+                        const p = this.video.closest && this.video.closest(".html5-video-player, #movie_player");
+                        if (p && p.classList.contains("ytp-live")) isLiveBadge = true;
+                    } catch (e) {}
+                    let isBufferedPrefixOnly = false;
+                    try {
+                        const bf = this.video.buffered;
+                        if (bf && bf.length > 0) {
+                            const bStart = bf.start(0);
+                            const bEnd = bf.end(bf.length - 1);
+                            if (bStart < 2 && Math.abs(bEnd - sEnd) <= 2) {
+                                isBufferedPrefixOnly = true;
+                            }
+                        }
+                    } catch (e) {}
+                    if (isLiveBadge || !isBufferedPrefixOnly && (dur - sEnd > 30 || sEnd - sStart > 60)) {
+                        isLiveRange = true;
+                    }
+                }
+                if (isLiveRange) {
+                    return {
+                        start: sStart,
+                        end: sEnd,
+                        span: sEnd - sStart,
+                        isLive: true,
+                        valid: true
+                    };
+                }
             }
             if (hasFiniteDur) {
                 return {
@@ -4092,6 +4117,8 @@
                     } catch (e) {}
                     return;
                 }
+                this._userRequestedPause = false;
+                this._lastUserPauseAt = 0;
                 const currentSrc = this.video.currentSrc || this.video.src || "";
                 if (this._lastVideoSrc && currentSrc && this._lastVideoSrc !== currentSrc) {
                     this.userExplicitlyToggledLoop = false;
@@ -4213,8 +4240,11 @@
                 if (this._isScrubbing) return;
                 if (this.isLooping) {
                     const s = this.getLoopStartTime();
-                    const e = this.getLoopEndTime();
-                    if (e > s && this.video.currentTime >= e) {
+                    const rawE = this.getLoopEndTime();
+                    const dur = this.video.duration && isFinite(this.video.duration) ? this.video.duration : 0;
+                    const isAtVidEnd = dur > 0 && rawE >= Math.floor(dur);
+                    const e = isAtVidEnd ? dur : rawE;
+                    if (e > s && this.video.currentTime >= (isAtVidEnd ? Math.max(s + .05, dur - .05) : e)) {
                         this.video.currentTime = s;
                     }
                     return;
@@ -6102,34 +6132,27 @@
                 if (!rect || rect.width < 50 || rect.height < 50 || !this.video.isConnected) {
                     this.container.style.display = "none";
                 } else {
-                    const fullRect = rect.raw || rect;
                     const vLeft = rect.left - fsRect.left;
                     const vTop = rect.top - fsRect.top;
                     const vRight = rect.right - fsRect.left;
                     const vBottom = rect.bottom - fsRect.top;
-                    const fLeft = fullRect.left - fsRect.left;
-                    const fTop = fullRect.top - fsRect.top;
-                    const fRight = fullRect.right - fsRect.left;
-                    const fBottom = fullRect.bottom - fsRect.top;
                     const contW = fsRect.width || window.innerWidth;
                     const contH = fsRect.height || window.innerHeight;
                     const ctrlSize = Math.round(32 * userScale);
-                    const spansViewport = fTop < 0 && fBottom > contH;
+                    const spansViewport = vTop < 0 && vBottom > contH;
                     const keepForInteraction = this.isDragging || typeof this.isAnyOverlayInputFocused === "function" && this.isAnyOverlayInputFocused();
                     if (this.customPosition.relX !== undefined && this.customPosition.relY !== undefined) {
-                        const minX = fLeft;
-                        const maxX = Math.max(minX, fRight - ctrlSize);
-                        const minY = fTop;
-                        const maxY = Math.max(minY, fBottom - ctrlSize);
-                        mainLeft = Math.max(minX, Math.min(maxX, fLeft + this.customPosition.relX));
-                        mainTop = Math.max(minY, Math.min(maxY, fTop + this.customPosition.relY));
+                        const minX = vLeft;
+                        const maxX = Math.max(minX, vRight - ctrlSize);
+                        const minY = vTop;
+                        const maxY = Math.max(minY, vBottom - ctrlSize);
+                        mainLeft = Math.max(minX, Math.min(maxX, vLeft + this.customPosition.relX));
+                        mainTop = Math.max(minY, Math.min(maxY, vTop + this.customPosition.relY));
                     } else {
                         mainLeft = this.customPosition.x;
                         mainTop = this.customPosition.y;
                     }
-                    const clipTopC = Math.max(4, vTop);
-                    const clipBotC = Math.min(contH - 16, vBottom - 16);
-                    const customScrolledPast = !isFs && !keepForInteraction && !spansViewport && (mainTop < clipTopC || mainTop > clipBotC || mainLeft + ctrlSize < 8 || mainLeft > contW - 8);
+                    const customScrolledPast = !isFs && !keepForInteraction && !spansViewport && (mainTop < 4 || mainTop > contH - 16 || mainLeft + ctrlSize < 8 || mainLeft > contW - 8);
                     if (customScrolledPast) {
                         this.container.style.display = "none";
                     } else {
@@ -6163,26 +6186,19 @@
                 if (!rect || rect.width < 50 || rect.height < 50 || !this.video.isConnected) {
                     this.container.style.display = "none";
                 } else {
-                    const fullRect = rect.raw || rect;
                     const vLeft = rect.left - fsRect.left;
                     const vTop = rect.top - fsRect.top;
                     const vRight = rect.right - fsRect.left;
                     const vBottom = rect.bottom - fsRect.top;
-                    const fLeft = fullRect.left - fsRect.left;
-                    const fTop = fullRect.top - fsRect.top;
-                    const fRight = fullRect.right - fsRect.left;
-                    const fBottom = fullRect.bottom - fsRect.top;
-                    const vHeight = fullRect.height;
+                    const vHeight = rect.height;
                     const contWidth = fsRect.width || window.innerWidth;
                     const contHeight = fsRect.height || window.innerHeight;
                     const topMargin = vHeight < 360 ? Math.max(8, Math.min(16, vHeight * .04)) : 16;
-                    const rawY = fTop + topMargin;
-                    const rawX = currentConfig.controllerPosition === "topRight" ? fRight - 32 - topMargin : fLeft + topMargin;
-                    const spansViewport = fTop < 0 && fBottom > contHeight;
+                    const rawY = vTop + topMargin;
+                    const rawX = currentConfig.controllerPosition === "topRight" ? vRight - 32 - topMargin : vLeft + topMargin;
+                    const spansViewport = vTop < 0 && vBottom > contHeight;
                     const keepForInteraction = this.isDragging || typeof this.isAnyOverlayInputFocused === "function" && this.isAnyOverlayInputFocused();
-                    const clipTopD = Math.max(4, vTop);
-                    const clipBotD = Math.min(contHeight - 16, vBottom - 16);
-                    const pillScrolledPast = !isFs && !keepForInteraction && !spansViewport && (rawY < clipTopD || rawY > clipBotD || rawX + 32 < 8 || rawX > contWidth - 8);
+                    const pillScrolledPast = !isFs && !keepForInteraction && !spansViewport && (rawY < 4 || rawY > contHeight - 16 || rawX + 32 < 8 || rawX > contWidth - 8);
                     if (pillScrolledPast) {
                         this.container.style.display = "none";
                     } else {
@@ -6273,15 +6289,10 @@
                                 left = Math.max(vLeft + marginL, vRight - marginR - maxW);
                             }
                         }
-                        const fullBarRect = vRect.raw || vRect;
-                        const fTopBar = fullBarRect.top - fsRect.top;
-                        const fBottomBar = fullBarRect.bottom - fsRect.top;
                         const vTopRel = vRect.top - fsRect.top;
-                        const rawBarTop = fBottomBar - barHeight - 10;
-                        const spansViewportBar = fTopBar < 0 && fBottomBar > contH;
-                        const clipTopB = Math.max(4, vTopRel);
-                        const clipBotB = Math.min(contH - 4, vBottom);
-                        const barScrolledPast = !this._isScrubbing && !spansViewportBar && (rawBarTop < clipTopB || rawBarTop + barHeight > clipBotB);
+                        const rawBarTop = vBottom - barHeight - 10;
+                        const spansViewportBar = vTopRel < 0 && vBottom > contH;
+                        const barScrolledPast = !this._isScrubbing && !spansViewportBar && (rawBarTop < 4 || rawBarTop + barHeight > contH - 4);
                         if (barScrolledPast) {
                             this.controlsBar.style.display = "none";
                         } else {
@@ -7135,16 +7146,15 @@
             cleanupDisconnectedShadowObservers();
         }
         if (pendingMutationAddedNodes.size > 0) {
-            const nodes = Array.from(pendingMutationAddedNodes);
+            const batchSet = new Set(pendingMutationAddedNodes);
             pendingMutationAddedNodes.clear();
             if (!isGloballyPaused && !isDomainExcluded()) {
-                for (let i = 0; i < nodes.length; i++) {
-                    const node = nodes[i];
+                for (const node of batchSet) {
                     if (!node || !node.isConnected) continue;
                     let hasAncestorInBatch = false;
                     let p = node.parentElement;
                     while (p) {
-                        if (nodes.includes(p)) {
+                        if (batchSet.has(p)) {
                             hasAncestorInBatch = true;
                             break;
                         }
@@ -7879,6 +7889,13 @@
                         ctrl: ctrl,
                         preRect: preRect
                     });
+                } else {
+                    if (!ctrl.isDragging && ctrl.container && ctrl.container.style.display !== "none") {
+                        ctrl.container.style.display = "none";
+                    }
+                    if (!ctrl._isScrubbing && ctrl.controlsBar && ctrl.controlsBar.style.display !== "none") {
+                        ctrl.controlsBar.style.display = "none";
+                    }
                 }
             } catch (e) {}
         });
@@ -7915,6 +7932,12 @@
             try {
                 const rect = ctrl.video.getBoundingClientRect();
                 if (rect.bottom < -150 || rect.top > viewH + 150 || rect.right < -150 || rect.left > viewW + 150) {
+                    if (!ctrl.isDragging && ctrl.container && ctrl.container.style.display !== "none") {
+                        ctrl.container.style.display = "none";
+                    }
+                    if (!ctrl._isScrubbing && ctrl.controlsBar && ctrl.controlsBar.style.display !== "none") {
+                        ctrl.controlsBar.style.display = "none";
+                    }
                     return;
                 }
                 const preRect = getVisibleVideoRect(ctrl.video);
@@ -8357,7 +8380,7 @@
             } else {
                 const lastArea = getViewportIntersectionArea(lastHoveredCtrl.video);
                 const lastPlaying = !lastHoveredCtrl.video.paused && !lastHoveredCtrl.video.ended && lastHoveredCtrl.video.currentTime > 0;
-                const recentlyUserPaused = !!(lastHoveredCtrl._userRequestedPause && lastHoveredCtrl._lastUserPauseAt && Date.now() - lastHoveredCtrl._lastUserPauseAt < 5e3);
+                const recentlyUserPaused = !!(lastHoveredCtrl._userRequestedPause && lastHoveredCtrl._lastUserPauseAt && Date.now() - lastHoveredCtrl._lastUserPauseAt < 15e3);
                 if (bestPlayingVisible && (!lastPlaying || lastArea <= 0) && bestPlayingVisible.ctrl !== lastHoveredCtrl) {
                     lastHoveredCtrl = bestPlayingVisible.ctrl;
                     return bestPlayingVisible.ctrl;
@@ -8786,6 +8809,9 @@
             stopShortcutEvent(e);
             activeInterceptedKeys.add(code);
             if (e.repeat) return;
+            if (targetController._userRequestedPause && targetController._lastUserPauseAt) {
+                targetController._lastUserPauseAt = Date.now();
+            }
             targetController.seekToSegment(digitMatch);
             return;
         }
@@ -8917,6 +8943,9 @@
     }
     function executeShortcutAction(action, targetController, e, code) {
         if (!targetController || !targetController.video) return;
+        if (targetController._userRequestedPause && targetController._lastUserPauseAt) {
+            targetController._lastUserPauseAt = Date.now();
+        }
         switch (action) {
           case "togglePlay":
             if (!currentConfig.holdSpaceSpeedEnabled) {
@@ -9723,25 +9752,6 @@
             }
             return;
         }
-        if (ev.data.type === "gvc_child_hud_osd") {
-            if (!ev.source || ev.source === window) return;
-            if (!tabSecretsLoaded || !tabC2PSecret || typeof ev.data.c2p !== "string" || ev.data.c2p !== tabC2PSecret) return;
-            if (typeof ev.data.text !== "string" || ev.data.text.length > 64) return;
-            let matchingIframe = null;
-            for (const ifr of findAllIframes(document)) {
-                try {
-                    if (ifr.contentWindow === ev.source) {
-                        matchingIframe = ifr;
-                        break;
-                    }
-                } catch (_) {}
-            }
-            if (!matchingIframe) return;
-            const expectedToken = iframeTokens.get(matchingIframe);
-            if (!expectedToken || typeof ev.data.token !== "string" || !ev.data.token || ev.data.token !== expectedToken) return;
-            showTopFrameHUDForIframe(matchingIframe, ev.data.text, ev.data.isReverse, ev.data.stopSpin);
-            return;
-        }
         if (ev.data.type === "gvc_forward_shortcut") {
             if (isGloballyPaused || isDomainExcluded()) return;
             if (ev.source !== window.parent && ev.source !== window.top) return;
@@ -9943,6 +9953,7 @@
         if (cleanupIfInvalidated()) return;
         isTabPaused = !!initialTabPaused;
         isGloballyPaused = isDomainExcluded() || isTabPaused;
+        syncBackgroundPlayState(currentConfig.backgroundPlay !== false);
         syncWheelListener();
         if (currentConfig.defaultHidden) {
             isGloballyHidden = true;
@@ -10075,7 +10086,13 @@
                     });
                     document.querySelectorAll(".gvc-page-fullscreen-suppressed").forEach(el => {
                         el.classList.remove("gvc-page-fullscreen-suppressed");
-                        el.style.removeProperty("display");
+                        if (el._gvcPrevDisplay) {
+                            el.style.setProperty("display", el._gvcPrevDisplay, el._gvcPrevDisplayPriority || "");
+                        } else {
+                            el.style.removeProperty("display");
+                        }
+                        delete el._gvcPrevDisplay;
+                        delete el._gvcPrevDisplayPriority;
                     });
                     document.querySelectorAll(".gvc-page-fullscreen-ancestor").forEach(el => {
                         el.classList.remove("gvc-page-fullscreen-ancestor");
@@ -10088,7 +10105,35 @@
         let lastObservedUrl = window.location.href;
         onSPANavigation = () => {
             if (cleanupIfInvalidated()) return;
+            lastObservedUrl = window.location.href;
+            const prevGloballyPaused = isGloballyPaused;
+            isGloballyPaused = isDomainExcluded() || isTabPaused;
+            if (typeof syncBackgroundPlayState === "function") {
+                syncBackgroundPlayState(currentConfig.backgroundPlay !== false);
+            }
+            syncWheelListener();
+            if (isDomainControlsForced() && isControlsForcedGlobal === null) {
+                isControlsForcedGlobal = true;
+            }
+            if (isGloballyPaused) {
+                if (prevGloballyPaused !== isGloballyPaused) {
+                    activeControllers.forEach(ctrl => {
+                        if (ctrl && typeof ctrl.updateVisibility === "function") {
+                            ctrl.updateVisibility();
+                        }
+                    });
+                }
+                reportVideoPresence();
+                return;
+            }
             scanVideos();
+            if (prevGloballyPaused !== isGloballyPaused) {
+                activeControllers.forEach(ctrl => {
+                    if (ctrl && typeof ctrl.updateVisibility === "function") {
+                        ctrl.updateVisibility();
+                    }
+                });
+            }
             if (getDomainSpeed() !== null) {
                 activeControllers.forEach(ctrl => {
                     if (ctrl && typeof ctrl.applyEffectiveSpeed === "function") {

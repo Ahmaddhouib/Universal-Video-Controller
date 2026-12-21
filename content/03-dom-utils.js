@@ -15,9 +15,9 @@
                     const walker = document.createTreeWalker(walkRoot, NodeFilter.SHOW_ELEMENT);
                     let scanned = 0;
                     let node = walker.nextNode();
-                    while (node && scanned < 400) {
+                    while (node && scanned < 4e3) {
                         scanned++;
-                        if (node.shadowRoot) {
+                        if (node.shadowRoot && !(node.classList && node.classList.contains("omni-shadow-host"))) {
                             const nested = findAllIframes(node.shadowRoot, depth + 1);
                             for (let j = 0; j < nested.length; j++) out.push(nested[j]);
                         }
@@ -85,6 +85,7 @@
         if (clean.includes(":")) return true;
         return false;
     }
+    const MULTI_PART_SLDS = new Set([ "co", "com", "org", "net", "edu", "gov", "ac", "mil", "ne", "or", "go", "gr", "ed", "sch", "nhs", "me", "ltd", "plc", "ind", "gen", "nom", "gob", "gouv", "gv" ]);
     function getRootDomain(hostname) {
         if (!hostname) return "";
         const stripped = hostname.toLowerCase().replace(/^www\./, "");
@@ -92,6 +93,9 @@
             return stripped;
         }
         const parts = stripped.split(".");
+        if (parts.length >= 3 && parts[parts.length - 1].length === 2 && MULTI_PART_SLDS.has(parts[parts.length - 2])) {
+            return parts.slice(-3).join(".");
+        }
         if (parts.length >= 2) {
             return parts.slice(-2).join(".");
         }
@@ -479,10 +483,25 @@
         if (isHost("snapchat.com")) {
             return path.includes("/spotlight") || host === "story.snapchat.com";
         }
-        if (host === "pinterest.com" || /(^|\.)pinterest\.[a-z.]+$/.test(host)) {
-            return path.includes("/watch");
+        if (isHost("rumble.com")) {
+            return path.includes("/shorts");
         }
-        return isHost("tiktok.com") || isHost("douyin.com") || isHost("kuaishou.com") || isHost("kwai.com") || isHost("channels.weixin.qq.com") || isHost("xiaohongshu.com") || isHost("xhslink.com") || isHost("mojapp.in") || isHost("myjosh.in") || isHost("likee.video") || isHost("like.video") || isHost("triller.co") || isHost("clapperapp.com");
+        if (isHost("vk.com")) {
+            return path.includes("/clips");
+        }
+        if (isHost("dzen.ru") || isHost("rutube.ru") || isHost("aparat.com")) {
+            return path.includes("/shorts");
+        }
+        if (isHost("chzzk.naver.com")) {
+            return path.includes("/clips");
+        }
+        if (isHost("naver.com")) {
+            return path.includes("/shorts");
+        }
+        if (isHost("sooplive.com")) {
+            return path.includes("/catch");
+        }
+        return isHost("tiktok.com") || isHost("douyin.com") || isHost("kuaishou.com") || isHost("loops.video");
     }
     function tryClickPlatformNavButton(direction, currentVideo, host) {
         const isNext = direction === "next";

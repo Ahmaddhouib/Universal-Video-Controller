@@ -94,7 +94,7 @@ chrome.runtime.onInstalled.addListener(async details => {
             merged.doubleTapPlayPauseAction = DEFAULT_CONFIG.doubleTapPlayPauseAction;
         }
         delete merged.doubleTapPlayPauseFullscreen;
-        if (typeof merged.defaultProgressBar !== "boolean") {
+        if (typeof initCfg.defaultProgressBar !== "boolean") {
             merged.defaultProgressBar = merged.defaultProgressBarState === "show";
         }
         if (typeof merged.maxSpeed !== "number" || isNaN(merged.maxSpeed)) {
@@ -115,13 +115,13 @@ chrome.runtime.onInstalled.addListener(async details => {
         if (typeof merged.showHotkeyHUD !== "boolean") {
             merged.showHotkeyHUD = DEFAULT_CONFIG.showHotkeyHUD;
         }
-        if (typeof merged.defaultMuted !== "boolean") {
+        if (typeof initCfg.defaultMuted !== "boolean") {
             merged.defaultMuted = merged.defaultAudioState === "mute";
         }
-        if (typeof merged.defaultSpeedEnabled !== "boolean") {
+        if (typeof initCfg.defaultSpeedEnabled !== "boolean") {
             merged.defaultSpeedEnabled = typeof merged.defaultSpeed === "number" && !isNaN(merged.defaultSpeed) && Math.abs(merged.defaultSpeed - 1) > .01;
         }
-        if (typeof merged.defaultVolumeEnabled !== "boolean") {
+        if (typeof initCfg.defaultVolumeEnabled !== "boolean") {
             const normDefVol = typeof merged.defaultVolume === "number" && !isNaN(merged.defaultVolume) ? merged.defaultVolume > 6 ? merged.defaultVolume / 100 : merged.defaultVolume : 1;
             merged.defaultVolumeEnabled = !!(merged.defaultMuted || merged.defaultAudioState === "mute" || Math.abs(normDefVol - 1) > .01);
         }
@@ -134,36 +134,16 @@ chrome.runtime.onInstalled.addListener(async details => {
         delete merged.tooltipsEnabled;
         delete merged.loopUnderWidget;
         delete merged.loopOverlayEnabled;
-        merged.keyboardShortcuts = Object.assign({}, DEFAULT_CONFIG.keyboardShortcuts, initCfg.keyboardShortcuts || {});
+        const rawShortcuts = initCfg && initCfg.keyboardShortcuts || {};
+        merged.keyboardShortcuts = Object.assign({}, DEFAULT_CONFIG.keyboardShortcuts, rawShortcuts);
         if (!merged.keyboardShortcuts.forceFullscreen) {
             merged.keyboardShortcuts.forceFullscreen = "KeyF";
-        }
-        if (merged.glowEnabled === undefined) {
-            merged.glowEnabled = true;
-        }
-        if (merged.deactivateHotkeyMode === undefined) {
-            merged.deactivateHotkeyMode = "deactivateOnly";
-        }
-        if (merged.keyboardShortcuts.toggleDeactivate === undefined) {
-            merged.keyboardShortcuts.toggleDeactivate = "KeyT";
-        }
-        if (merged.keyboardShortcuts.nextVideo === undefined) {
-            merged.keyboardShortcuts.nextVideo = "KeyK";
-        }
-        if (merged.keyboardShortcuts.prevVideo === undefined) {
-            merged.keyboardShortcuts.prevVideo = "KeyJ";
         }
         if (!merged.keyboardShortcuts.toggleVideoControls) {
             merged.keyboardShortcuts.toggleVideoControls = "KeyO";
         }
-        if (merged.keyboardShortcuts.toggleCleanView === undefined) {
-            merged.keyboardShortcuts.toggleCleanView = merged.keyboardLayout === "qwertz" ? "KeyZ" : "KeyY";
-        }
-        if (merged.keyboardShortcuts.toggleMirror === undefined) {
-            merged.keyboardShortcuts.toggleMirror = "KeyU";
-        }
-        if (merged.keyboardShortcuts.toggleFill === undefined) {
-            merged.keyboardShortcuts.toggleFill = "KeyI";
+        if (rawShortcuts.toggleCleanView === undefined && merged.keyboardLayout === "qwertz") {
+            merged.keyboardShortcuts.toggleCleanView = "KeyZ";
         }
         if (hasExistingConfig && !merged.shortcutsDefaultsUpdatedV2) {
             if (merged.keyboardLayout !== "custom") {
@@ -323,6 +303,8 @@ let isRestoring = true;
 
 const pendingDeletedTabs = new Set;
 
+const pendingUnpausedTabDomains = new Set;
+
 function normalizeDomainHost(rawUrlOrHost) {
     if (!rawUrlOrHost || typeof rawUrlOrHost !== "string") return "";
     let host = rawUrlOrHost.trim();
@@ -399,7 +381,7 @@ function restoreTabVideoCounts() {
                     for (const [tabIdStr, domains] of Object.entries(result.pausedTabDomains)) {
                         const numericTabId = Number(tabIdStr);
                         if (!numericTabId || isNaN(numericTabId) || pendingDeletedTabs.has(numericTabId)) continue;
-                        const list = Array.isArray(domains) ? domains : typeof domains === "string" && domains ? [ domains ] : [];
+                        const list = (Array.isArray(domains) ? domains : typeof domains === "string" && domains ? [ domains ] : []).filter(d => !pendingUnpausedTabDomains.has(`${numericTabId}:${d}`));
                         if (list.length > 0) {
                             let existing = pausedTabDomains.get(numericTabId);
                             if (!existing) {
@@ -424,11 +406,13 @@ function restoreTabVideoCounts() {
                 }
                 isRestoring = false;
                 pendingDeletedTabs.clear();
+                pendingUnpausedTabDomains.clear();
                 resolve();
             });
         } catch (e) {
             isRestoring = false;
             pendingDeletedTabs.clear();
+            pendingUnpausedTabDomains.clear();
             resolve();
         }
     });
@@ -486,6 +470,16 @@ restoreTabVideoCounts().then(() => {
                 }
                 if (pausedChanged) {
                     persistPausedTabDomains();
+                }
+                let secretsChanged = false;
+                for (const tabId of Array.from(tabFrameSecrets.keys())) {
+                    if (!activeIds.has(tabId)) {
+                        tabFrameSecrets.delete(tabId);
+                        secretsChanged = true;
+                    }
+                }
+                if (secretsChanged) {
+                    persistTabFrameSecrets();
                 }
             }
         });
@@ -563,7 +557,7 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
                             type: "queryVideoPresence"
                         }, res => {
                             if (chrome.runtime && chrome.runtime.lastError) return;
-                            if (res && res.videoCount !== undefined) {
+                            if (res && res.videoCount !== undefined && res.isTopFrame !== false) {
                                 updateTabVideoPresence(numericTabId, 0, res.videoCount);
                             }
                         });
@@ -589,7 +583,7 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
                             type: "queryVideoPresence"
                         }, res => {
                             if (chrome.runtime && chrome.runtime.lastError) return;
-                            if (res && res.videoCount !== undefined) {
+                            if (res && res.videoCount !== undefined && res.isTopFrame !== false) {
                                 updateTabVideoPresence(tabId, 0, res.videoCount);
                             }
                         });
@@ -639,7 +633,7 @@ try {
                             type: "queryVideoPresence"
                         }, res => {
                             if (chrome.runtime && chrome.runtime.lastError) return;
-                            if (res && res.videoCount !== undefined) {
+                            if (res && res.videoCount !== undefined && res.isTopFrame !== false) {
                                 updateTabVideoPresence(activeTabId, 0, res.videoCount);
                             }
                         });
@@ -792,24 +786,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         });
         break;
 
-      case "syncTabDomainStatus":
-        if (sender && sender.tab && sender.tab.id && typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.sendMessage) {
-            try {
-                chrome.tabs.sendMessage(sender.tab.id, {
-                    type: "setDomainStatus",
-                    enabled: !!message.enabled,
-                    excludedDomains: Array.isArray(message.excludedDomains) ? message.excludedDomains : undefined,
-                    sourceToken: message.sourceToken || undefined
-                }, () => {
-                    if (chrome.runtime && chrome.runtime.lastError) {}
-                });
-            } catch (e) {}
-        }
-        sendResponse({
-            status: "ok"
-        });
-        break;
-
       case "setTabPauseState":
         {
             const isPrivileged = isPrivilegedExtensionSender(sender);
@@ -831,6 +807,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             if (targetTabId && domain) {
                 let domainSet = pausedTabDomains.get(targetTabId);
                 if (paused) {
+                    if (isRestoring) pendingUnpausedTabDomains.delete(`${targetTabId}:${domain}`);
                     if (!domainSet) {
                         domainSet = new Set;
                         pausedTabDomains.set(targetTabId, domainSet);
@@ -838,6 +815,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     domainSet.add(domain);
                     setTabVideoIcon(targetTabId, false);
                 } else {
+                    if (isRestoring) pendingUnpausedTabDomains.add(`${targetTabId}:${domain}`);
                     if (domainSet) {
                         domainSet.delete(domain);
                         if (domainSet.size === 0) {
@@ -1061,12 +1039,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         }, res => {
                             if (!chrome.runtime.lastError && res && res.videoCount !== undefined) {
                                 const liveCount = Number(res.videoCount) || 0;
-                                if (liveCount > 0) {
+                                if (liveCount > 0 && res.isTopFrame !== false) {
                                     updateTabVideoPresence(numericTabId, 0, liveCount);
+                                }
+                                let summed = 0;
+                                const fm = tabVideoCounts.get(numericTabId);
+                                if (fm) {
+                                    for (const c of fm.values()) summed += c;
                                 }
                                 try {
                                     sendResponse({
-                                        totalVideos: liveCount
+                                        totalVideos: Math.max(liveCount, summed)
                                     });
                                 } catch (e) {}
                             } else {
@@ -1087,6 +1070,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 } catch (e) {}
             })();
             return true;
+        }
+
+      case "relayChildHudOsd":
+        {
+            const isOwnChildFrame = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && sender.tab.id && typeof sender.frameId === "number" && sender.frameId > 0);
+            if (isOwnChildFrame && typeof message.text === "string" && message.text.length <= 64 && typeof message.token === "string" && message.token) {
+                try {
+                    chrome.tabs.sendMessage(sender.tab.id, {
+                        type: "gvc_child_hud_osd",
+                        text: message.text,
+                        isReverse: !!message.isReverse,
+                        stopSpin: !!message.stopSpin,
+                        token: message.token
+                    }, {
+                        frameId: 0
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                } catch (e) {}
+            }
+            return false;
         }
 
       case "openOptionsPage":

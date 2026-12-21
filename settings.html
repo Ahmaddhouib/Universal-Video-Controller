@@ -80,7 +80,6 @@
               class="header-issues-dropdown"
               id="headerIssuesDropdown"
               role="dialog"
-              aria-modal="true"
               aria-label="Report a bug"
             >
               <div class="issues-dropdown-header">
@@ -155,7 +154,7 @@
             class="header-coffee-link"
             title="Support development - Donate"
           >
-            <img src="icons/176696.png" class="tip-icon-img" alt="Donate" width="14" height="14" />
+            <img src="icons/176696.png" class="tip-icon-img" alt="" aria-hidden="true" width="14" height="14" />
             <span>Donate</span>
           </button>
           <button
@@ -247,7 +246,7 @@
                   target="_blank"
                   rel="noopener noreferrer"
                   class="top-rate-patreon-link"
-                  >Become a Patreon</a
+                  >Support on Patreon</a
                 >
               </span>
             </span>
@@ -1980,7 +1979,7 @@
             <div>
               <h2 class="card-title">Links</h2>
             </div>
-            <span class="about-version-pill" id="aboutVersionTag">v1.2.3.3</span>
+            <span class="about-version-pill" id="aboutVersionTag">v1.2.3.4</span>
           </div>
           <div class="about-links-grid">
             <a
@@ -2020,7 +2019,6 @@
                 class="header-issues-dropdown"
                 id="aboutIssuesDropdown"
                 role="dialog"
-                aria-modal="true"
                 aria-label="Report a bug"
               >
                 <div class="issues-dropdown-header">
@@ -2107,7 +2105,7 @@
               class="header-coffee-link about-link-pill"
               title="Support development - Donate"
             >
-              <img src="icons/176696.png" class="tip-icon-img" alt="Donate" width="14" height="14" />
+              <img src="icons/176696.png" class="tip-icon-img" alt="" aria-hidden="true" width="14" height="14" />
               <span>Donate</span>
             </button>
           </div>
@@ -2137,11 +2135,11 @@
               <div class="customizations-toggle-text-wrap">
                 <div class="customizations-toggle-title-row">
                   <h2 class="card-title customizations-toggle-title">
-                    Patreons
+                    Patreon Supporters
                   </h2>
                 </div>
                 <p class="section-desc customizations-toggle-desc">
-                  Thanks to our Patreon supporters.
+                  Thank you for supporting development.
                 </p>
               </div>
             </div>
@@ -2198,7 +2196,7 @@
           </h3>
           <p class="hero-description">
             I built Universal Video Controller as a solo developer to fix the
-            web video annoyances I ran into every day. It's free for anyone who
+            video annoyances I ran into every day. It's free for anyone who
             wants better control over how videos play online.
           </p>
         </div>
@@ -2427,7 +2425,7 @@
               rel="noopener noreferrer"
               class="rate-highlight-link patreon-footer-link"
             >
-              Become a Patreon
+              Support on Patreon
             </a>
           </p>
         </div>
@@ -2465,7 +2463,8 @@
                 <img
                   src="icons/176696.png"
                   class="tip-icon-img badge-img"
-                  alt="Tip"
+                  alt=""
+                  aria-hidden="true"
                   width="13"
                   height="13"
                 />
@@ -2504,7 +2503,7 @@
                 <div class="patreon-eyebrow-row">
                   <span class="patreon-eyebrow">Patreon Membership</span>
                 </div>
-                <h3 class="patreon-card-title">Become a Patreon</h3>
+                <h3 class="patreon-card-title">Become a Patron</h3>
               </div>
             </div>
             <div class="patreon-card-right">
@@ -2898,7 +2897,8 @@
         <h3 id="modalTitle">Press any key</h3>
         <p id="modalDesc">
           Press any key on your keyboard to assign, Backspace or Delete to
-          Clear, or Esc to cancel. Please do not use preset shortcuts
+          Clear, or Esc to cancel. Avoid reserved browser shortcuts (like Ctrl+T
+          or Ctrl+W).
         </p>
         <div class="key-preview" id="keyPreview">Listening...</div>
         <div class="key-preview-hint" id="keyPreviewHint"></div>

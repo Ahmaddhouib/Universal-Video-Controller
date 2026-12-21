@@ -432,10 +432,19 @@
                 } finally {
                     this._scheduleInternalMuteReset(150);
                 }
-                setTimeout(() => {
+                const muteHudToken = (this._muteHudCheckToken || 0) + 1;
+                this._muteHudCheckToken = muteHudToken;
+                if (this._muteFallbackTimer) {
+                    clearTimeout(this._muteFallbackTimer);
+                    this._muteFallbackTimer = null;
+                }
+                this._muteFallbackTimer = setTimeout(() => {
+                    this._muteFallbackTimer = null;
+                    if (this._isDestroyed || this._muteHudCheckToken !== muteHudToken) return;
                     if (this.video && this.video.isConnected) {
                         const currentlyMuted = !!(this.video.muted || this.video.volume === 0);
                         if (currentlyMuted !== targetMuted) {
+                            this._isInternalMuteChange = true;
                             try {
                                 const nativeMutedSetter = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "muted")?.set;
                                 if (nativeMutedSetter) {
@@ -443,14 +452,16 @@
                                 } else {
                                     this.video.muted = targetMuted;
                                 }
-                            } catch (e) {}
-                            if (!targetMuted && (this.video.volume === 0 || this.effectiveVolume === 0)) {
-                                const audible = this._lastAudibleVolume || getSavedAudibleVolume() || 1;
-                                const nativeTarget = Math.min(1, audible);
-                                try {
-                                    this.video.volume = nativeTarget;
-                                } catch (e) {}
-                                this.effectiveVolume = ctx.currentConfig.volumeBoostEnabled ? audible : nativeTarget;
+                                if (!targetMuted && (this.video.volume === 0 || this.effectiveVolume === 0)) {
+                                    const audible = this._lastAudibleVolume || getSavedAudibleVolume() || 1;
+                                    const nativeTarget = Math.min(1, audible);
+                                    try {
+                                        this.video.volume = nativeTarget;
+                                    } catch (e) {}
+                                    this.effectiveVolume = ctx.currentConfig.volumeBoostEnabled ? audible : nativeTarget;
+                                }
+                            } catch (e) {} finally {
+                                this._scheduleInternalMuteReset(150);
                             }
                             this.updateState();
                         }
@@ -460,8 +471,6 @@
                 const muteRejectedNow = initialActualMuted !== targetMuted;
                 this.showHUD(initialActualMuted ? "Muted" : "Unmuted", !initialActualMuted, muteRejectedNow);
                 this.updateState();
-                const muteHudToken = (this._muteHudCheckToken || 0) + 1;
-                this._muteHudCheckToken = muteHudToken;
                 let lastShownMuted = initialActualMuted;
                 const syncMuteHudToActual = () => {
                     if (this._isDestroyed || !this.video || !this.video.isConnected) return;
@@ -1493,8 +1502,21 @@
                 }
                 const w = this.video.clientWidth || 640;
                 const h = this.video.clientHeight || 360;
-                const maxX = Math.max(0, (this._zoomLevel - 1) * w / 2);
-                const maxY = Math.max(0, (this._zoomLevel - 1) * h / 2);
+                const deg = this.rotateEnabled ? (this._rotateDeg || 0) % 360 : 0;
+                let effW = w * this._zoomLevel;
+                let effH = h * this._zoomLevel;
+                if (deg !== 0) {
+                    const rad = deg * Math.PI / 180;
+                    const cos = Math.abs(Math.cos(rad));
+                    const sin = Math.abs(Math.sin(rad));
+                    const rotW = w * cos + h * sin;
+                    const rotH = w * sin + h * cos;
+                    const fitScale = Math.min(w / rotW, h / rotH);
+                    effW = rotW * fitScale * this._zoomLevel;
+                    effH = rotH * fitScale * this._zoomLevel;
+                }
+                const maxX = Math.max(0, (effW - w) / 2);
+                const maxY = Math.max(0, (effH - h) / 2);
                 this._panX = Math.max(-maxX, Math.min(maxX, this._panX));
                 this._panY = Math.max(-maxY, Math.min(maxY, this._panY));
             }
@@ -1784,9 +1806,16 @@
                 let e = this.getLoopEndTime();
                 if (this.loopToggle.checked) {
                     if (e <= s) {
-                        if (this.video.duration && this.video.duration > s) {
-                            this.setLoopTimeInputs("end", Math.floor(this.video.duration));
+                        const dur = this.video.duration && isFinite(this.video.duration) ? this.video.duration : 0;
+                        const floorDur = Math.floor(dur);
+                        if (floorDur > s) {
+                            this.setLoopTimeInputs("end", floorDur);
                             e = this.getLoopEndTime();
+                        } else if (floorDur >= 1) {
+                            s = Math.max(0, floorDur - 1);
+                            e = floorDur;
+                            this.setLoopTimeInputs("start", s);
+                            this.setLoopTimeInputs("end", e);
                         } else {
                             e = s + 5;
                             this.setLoopTimeInputs("end", e);

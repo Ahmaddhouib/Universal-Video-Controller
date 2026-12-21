@@ -5496,6 +5496,11 @@ textarea:focus-visible,
   white-space: nowrap;
 }
 
+.about-links-grid > .header-coffee-link.about-link-pill {
+  flex: 0 1 auto;
+  padding: 7px 14px;
+}
+
 .about-link-pill[hidden] {
   display: none !important;
 }

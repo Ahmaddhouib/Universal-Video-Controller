@@ -56,7 +56,9 @@
                 const fullRect = rect && rect.raw ? rect.raw : rect;
                 const contWidth = cbRect.width || window.innerWidth;
                 const contHeight = cbRect.height || window.innerHeight;
-                const videoOffscreen = !rect || rect.width < 50 || rect.height < 50 || rect.bottom < 10 || rect.top > contHeight - 10 || rect.right < 10 || rect.left > contWidth - 10;
+                const viewW = window.innerWidth;
+                const viewH = window.innerHeight;
+                const videoOffscreen = !rect || rect.width < 50 || rect.height < 50 || rect.bottom < 10 || rect.top > viewH - 10 || rect.right < 10 || rect.left > viewW - 10;
                 const vLeft = rect ? rect.left - cbRect.left : 0;
                 const vTop = rect ? rect.top - cbRect.top : 0;
                 const vWidth = rect ? rect.width : 0;
@@ -208,16 +210,17 @@
                 if (window !== window.top && !document.fullscreenElement && !this._isPageFullscreen) {
                     if (window.innerWidth < 450 || window.innerHeight < 280) {
                         try {
-                            const parentOrigin = window.location.ancestorOrigins && window.location.ancestorOrigins[0] ? window.location.ancestorOrigins[0] : "*";
-                            if (!ctx.tabSecretsLoaded || !ctx.tabC2PSecret) return;
-                            window.parent.postMessage({
-                                type: "gvc_child_hud_osd",
-                                text: text,
-                                isReverse: !!isReverse,
-                                stopSpin: !!stopSpin,
-                                c2p: ctx.tabC2PSecret,
-                                token: frameSessionToken
-                            }, parentOrigin);
+                            if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage && frameSessionToken) {
+                                chrome.runtime.sendMessage({
+                                    type: "relayChildHudOsd",
+                                    text: String(text || "").slice(0, 64),
+                                    isReverse: !!isReverse,
+                                    stopSpin: !!stopSpin,
+                                    token: frameSessionToken
+                                }, () => {
+                                    if (chrome.runtime && chrome.runtime.lastError) {}
+                                });
+                            }
                         } catch (_) {}
                         return;
                     }

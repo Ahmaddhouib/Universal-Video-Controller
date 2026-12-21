@@ -354,6 +354,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const target = currentHost || currentHostname;
         return target ? target.toLowerCase().replace(/^www\./, "") : "";
     }
+    const MULTI_PART_SLDS = new Set([ "co", "com", "org", "net", "edu", "gov", "ac", "mil", "ne", "or", "go", "gr", "ed", "sch", "nhs", "me", "ltd", "plc", "ind", "gen", "nom", "gob", "gouv", "gv" ]);
     function getRootDomainKey() {
         if (!currentHostname) return "";
         const clean = currentHostname.toLowerCase().replace(/^www\./, "");
@@ -361,6 +362,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             return clean;
         }
         const parts = clean.split(".");
+        if (parts.length >= 3 && parts[parts.length - 1].length === 2 && MULTI_PART_SLDS.has(parts[parts.length - 2])) {
+            return parts.slice(-3).join(".");
+        }
         if (parts.length >= 2) {
             return parts.slice(-2).join(".");
         }
@@ -446,6 +450,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             return candidateSet.has(norm) || candidateSet.has(String(d).toLowerCase());
         });
     }
+    let isCurrentTabPaused = false;
+    let isTabContentDisconnected = false;
     function updateActiveToggleUI(isActive, animate = true, isExcluded = false) {
         if (!siteToggleBtn) return;
         if (!animate) {
@@ -453,7 +459,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         } else {
             siteToggleBtn.classList.remove("no-transition");
         }
-        if (isActive) {
+        const isDisconnectedInactive = isTabContentDisconnected && !isExcluded;
+        siteToggleBtn.disabled = isDisconnectedInactive;
+        if (isDisconnectedInactive) {
+            siteToggleBtn.title = "Reload this tab to activate";
+        } else if (siteToggleBtn.title === "Reload this tab to activate") {
+            siteToggleBtn.title = "Toggle extension on this tab";
+        }
+        if (isActive && !isDisconnectedInactive) {
             siteToggleBtn.classList.add("is-active");
             siteToggleBtn.setAttribute("aria-checked", "true");
             if (statusDot) statusDot.className = "status-dot";
@@ -462,7 +475,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             siteToggleBtn.classList.remove("is-active");
             siteToggleBtn.setAttribute("aria-checked", "false");
             if (statusDot) statusDot.className = "status-dot paused";
-            if (siteToggleText) siteToggleText.textContent = isExcluded ? "Excluded" : "Paused";
+            if (siteToggleText) {
+                siteToggleText.textContent = isExcluded ? "Excluded" : isDisconnectedInactive ? "Inactive" : "Paused";
+            }
             if (domainVideoSub) domainVideoSub.style.display = "none";
         }
         if (!animate) {
@@ -680,8 +695,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     requestAnimationFrame(() => {
         if (siteToggleBtn) siteToggleBtn.classList.remove("no-transition");
     });
-    let isCurrentTabPaused = false;
-    let isTabContentDisconnected = false;
     if (tab && tab.id && currentHostname) {
         try {
             chrome.runtime.sendMessage({
@@ -704,27 +717,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (!isBrowserInternalPage && currentHostname && currentHostname !== "local_file" && !isRestrictedStore && !isTabLoading) {
                     isTabContentDisconnected = true;
                     if (!isDomainExcluded(currentConfig)) {
-                        const applyDisconnectedUI = paused => {
-                            isCurrentTabPaused = !!paused;
-                            updateActiveToggleUI(false, false, false);
-                            if (siteToggleText) siteToggleText.textContent = isCurrentTabPaused ? "Paused" : "Inactive";
-                            updateReloadNoticeUI(true, true);
-                        };
-                        try {
-                            chrome.runtime.sendMessage({
-                                type: "getTabPauseState",
-                                tabId: tab.id,
-                                domain: currentHostname
-                            }, pauseRes => {
-                                if (chrome.runtime && chrome.runtime.lastError) {
-                                    applyDisconnectedUI(false);
-                                    return;
-                                }
-                                applyDisconnectedUI(Boolean(pauseRes && pauseRes.paused));
-                            });
-                        } catch (e) {
-                            applyDisconnectedUI(false);
-                        }
+                        updateActiveToggleUI(false, false, false);
+                        updateReloadNoticeUI(true, true);
                     }
                 }
                 return;
@@ -793,10 +787,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const willBeActive = !willBeExcluded && !isCurrentTabPaused;
         updateExclusionUI(willBeExcluded);
         if (isTabContentDisconnected) {
-            updateActiveToggleUI(false, willBeExcluded, willBeExcluded);
-            if (!willBeExcluded && siteToggleText) {
-                siteToggleText.textContent = isCurrentTabPaused ? "Paused" : "Inactive";
-            }
+            updateActiveToggleUI(false, false, willBeExcluded);
             updateReloadNoticeUI(!willBeExcluded, !willBeExcluded);
         } else {
             updateActiveToggleUI(willBeActive, true, willBeExcluded);
@@ -879,20 +870,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             return;
         }
         if (isTabContentDisconnected) {
-            const nextPaused = !isCurrentTabPaused;
-            isCurrentTabPaused = nextPaused;
-            updateActiveToggleUI(false, false, false);
-            if (siteToggleText) siteToggleText.textContent = nextPaused ? "Paused" : "Inactive";
-            updateReloadNoticeUI(true, true);
-            chrome.runtime.sendMessage({
-                type: "setTabPauseState",
-                tabId: tab.id,
-                domain: currentHostname,
-                paused: nextPaused
-            }, () => {
-                if (chrome.runtime && chrome.runtime.lastError) {}
-            });
-            showPopupToast("Reload tab to apply");
             return;
         }
         const currentlyActive = siteToggleBtn && siteToggleBtn.classList.contains("is-active");
@@ -937,9 +914,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             window.close();
         }
     };
-    if (domainReloadSub) {
-        domainReloadSub.addEventListener("click", reloadCurrentTab);
-    }
     if (siteReloadBtn) {
         siteReloadBtn.addEventListener("click", reloadCurrentTab);
     }
