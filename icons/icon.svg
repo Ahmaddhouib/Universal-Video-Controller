@@ -1,29 +1,58 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    
-    <linearGradient id="purpleTurquoiseGrad" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="orbBase" x1="0.12" y1="0.1" x2="0.88" y2="0.9">
       <stop offset="0%" stop-color="#a855f7"/>
       <stop offset="35%" stop-color="#6366f1"/>
       <stop offset="70%" stop-color="#06b6d4"/>
       <stop offset="100%" stop-color="#22d3ee"/>
     </linearGradient>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#181926"/>
-      <stop offset="100%" stop-color="#0f111a"/>
-    </linearGradient>
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="4" result="blur"/>
-      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+
+    <radialGradient id="orbPurplePool" cx="26%" cy="24%" r="52%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.65"/>
+      <stop offset="60%" stop-color="#6366f1" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="orbCyanPool" cx="76%" cy="74%" r="54%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#06b6d4" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="orbMatteLight" cx="34%" cy="26%" r="58%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.24"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="orbDepth" cx="42%" cy="38%" r="62%">
+      <stop offset="52%" stop-color="#0a0c18" stop-opacity="0"/>
+      <stop offset="86%" stop-color="#0a0c18" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#080a14" stop-opacity="0.44"/>
+    </radialGradient>
+
+    
+    <radialGradient id="coreBg" cx="38%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#252238"/>
+      <stop offset="55%" stop-color="#171524"/>
+      <stop offset="100%" stop-color="#0e0d17"/>
+    </radialGradient>
+
+    <filter id="coreShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4.5" flood-color="#05060c" flood-opacity="0.52"/>
     </filter>
   </defs>
+
   
-  <circle cx="64" cy="64" r="58" fill="url(#bgGrad)" stroke="#3b4261" stroke-width="2"/>
-  <circle cx="64" cy="64" r="52" fill="#1e2030" stroke="#2a2e45" stroke-width="1.5"/>
+  <circle cx="64" cy="64" r="60" fill="url(#orbBase)"/>
+  <circle cx="64" cy="64" r="60" fill="url(#orbPurplePool)"/>
+  <circle cx="64" cy="64" r="60" fill="url(#orbCyanPool)"/>
+  <circle cx="64" cy="64" r="60" fill="url(#orbMatteLight)"/>
+  <circle cx="64" cy="64" r="60" fill="url(#orbDepth)"/>
+
   
-  <circle cx="64" cy="64" r="42" fill="url(#purpleTurquoiseGrad)" opacity="0.95"/>
-  <line x1="22" y1="64" x2="106" y2="64" stroke="rgba(15, 17, 26, 0.4)" stroke-width="1.5"/>
+  <circle cx="64" cy="64" r="34" fill="url(#coreBg)" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.2" filter="url(#coreShadow)"/>
+
   
-  <circle cx="64" cy="64" r="24" fill="#0f111a" stroke="#ffffff" stroke-width="2" filter="url(#glow)"/>
-  
-  <polygon points="58,52 58,76 78,64" fill="#ffffff"/>
+  <path d="M 54 51.2 L 54 76.8 Q 54 81, 57.64 78.90 L 79.86 66.10 Q 83.5 64, 79.86 61.90 L 57.64 49.10 Q 54 47, 54 51.2 Z" fill="#ffffff"/>
 </svg>

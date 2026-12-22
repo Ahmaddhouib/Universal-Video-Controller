@@ -248,6 +248,7 @@
         }
         return null;
     }
+    let topFrameNativeFullscreen = false;
     let tabC2PSecret = "";
     let tabP2CSecret = "";
     let tabSecretsLoaded = false;
@@ -2491,6 +2492,23 @@
             chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 if (cleanupIfInvalidated()) return;
                 if (!msg) return;
+                if (msg.type === "gvc_top_frame_fullscreen") {
+                    if (window !== window.top) {
+                        topFrameNativeFullscreen = !!msg.active;
+                    }
+                    return false;
+                }
+                if (msg.type === "gvc_exit_top_fullscreen") {
+                    if (window === window.top) {
+                        const activeTopFs = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                        if (activeTopFs) {
+                            try {
+                                if (document.exitFullscreen) document.exitFullscreen().catch(() => {}); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); else if (document.mozCancelFullScreen) document.mozCancelFullScreen(); else if (document.msExitFullscreen) document.msExitFullscreen();
+                            } catch (e) {}
+                        }
+                    }
+                    return false;
+                }
                 if (msg.type === "muteAllVideosInFrame") {
                     const allowExcluded = currentConfig.muteAllIncludeExcluded !== undefined ? currentConfig.muteAllIncludeExcluded === true : currentConfig.globalActionsIncludeExcluded === true;
                     if (!isTabPaused && !isDomainExcluded() || allowExcluded) {
@@ -7247,7 +7265,8 @@
         isHoldReversed: isHoldReversed,
         isAnyHoldActive: isAnyHoldActive,
         isSpeedBoostHoldActive: isSpeedBoostHoldActive,
-        showGlobalActionHUD: showGlobalActionHUD
+        showGlobalActionHUD: showGlobalActionHUD,
+        getTopFrameNativeFullscreen: () => topFrameNativeFullscreen
     };
     globalThis.__GVC__.installControllerPlayback(VideoController, _vcCtx);
     globalThis.__GVC__.installControllerFullscreen(VideoController, _vcCtx);
@@ -10291,6 +10310,16 @@
         }
         onGlobalFullscreen = () => {
             const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            if (window === window.top && isExtensionValid() && typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
+                try {
+                    chrome.runtime.sendMessage({
+                        type: "topFrameFullscreenState",
+                        active: !!fsEl
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                } catch (e) {}
+            }
             if (fsEl) {
                 scanVideos();
                 if (typeof scheduleCursorInactivityTimer === "function") {

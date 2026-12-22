@@ -845,6 +845,22 @@
                         ensurePageFullscreenStyles(rootNode);
                     }
                     const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                    const isNestedFrameEarly = typeof window !== "undefined" && window !== window.top;
+                    const isTopFrameFs = isNestedFrameEarly && typeof ctx.getTopFrameNativeFullscreen === "function" && ctx.getTopFrameNativeFullscreen();
+                    if (isNestedFrameEarly && !fsEl && !this._isPageFullscreen && !(this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video")) && isTopFrameFs) {
+                        this._stopCorruptionWatchdog();
+                        try {
+                            if (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
+                                chrome.runtime.sendMessage({
+                                    type: "requestTopExitFullscreen"
+                                }, () => {
+                                    if (chrome.runtime && chrome.runtime.lastError) {}
+                                });
+                            }
+                        } catch (e) {}
+                        this.restorePreFullscreenControlsState();
+                        return;
+                    }
                     const isFullscreen = !!(isVideoInFullscreen(this.video, fsEl) || this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video") || document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active") || !!fsEl);
                     const nativeFsBtn = this.findNativeFullscreenButton();
                     if (isFullscreen) {

@@ -1093,6 +1093,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return false;
         }
 
+      case "topFrameFullscreenState":
+        {
+            const isOwnTopFrame = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && sender.tab.id && sender.frameId === 0);
+            if (isOwnTopFrame) {
+                try {
+                    chrome.tabs.sendMessage(sender.tab.id, {
+                        type: "gvc_top_frame_fullscreen",
+                        active: !!message.active
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                } catch (e) {}
+            }
+            return false;
+        }
+
+      case "requestTopExitFullscreen":
+        {
+            const isOwnChildFrame = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && sender.tab.id && typeof sender.frameId === "number" && sender.frameId > 0);
+            if (isOwnChildFrame) {
+                try {
+                    chrome.tabs.sendMessage(sender.tab.id, {
+                        type: "gvc_exit_top_fullscreen"
+                    }, {
+                        frameId: 0
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                } catch (e) {}
+            }
+            return false;
+        }
+
       case "openOptionsPage":
       case "openSettingsPage":
         {
