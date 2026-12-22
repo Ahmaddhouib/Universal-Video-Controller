@@ -139,23 +139,34 @@
         if (player && player.classList && (player.classList.contains("ytp-fullscreen") || player.classList.contains("vjs-fullscreen") || player.classList.contains("jw-flag-fullscreen") || player.classList.contains("plyr--fullscreen-active") || player.classList.contains("is-fullscreen") || player.classList.contains("fullscreen"))) {
             return true;
         }
-        if (typeof window !== "undefined" && window === window.top) {
-            try {
-                const vRect = getUntransformedVideoRect(video);
-                const winW = window.innerWidth;
-                const winH = window.innerHeight;
-                if (vRect && vRect.width > 0 && vRect.height > 0) {
-                    if (vRect.width >= winW - 14 && vRect.height >= winH - 14) {
-                        return true;
-                    }
-                    if (player) {
-                        const pRect = player.getBoundingClientRect();
-                        if (pRect.width >= winW - 14 && pRect.height >= winH - 14) {
+        if (typeof window !== "undefined") {
+            const isTopWin = window === window.top;
+            let isIframeFullscreen = false;
+            if (!isTopWin) {
+                try {
+                    const dmFs = typeof window.matchMedia === "function" && window.matchMedia("(display-mode: fullscreen)").matches;
+                    const screenFs = typeof screen !== "undefined" && screen.width > 0 && screen.height > 0 && window.innerWidth >= screen.width - 14 && window.innerHeight >= screen.height - 14;
+                    isIframeFullscreen = !!(dmFs || screenFs);
+                } catch (e) {}
+            }
+            if (isTopWin || isIframeFullscreen) {
+                try {
+                    const vRect = getUntransformedVideoRect(video);
+                    const winW = window.innerWidth;
+                    const winH = window.innerHeight;
+                    if (vRect && vRect.width > 0 && vRect.height > 0) {
+                        if (vRect.width >= winW - 14 && vRect.height >= winH - 14) {
                             return true;
                         }
+                        if (player) {
+                            const pRect = player.getBoundingClientRect();
+                            if (pRect.width >= winW - 14 && pRect.height >= winH - 14) {
+                                return true;
+                            }
+                        }
                     }
-                }
-            } catch (e) {}
+                } catch (e) {}
+            }
         }
         return false;
     }

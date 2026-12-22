@@ -104,7 +104,10 @@
                         }
                     } catch (e) {}
                 }, 100);
-                showGlobalActionHUD(isDown ? "Next Video" : "Previous Video", ctrl);
+                showGlobalActionHUD(isDown ? "Next Video" : "Previous Video", ctrl, {
+                    spin: true,
+                    reverse: !isDown
+                });
             };
             exitFullscreenThen(runShortFormDispatch);
         }
@@ -143,7 +146,9 @@
                 const ytNextBtn = document.querySelector(".ytp-next-button") || document.querySelector("a.ytp-next-button");
                 if (ytNextBtn && ytNextBtn.getAttribute("aria-disabled") !== "true") {
                     ytNextBtn.click();
-                    showGlobalActionHUD("Next Video", ctrl);
+                    showGlobalActionHUD("Next Video", ctrl, {
+                        spin: true
+                    });
                     return;
                 }
                 const ytPlayer = document.querySelector("#movie_player");
@@ -156,13 +161,17 @@
                         shiftKey: true,
                         bubbles: true
                     }));
-                    showGlobalActionHUD("Next Video", ctrl);
+                    showGlobalActionHUD("Next Video", ctrl, {
+                        spin: true
+                    });
                     return;
                 }
             }
             const isExtPageNext = window.location.protocol === "chrome-extension:" || window.location.protocol === "moz-extension:";
             if (!isExtPageNext && currentVideo && tryClickPlatformNavButton("next", currentVideo, host)) {
-                showGlobalActionHUD("Next Video", ctrl);
+                showGlobalActionHUD("Next Video", ctrl, {
+                    spin: true
+                });
                 return;
             }
             const runVerticalFeedNext = () => {
@@ -343,7 +352,10 @@
                     ctx.setLastHoveredCtrl(targetCtrl);
                     if (ctx.getActiveHoveredCtrl()) ctx.setActiveHoveredCtrl(targetCtrl);
                 }
-                showGlobalActionHUD(label, targetCtrl);
+                showGlobalActionHUD(label, targetCtrl, {
+                    spin: true,
+                    reverse: !isDown
+                });
             };
             const showNotFoundHUD = () => {
                 if (hudShown) return;
@@ -527,7 +539,10 @@
                 const ytPrevBtn = document.querySelector(".ytp-prev-button") || document.querySelector("a.ytp-prev-button");
                 if (ytPrevBtn && ytPrevBtn.getAttribute("aria-disabled") !== "true") {
                     ytPrevBtn.click();
-                    showGlobalActionHUD("Previous Video", ctrl);
+                    showGlobalActionHUD("Previous Video", ctrl, {
+                        spin: true,
+                        reverse: true
+                    });
                     return;
                 }
                 const ytPlayer = document.querySelector("#movie_player");
@@ -540,13 +555,19 @@
                         shiftKey: true,
                         bubbles: true
                     }));
-                    showGlobalActionHUD("Previous Video", ctrl);
+                    showGlobalActionHUD("Previous Video", ctrl, {
+                        spin: true,
+                        reverse: true
+                    });
                     return;
                 }
             }
             const isExtPagePrev = window.location.protocol === "chrome-extension:" || window.location.protocol === "moz-extension:";
             if (!isExtPagePrev && currentVideo && tryClickPlatformNavButton("prev", currentVideo, host)) {
-                showGlobalActionHUD("Previous Video", ctrl);
+                showGlobalActionHUD("Previous Video", ctrl, {
+                    spin: true,
+                    reverse: true
+                });
                 return;
             }
             const runVerticalFeedPrev = () => {
@@ -605,7 +626,10 @@
                     }
                     if (curEntry && curEntry.v && !curEntry.v.paused) curEntry.v.pause();
                     if (!hasMountedHist) {
-                        showGlobalActionHUD("Previous Video", ctrl);
+                        showGlobalActionHUD("Previous Video", ctrl, {
+                            spin: true,
+                            reverse: true
+                        });
                     }
                     startFeedVideoScroll({
                         direction: "up",

@@ -437,7 +437,7 @@
         return isGlobalKeyReverse;
     }
     function isAnyHoldActive() {
-        return !!(isGlobalPointerDown || isGlobalKeyDown || spaceHoldState && spaceHoldState.isHolding2x || superSpeedHoldState && superSpeedHoldState.isHolding || favoriteSpeedHoldState && favoriteSpeedHoldState.isHolding || muteHoldState && muteHoldState.isHolding || clickHoldState && clickHoldState.isHolding || frameHoldState && frameHoldState.interval);
+        return !!(isGlobalPointerDown || isGlobalKeyDown || spaceHoldState && spaceHoldState.isHolding2x || superSpeedHoldState && superSpeedHoldState.isHolding || favoriteSpeedHoldState && favoriteSpeedHoldState.isHolding || muteHoldState && muteHoldState.isHolding || clickHoldState && clickHoldState.isHolding || reactivateKeyHoldState && !reactivateKeyHoldState.triggered || frameHoldState && frameHoldState.interval);
     }
     function isSpeedBoostHoldActive(ctrl) {
         if (spaceHoldState && spaceHoldState.isHolding2x) {
@@ -481,6 +481,28 @@
                     if (ctrl.auxHud) ctrl.auxHud.classList.remove("active");
                     ctrl._auxHudTimer = null;
                 }, 650);
+            }
+        }
+        if (fsFallbackHudEl && fsFallbackHudEl.classList.contains("active")) {
+            const fbSvg = fsFallbackHudEl.querySelector(".hud-icon-omni svg");
+            if (fbSvg && fbSvg.classList.contains("is-spinning")) {
+                fbSvg.classList.remove("is-spinning", "reverse");
+            }
+            if (!fsFallbackHudTimer) {
+                fsFallbackHudTimer = setTimeout(() => {
+                    if (fsFallbackHudEl) fsFallbackHudEl.classList.remove("active");
+                    fsFallbackHudTimer = null;
+                    fsFallbackHudPopoverTimer = setTimeout(() => {
+                        fsFallbackHudPopoverTimer = null;
+                        if (fsFallbackHudEl && !fsFallbackHudEl.classList.contains("active") && fsFallbackHudHost && fsFallbackHudHost.hasAttribute("popover")) {
+                            try {
+                                if (typeof fsFallbackHudHost.matches === "function" && fsFallbackHudHost.matches(":popover-open") && typeof fsFallbackHudHost.hidePopover === "function") {
+                                    fsFallbackHudHost.hidePopover();
+                                }
+                            } catch (_) {}
+                        }
+                    }, 280);
+                }, 1400);
             }
         }
     }
@@ -774,6 +796,9 @@
                 if (typeof targetCtrl.isPointOverController === "function" && targetCtrl.isPointOverController(e.clientX, e.clientY)) {
                     return;
                 }
+                if (!isForcedFs && !targetCtrl._isPageFullscreen && typeof targetCtrl.hasNativePlayerControls === "function" && targetCtrl.hasNativePlayerControls()) {
+                    return;
+                }
                 if (isNativePlayerControlOrInteractive(e.target, targetCtrl, e.clientX, e.clientY)) {
                     return;
                 }
@@ -826,6 +851,9 @@
         }
         if (targetCtrl && targetCtrl.video && targetCtrl.video.isConnected) {
             if (typeof targetCtrl.isPointOverController === "function" && targetCtrl.isPointOverController(e.clientX, e.clientY)) {
+                return;
+            }
+            if (!isForcedFs && !targetCtrl._isPageFullscreen && typeof targetCtrl.hasNativePlayerControls === "function" && targetCtrl.hasNativePlayerControls()) {
                 return;
             }
             if (isNativePlayerControlOrInteractive(e.target, targetCtrl, e.clientX, e.clientY)) {
@@ -2206,12 +2234,197 @@
             } catch (e) {}
         }
     }
-    function showGlobalActionHUD(hudLabel, preferredCtrl = null) {
-        const notifyCtrl = preferredCtrl || (typeof getActiveTargetController === "function" ? getActiveTargetController() : null) || activeHoveredCtrl || (activeControllers.size > 0 ? activeControllers.values().next().value : null);
-        const inFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || typeof isAnyFullscreenActive === "function" && isAnyFullscreenActive());
-        if (inFullscreen && notifyCtrl && typeof notifyCtrl.showHUD === "function") {
-            notifyCtrl.showHUD(hudLabel, false, true);
+    let fsFallbackHudHost = null;
+    let fsFallbackHudShadow = null;
+    let fsFallbackHudEl = null;
+    let fsFallbackHudTimer = null;
+    let fsFallbackHudPopoverTimer = null;
+    let fsFallbackHudAngle = 0;
+    function hideFullscreenFallbackHUD() {
+        if (fsFallbackHudTimer) {
+            clearTimeout(fsFallbackHudTimer);
+            fsFallbackHudTimer = null;
+        }
+        if (fsFallbackHudPopoverTimer) {
+            clearTimeout(fsFallbackHudPopoverTimer);
+            fsFallbackHudPopoverTimer = null;
+        }
+        if (fsFallbackHudEl) {
+            fsFallbackHudEl.classList.remove("active");
+        }
+        if (fsFallbackHudHost && fsFallbackHudHost.hasAttribute("popover")) {
+            try {
+                if (typeof fsFallbackHudHost.matches === "function" && fsFallbackHudHost.matches(":popover-open") && typeof fsFallbackHudHost.hidePopover === "function") {
+                    fsFallbackHudHost.hidePopover();
+                }
+            } catch (_) {}
+            try {
+                fsFallbackHudHost.removeAttribute("popover");
+            } catch (_) {}
+        }
+    }
+    function showFullscreenFallbackHUD(hudLabel, fsEl, options = null) {
+        if (currentConfig.showHotkeyHUD === false) return;
+        try {
+            ensureGlobalOmniHostStyle();
+            if (!fsFallbackHudHost) {
+                fsFallbackHudHost = document.createElement("div");
+                fsFallbackHudHost.className = "omni-shadow-host omni-fs-fallback-hud-host";
+                fsFallbackHudHost.style.setProperty("position", "fixed", "important");
+                fsFallbackHudHost.style.setProperty("top", "0", "important");
+                fsFallbackHudHost.style.setProperty("left", "0", "important");
+                fsFallbackHudHost.style.setProperty("width", "0", "important");
+                fsFallbackHudHost.style.setProperty("height", "0", "important");
+                fsFallbackHudHost.style.setProperty("z-index", "2147483647", "important");
+                fsFallbackHudHost.style.setProperty("pointer-events", "none", "important");
+                fsFallbackHudHost.style.setProperty("display", "block", "important");
+                fsFallbackHudShadow = fsFallbackHudHost.attachShadow({
+                    mode: "open"
+                });
+                const style = document.createElement("style");
+                style.textContent = OMNI_CSS;
+                fsFallbackHudShadow.appendChild(style);
+                fsFallbackHudEl = document.createElement("div");
+                fsFallbackHudEl.className = "omni-hud" + (currentConfig.glowEnabled === false ? " no-glow" : "");
+                buildHudContents(fsFallbackHudEl);
+                fsFallbackHudShadow.appendChild(fsFallbackHudEl);
+            }
+            const nonContainerTags = new Set([ "VIDEO", "IFRAME", "OBJECT", "EMBED", "CANVAS", "IMG", "SVG" ]);
+            let targetParent = document.body || document.documentElement;
+            let needsTopLayer = false;
+            if (fsEl) {
+                if (fsEl.shadowRoot && fsEl.shadowRoot.mode === "open") {
+                    targetParent = fsEl.shadowRoot;
+                    ensureGlobalOmniHostStyle(targetParent);
+                } else if (fsEl === document.documentElement && document.body) {
+                    targetParent = document.body;
+                } else if (fsEl.tagName && nonContainerTags.has(fsEl.tagName.toUpperCase())) {
+                    targetParent = document.body || document.documentElement;
+                    needsTopLayer = true;
+                } else {
+                    targetParent = fsEl;
+                }
+            }
+            if (targetParent && fsFallbackHudHost.parentNode !== targetParent) {
+                targetParent.appendChild(fsFallbackHudHost);
+            }
+            if (needsTopLayer && typeof fsFallbackHudHost.showPopover === "function") {
+                try {
+                    if (!fsFallbackHudHost.hasAttribute("popover")) {
+                        fsFallbackHudHost.setAttribute("popover", "manual");
+                    }
+                    const isOpen = typeof fsFallbackHudHost.matches === "function" && fsFallbackHudHost.matches(":popover-open");
+                    if (!isOpen) fsFallbackHudHost.showPopover();
+                } catch (_) {}
+            } else if (fsFallbackHudHost.hasAttribute("popover")) {
+                try {
+                    if (typeof fsFallbackHudHost.matches === "function" && fsFallbackHudHost.matches(":popover-open") && typeof fsFallbackHudHost.hidePopover === "function") {
+                        fsFallbackHudHost.hidePopover();
+                    }
+                } catch (_) {}
+                try {
+                    fsFallbackHudHost.removeAttribute("popover");
+                } catch (_) {}
+            }
+            const themePreset = currentConfig.theme && currentConfig.theme !== "custom" && THEME_PRESETS[currentConfig.theme] ? THEME_PRESETS[currentConfig.theme] : null;
+            const activeCol = themePreset ? themePreset.activeColor : currentConfig.activeColor || THEME_PRESETS.monochrome.activeColor;
+            fsFallbackHudHost.style.setProperty("--omni-active-color", activeCol);
+            fsFallbackHudHost.style.setProperty("--omni-opacity", currentConfig.opacity !== undefined ? currentConfig.opacity : .9);
+            fsFallbackHudEl.classList.toggle("no-glow", currentConfig.glowEnabled === false);
+            fsFallbackHudEl.classList.remove("is-center-icon", "is-paused", "is-muted", "is-unmuted", "is-skip-hud", "is-skip-forward", "is-skip-backward");
+            fsFallbackHudEl.style.setProperty("--omni-hud-scale", "1");
+            fsFallbackHudEl.style.display = "";
+            fsFallbackHudEl.style.visibility = "";
+            fsFallbackHudEl.style.left = "50%";
+            fsFallbackHudEl.style.top = "24px";
+            const hudText = fsFallbackHudEl.querySelector(".hud-text");
+            if (hudText) hudText.textContent = hudLabel;
+            const fbIconSvg = fsFallbackHudEl.querySelector(".hud-icon-omni svg");
+            if (fbIconSvg) {
+                fbIconSvg.classList.remove("reverse", "is-landing");
+                if (options && options.spin && options.persistWhileHolding) {
+                    fbIconSvg.classList.add("is-spinning");
+                } else {
+                    fbIconSvg.classList.remove("is-spinning");
+                    if (options && options.spin) {
+                        fsFallbackHudAngle += options.reverse ? -120 : 120;
+                        fbIconSvg.style.transform = `rotate(${fsFallbackHudAngle}deg)`;
+                    }
+                }
+            }
+            fsFallbackHudEl.classList.add("active");
+            if (fsFallbackHudTimer) {
+                clearTimeout(fsFallbackHudTimer);
+                fsFallbackHudTimer = null;
+            }
+            if (fsFallbackHudPopoverTimer) {
+                clearTimeout(fsFallbackHudPopoverTimer);
+                fsFallbackHudPopoverTimer = null;
+            }
+            if (!(options && options.persistWhileHolding)) {
+                fsFallbackHudTimer = setTimeout(() => {
+                    if (fsFallbackHudEl) fsFallbackHudEl.classList.remove("active");
+                    fsFallbackHudTimer = null;
+                    fsFallbackHudPopoverTimer = setTimeout(() => {
+                        fsFallbackHudPopoverTimer = null;
+                        if (fsFallbackHudEl && !fsFallbackHudEl.classList.contains("active") && fsFallbackHudHost && fsFallbackHudHost.hasAttribute("popover")) {
+                            try {
+                                if (typeof fsFallbackHudHost.matches === "function" && fsFallbackHudHost.matches(":popover-open") && typeof fsFallbackHudHost.hidePopover === "function") {
+                                    fsFallbackHudHost.hidePopover();
+                                }
+                            } catch (_) {}
+                        }
+                    }, 280);
+                }, 1400);
+            }
+        } catch (_) {}
+    }
+    function showGlobalActionHUD(hudLabel, preferredCtrl = null, options = null) {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
+        const inFullscreen = Boolean(fsEl || typeof isAnyFullscreenActive === "function" && isAnyFullscreenActive());
+        if (inFullscreen) {
+            const staleToast = document.getElementById("gvc-global-action-toast");
+            if (staleToast) {
+                try {
+                    staleToast.remove();
+                } catch (_) {}
+            }
+            const isCtrlInFs = c => Boolean(c && c.video && c.video.isConnected && typeof c.showHUD === "function" && (!c._isAmbientClone || c._isPageFullscreen) && (c._isPageFullscreen || c.video.classList && c.video.classList.contains("gvc-page-fullscreen-video") || fsEl && typeof isVideoInFullscreen === "function" && isVideoInFullscreen(c.video, fsEl)));
+            let fsCtrl = null;
+            if (isCtrlInFs(preferredCtrl)) {
+                fsCtrl = preferredCtrl;
+            } else {
+                const activeTarget = typeof getActiveTargetController === "function" ? getActiveTargetController() : null;
+                if (isCtrlInFs(activeTarget)) {
+                    fsCtrl = activeTarget;
+                } else if (isCtrlInFs(activeHoveredCtrl)) {
+                    fsCtrl = activeHoveredCtrl;
+                } else {
+                    for (const ctrl of activeControllers.values()) {
+                        if (isCtrlInFs(ctrl)) {
+                            fsCtrl = ctrl;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (fsCtrl) {
+                hideFullscreenFallbackHUD();
+                if (typeof fsCtrl.attachHost === "function") {
+                    fsCtrl.attachHost();
+                }
+                const shouldSpin = Boolean(options && options.spin);
+                const isReverseSpin = Boolean(options && options.reverse);
+                fsCtrl.showHUD(hudLabel, isReverseSpin, !shouldSpin);
+                if (options && options.persistWhileHolding && fsCtrl.hudTimer) {
+                    clearTimeout(fsCtrl.hudTimer);
+                    fsCtrl.hudTimer = null;
+                }
+            } else {
+                showFullscreenFallbackHUD(hudLabel, fsEl, options);
+            }
         } else if (currentConfig.showHotkeyHUD !== false && document.body) {
+            hideFullscreenFallbackHUD();
             try {
                 const themePreset = currentConfig.theme && currentConfig.theme !== "custom" && THEME_PRESETS[currentConfig.theme] ? THEME_PRESETS[currentConfig.theme] : null;
                 const btnBg = themePreset ? themePreset.buttonBgColor : currentConfig.buttonBgColor || "#181926";
@@ -2267,7 +2480,10 @@
         const nowActive = !nextPaused;
         applyTabPauseState(nextPaused);
         syncTabPauseState(nextPaused);
-        showGlobalActionHUD(nowActive ? "Extension Activated" : "Extension Deactivated", initiatingCtrl);
+        showGlobalActionHUD(nowActive ? "Extension Activated" : "Extension Deactivated", initiatingCtrl, {
+            spin: true,
+            reverse: !nowActive
+        });
         return nowActive;
     }
     try {
@@ -7533,6 +7749,7 @@
         }
     }
     function toggleGlobalControlsBar(initiatingCtrl = null) {
+        if (!activeControllers || activeControllers.size === 0) return;
         const activeCtrl = initiatingCtrl || (typeof targetController !== "undefined" && targetController && targetController.container && targetController.container.isConnected ? targetController : null) || getActiveTargetController() || activeHoveredCtrl || lastHoveredCtrl;
         let currentIsActive = false;
         if (activeCtrl && activeCtrl.controlsBar) {
@@ -7558,8 +7775,11 @@
                 if (newState) {
                     ctrl.controlsBar.classList.remove("hidden");
                     ctrl.controlsBar.classList.remove("hover-hidden");
+                    if (typeof ctrl.invalidateFullscreenCache === "function") {
+                        ctrl.invalidateFullscreenCache();
+                    }
                     ctrl.updatePosition();
-                    ctrl.updateControlsBarState();
+                    ctrl.updateControlsBarState(true);
                     if (ctrl.controlsBar.style.display !== "none") {
                         anyBarVisibleOnScreen = true;
                     }
@@ -7582,7 +7802,10 @@
             }
         });
         if (!anyBarVisibleOnScreen) {
-            showGlobalActionHUD(newState ? "Progress Bar: ON" : "Progress Bar: OFF", activeCtrl);
+            showGlobalActionHUD(newState ? "Progress Bar: ON" : "Progress Bar: OFF", activeCtrl, {
+                spin: true,
+                reverse: !newState
+            });
         }
     }
     function restoreControlsVisibility(targetCtrl = null) {
@@ -8725,7 +8948,10 @@
                 const hudTimer = setTimeout(() => {
                     if (reactivateKeyHoldState && !reactivateKeyHoldState.triggered) {
                         reactivateKeyHoldState.hudShown = true;
-                        showGlobalActionHUD(`Hold to Reactivate (${holdToReactivate}s)...`, targetController);
+                        showGlobalActionHUD(`Hold to Reactivate (${holdToReactivate}s)...`, targetController, {
+                            spin: true,
+                            persistWhileHolding: true
+                        });
                     }
                 }, 200);
                 const timer = setTimeout(() => {
@@ -8734,7 +8960,9 @@
                         if (isDomainExcluded()) return;
                         applyTabPauseState(false);
                         syncTabPauseState(false);
-                        showGlobalActionHUD("Extension Reactivated", targetController);
+                        showGlobalActionHUD("Extension Reactivated", targetController, {
+                            spin: true
+                        });
                     }
                 }, holdToReactivate * 1e3);
                 reactivateKeyHoldState = {
@@ -8757,14 +8985,19 @@
                 if (e.repeat) return;
                 applyTabPauseState(true);
                 syncTabPauseState(true);
-                showGlobalActionHUD(`Extension Deactivated (${delay}s)`, targetController);
+                showGlobalActionHUD(`Extension Deactivated (${delay}s)`, targetController, {
+                    spin: true,
+                    reverse: true
+                });
                 autoReactivateEndTime = Date.now() + delay * 1e3;
                 autoReactivateTimer = setTimeout(() => {
                     autoReactivateTimer = null;
                     autoReactivateEndTime = 0;
                     applyTabPauseState(false);
                     syncTabPauseState(false);
-                    showGlobalActionHUD("Extension Reactivated");
+                    showGlobalActionHUD("Extension Reactivated", null, {
+                        spin: true
+                    });
                 }, delay * 1e3);
                 return;
             }
@@ -8791,7 +9024,10 @@
                     });
                 }
             } catch (err) {}
-            showGlobalActionHUD(isMuteAll ? "Muted All Videos" : currentConfig.pauseAllIncludeAudio === true ? "Paused All Media" : "Paused All Videos");
+            showGlobalActionHUD(isMuteAll ? "Muted All Videos" : currentConfig.pauseAllIncludeAudio === true ? "Paused All Media" : "Paused All Videos", null, {
+                spin: true,
+                reverse: true
+            });
             return;
         }
         if (e.repeat) {
@@ -8929,18 +9165,12 @@
                 }
                 return;
             }
-            if (action === "toggleVideoControls") {
-                stopShortcutEvent(e);
-                activeInterceptedKeys.add(code);
-                if (e.repeat) return;
-                toggleGlobalControlsBar();
-                return;
-            }
             if (action && !isInteractiveInputElement(e)) {
                 const targetIframe = findTargetVideoIframe();
                 if (targetIframe && targetIframe.contentWindow) {
                     stopShortcutEvent(e);
                     activeInterceptedKeys.add(code);
+                    if (action === "toggleVideoControls" && e.repeat) return;
                     const token = iframeTokens.get(targetIframe) || "";
                     const targetOrigin = getIframeTargetOrigin(targetIframe);
                     try {
@@ -9675,6 +9905,58 @@
             buildHudContents(topHUDEl);
             topHUDShadow.appendChild(topHUDEl);
             (document.body || document.documentElement).appendChild(topHUDHost);
+        }
+        const activeFsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
+        if (activeFsEl) {
+            const nonContainerTags = new Set([ "VIDEO", "IFRAME", "OBJECT", "EMBED", "CANVAS", "IMG", "SVG" ]);
+            let mountParent = document.body || document.documentElement;
+            let useTopLayer = false;
+            if (activeFsEl.shadowRoot && activeFsEl.shadowRoot.mode === "open") {
+                mountParent = activeFsEl.shadowRoot;
+                ensureGlobalOmniHostStyle(mountParent);
+            } else if (activeFsEl === document.documentElement && document.body) {
+                mountParent = document.body;
+            } else if (activeFsEl.tagName && nonContainerTags.has(activeFsEl.tagName.toUpperCase())) {
+                mountParent = document.body || document.documentElement;
+                useTopLayer = true;
+            } else {
+                mountParent = activeFsEl;
+            }
+            if (mountParent && topHUDHost.parentNode !== mountParent) {
+                mountParent.appendChild(topHUDHost);
+            }
+            if (useTopLayer && typeof topHUDHost.showPopover === "function") {
+                try {
+                    if (!topHUDHost.hasAttribute("popover")) topHUDHost.setAttribute("popover", "manual");
+                    if (!(typeof topHUDHost.matches === "function" && topHUDHost.matches(":popover-open"))) {
+                        topHUDHost.showPopover();
+                    }
+                } catch (_) {}
+            } else if (topHUDHost.hasAttribute("popover")) {
+                try {
+                    if (typeof topHUDHost.matches === "function" && topHUDHost.matches(":popover-open") && typeof topHUDHost.hidePopover === "function") {
+                        topHUDHost.hidePopover();
+                    }
+                } catch (_) {}
+                try {
+                    topHUDHost.removeAttribute("popover");
+                } catch (_) {}
+            }
+        } else {
+            const defParent = document.body || document.documentElement;
+            if (defParent && topHUDHost.parentNode !== defParent) {
+                defParent.appendChild(topHUDHost);
+            }
+            if (topHUDHost.hasAttribute("popover")) {
+                try {
+                    if (typeof topHUDHost.matches === "function" && topHUDHost.matches(":popover-open") && typeof topHUDHost.hidePopover === "function") {
+                        topHUDHost.hidePopover();
+                    }
+                } catch (_) {}
+                try {
+                    topHUDHost.removeAttribute("popover");
+                } catch (_) {}
+            }
         }
         const theme = THEME_PRESETS[currentConfig.theme] || THEME_PRESETS.monochrome;
         topHUDHost.removeAttribute("data-theme");
