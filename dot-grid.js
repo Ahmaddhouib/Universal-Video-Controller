@@ -2,7 +2,8 @@
     if (typeof document === "undefined" || typeof window === "undefined") return;
     if (document.getElementById("gvcDotGridCanvas")) return;
     const isPopup = !!document.querySelector(".popup-container") || window.innerWidth <= 420;
-    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotionQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    let reducedMotion = !!(reducedMotionQuery && reducedMotionQuery.matches);
     const CFG = isPopup ? {
         spacing: 13,
         baseRadius: 1.15,
@@ -358,6 +359,31 @@
         attributes: true,
         attributeFilter: [ "style", "data-theme", "class" ]
     });
+    if (reducedMotionQuery) {
+        const onReducedMotionChange = e => {
+            reducedMotion = !!e.matches;
+            if (reducedMotion) {
+                pointer.active = false;
+                roguePointer.active = false;
+                roguePointer.angry = false;
+                shockwaves.length = 0;
+                for (let i = 0; i < dots.length; i++) {
+                    const d = dots[i];
+                    d.ox = 0;
+                    d.oy = 0;
+                    d.vx = 0;
+                    d.vy = 0;
+                    d.glow = 0;
+                }
+            }
+            scheduleFrame();
+        };
+        if (typeof reducedMotionQuery.addEventListener === "function") {
+            reducedMotionQuery.addEventListener("change", onReducedMotionChange);
+        } else if (typeof reducedMotionQuery.addListener === "function") {
+            reducedMotionQuery.addListener(onReducedMotionChange);
+        }
+    }
     readThemeColors();
     buildGrid();
     scheduleFrame();

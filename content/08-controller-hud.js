@@ -9,7 +9,7 @@
                 const hudActive = !!(this.hud && this.hud.classList.contains("active"));
                 const auxActive = !!(this.auxHud && this.auxHud.classList.contains("active"));
                 if (!hudActive && !auxActive) return;
-                const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                 const isFs = !!(isVideoInFullscreen(this.video, fsEl) || this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video"));
                 let cbRect = precomputedFsRect || null;
                 if (!cbRect) {
@@ -183,6 +183,7 @@
                 this._skipHudDir = 0;
                 this._skipHudMode = "";
                 this._skipHudExpireAt = 0;
+                this._pinnedHoldHudText = null;
                 if (this.hud) {
                     this.hud.classList.remove("active");
                 }
@@ -198,17 +199,12 @@
             }
             showHUD(text, isReverse = false, stopSpin = false) {
                 if (ctx.currentConfig.showHotkeyHUD === false) {
-                    if (this.hud) {
-                        this.hud.classList.remove("active");
-                    }
-                    if (this.hudTimer) {
-                        clearTimeout(this.hudTimer);
-                        this.hudTimer = null;
-                    }
+                    this.hideHUD();
                     return;
                 }
                 if (window !== window.top && !document.fullscreenElement && !this._isPageFullscreen) {
                     if (window.innerWidth < 450 || window.innerHeight < 280) {
+                        this.hideHUD();
                         try {
                             if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage && frameSessionToken) {
                                 chrome.runtime.sendMessage({
@@ -346,17 +342,31 @@
                     clearTimeout(this._hudFadeTimer);
                     this._hudFadeTimer = null;
                 }
-                const keepOnHold = !isCenterIconOnly && ctx.currentConfig.persistentSpeedBoostHUD !== false && isSpeedBoostHoldActive(this);
+                const isSpeedHoldForThis = !!(ctx.spaceHoldState && ctx.spaceHoldState.isHolding2x && ctx.spaceHoldState.controller === this || ctx.superSpeedHoldState && ctx.superSpeedHoldState.isHolding && ctx.superSpeedHoldState.controller === this || ctx.favoriteSpeedHoldState && ctx.favoriteSpeedHoldState.isHolding && ctx.favoriteSpeedHoldState.controller === this || ctx.clickHoldState && ctx.clickHoldState.isHolding && ctx.clickHoldState.controller === this);
+                const isSpeedHudText = typeof text === "string" && (/^(?:Hold Speed|Speed Preset [12]|Speed)\s*:/i.test(text) || /^\d+(?:\.\d+)?x$/i.test(text.trim()));
+                const keepOnHold = !isCenterIconOnly && isSpeedHudText && ctx.currentConfig.persistentSpeedBoostHUD !== false && isSpeedHoldForThis;
+                if (keepOnHold) {
+                    this._pinnedHoldHudText = text;
+                } else if (!isSpeedHoldForThis) {
+                    this._pinnedHoldHudText = null;
+                }
                 if (!keepOnHold) {
                     const hudDurationMs = isCenterIconOnly ? 480 : 1400;
                     this.hudTimer = setTimeout(() => {
+                        this.hudTimer = null;
+                        const stillHoldingSpeed = !!(ctx.spaceHoldState && ctx.spaceHoldState.isHolding2x && ctx.spaceHoldState.controller === this || ctx.superSpeedHoldState && ctx.superSpeedHoldState.isHolding && ctx.superSpeedHoldState.controller === this || ctx.favoriteSpeedHoldState && ctx.favoriteSpeedHoldState.isHolding && ctx.favoriteSpeedHoldState.controller === this || ctx.clickHoldState && ctx.clickHoldState.isHolding && ctx.clickHoldState.controller === this);
+                        if (stillHoldingSpeed && ctx.currentConfig.persistentSpeedBoostHUD !== false && this._pinnedHoldHudText) {
+                            this.showHUD(this._pinnedHoldHudText, false, false);
+                            return;
+                        }
+                        this._pinnedHoldHudText = null;
                         this.hud.classList.remove("active");
                         this._hudFadeTimer = setTimeout(() => {
                             if (!this.hud.classList.contains("active")) {
                                 const isStillHolding = typeof isAnyHoldActive === "function" && isAnyHoldActive();
                                 if (!isStillHolding && iconSvg) {
                                     iconSvg.classList.remove("is-spinning", "reverse");
-                                    if (!isPaused && this._hudAngle && this._hudAngle > 720) {
+                                    if (!isPaused && this._hudAngle && Math.abs(this._hudAngle) > 720) {
                                         iconSvg.style.transition = "none";
                                         this._hudAngle = (this._hudAngle % 360 + 360) % 360;
                                         iconSvg.style.transform = `rotate(${this._hudAngle}deg)`;

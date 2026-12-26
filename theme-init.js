@@ -21,7 +21,10 @@
             return "rgba(56, 189, 248, " + alpha + ")";
         }
         function setAccentCssVarsEarly(activeCol, stateCol) {
-            if (!activeCol) return;
+            const hexRe = /^#[0-9a-f]{3,8}$/i;
+            if (typeof activeCol !== "string" || !hexRe.test(activeCol.trim())) return;
+            activeCol = activeCol.trim();
+            stateCol = typeof stateCol === "string" && hexRe.test(stateCol.trim()) ? stateCol.trim() : "";
             document.documentElement.style.setProperty("--accent-cyan", activeCol);
             {
                 const isLightEarly = document.documentElement.getAttribute("data-theme") === "light";

@@ -2,12 +2,14 @@
     "use strict";
     if (window.__GVC_BG_PLAY_INJECTED__) return;
     window.__GVC_BG_PLAY_INJECTED__ = true;
-    let isEnabled = true;
+    let isEnabled = false;
     let lastUserGesture = 0;
-    const onGesture = () => {
+    const GESTURE_EVENTS = [ "pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "click", "dblclick", "touchstart", "touchend" ];
+    const onGesture = e => {
+        if (e && e.isTrusted === false) return;
         lastUserGesture = Date.now();
     };
-    [ "pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "click", "dblclick", "touchstart", "touchend" ].forEach(evt => {
+    GESTURE_EVENTS.forEach(evt => {
         window.addEventListener(evt, onGesture, {
             capture: true,
             passive: true
@@ -27,6 +29,13 @@
             lastUserGesture = Date.now();
             lastMediaSessionAction = Date.now();
             isMediaSessionHandling = true;
+            try {
+                if (bgPlayPort) {
+                    bgPlayPort.postMessage({
+                        type: "gvc-media-session-pause"
+                    });
+                }
+            } catch (_) {}
             try {
                 return handler.apply(this, args);
             } finally {
@@ -59,7 +68,7 @@
         } catch (e) {}
     }
     const targetOrigin = window.location && window.location.origin && window.location.origin !== "null" ? window.location.origin : "*";
-    const handshakeNonce = (() => {
+    const makeHandshakeNonce = () => {
         try {
             const buf = new Uint32Array(4);
             crypto.getRandomValues(buf);
@@ -67,7 +76,8 @@
         } catch (_) {
             return String(Math.random()).slice(2) + "-" + String(Date.now());
         }
-    })();
+    };
+    let handshakeNonce = makeHandshakeNonce();
     let bgPlayPort = null;
     const clearNonceAttr = () => {
         try {
@@ -81,6 +91,7 @@
         try {
             if (document.documentElement && document.documentElement.dataset) {
                 document.documentElement.dataset.gvcBgNonce = handshakeNonce;
+                Promise.resolve().then(clearNonceAttr);
             }
         } catch (_) {}
     };
@@ -98,11 +109,76 @@
             bgPlayPort = e.ports[0];
             bgPlayPort.onmessage = msgEvt => {
                 if (!msgEvt || !msgEvt.data) return;
+                if (msgEvt.data.type === "gvc-teardown") {
+                    isEnabled = false;
+                    try {
+                        bgPlayPort.close();
+                    } catch (_) {}
+                    bgPlayPort = null;
+                    clearNonceAttr();
+                    window.removeEventListener("__gvc_bg_req__", onNonceReq, true);
+                    window.removeEventListener("message", initHandler, true);
+                    GESTURE_EVENTS.forEach(evt => {
+                        try {
+                            window.removeEventListener(evt, onGesture, {
+                                capture: true
+                            });
+                        } catch (_) {}
+                        try {
+                            if (document) document.removeEventListener(evt, onGesture, {
+                                capture: true
+                            });
+                        } catch (_) {}
+                    });
+                    try {
+                        window.removeEventListener("visibilitychange", suppressVisibilityEvent, true);
+                    } catch (_) {}
+                    try {
+                        document.removeEventListener("visibilitychange", suppressVisibilityEvent, true);
+                    } catch (_) {}
+                    try {
+                        window.removeEventListener("webkitvisibilitychange", suppressVisibilityEvent, true);
+                    } catch (_) {}
+                    try {
+                        document.removeEventListener("webkitvisibilitychange", suppressVisibilityEvent, true);
+                    } catch (_) {}
+                    try {
+                        window.removeEventListener("blur", onBlurSuppress, true);
+                    } catch (_) {}
+                    try {
+                        if (nativeVisibilityStateDesc) Object.defineProperty(Document.prototype, "visibilityState", nativeVisibilityStateDesc);
+                        delete document.visibilityState;
+                    } catch (_) {}
+                    try {
+                        if (nativeHiddenDesc) Object.defineProperty(Document.prototype, "hidden", nativeHiddenDesc);
+                        delete document.hidden;
+                    } catch (_) {}
+                    try {
+                        if (origHasFocus) Document.prototype.hasFocus = origHasFocus;
+                    } catch (_) {}
+                    try {
+                        if (origPause) HTMLMediaElement.prototype.pause = origPause;
+                    } catch (_) {}
+                    try {
+                        if (origPlay) HTMLMediaElement.prototype.play = origPlay;
+                    } catch (_) {}
+                    try {
+                        delete window.__GVC_BG_PLAY_INJECTED__;
+                    } catch (_) {
+                        window.__GVC_BG_PLAY_INJECTED__ = false;
+                    }
+                    return;
+                }
                 if (typeof msgEvt.data.enabled === "boolean") {
                     isEnabled = msgEvt.data.enabled;
                 }
                 if (msgEvt.data.type === "user-gesture") {
                     lastUserGesture = Date.now();
+                }
+                if (msgEvt.data.type === "pause-all-audio") {
+                    pauseAllTrackedAudio();
+                } else if (msgEvt.data.type === "mute-all-audio") {
+                    muteAllTrackedAudio();
                 }
             };
             try {
@@ -183,7 +259,6 @@
     const suppressVisibilityEvent = e => {
         if (!isEnabled) return;
         try {
-            window.dispatchEvent(new CustomEvent("__gvc_bg_blur__"));
             if (bgPlayPort) {
                 bgPlayPort.postMessage({
                     type: "gvc-cleanup-hold-states",
@@ -198,11 +273,19 @@
     document.addEventListener("visibilitychange", suppressVisibilityEvent, true);
     window.addEventListener("webkitvisibilitychange", suppressVisibilityEvent, true);
     document.addEventListener("webkitvisibilitychange", suppressVisibilityEvent, true);
-    window.addEventListener("blur", e => {
+    let lastWindowBlurAt = 0;
+    const isInChildFrame = (() => {
+        try {
+            return window !== window.top;
+        } catch (_) {
+            return true;
+        }
+    })();
+    const onBlurSuppress = e => {
         if (!isEnabled) return;
         if (e.target === window || e.target === document) {
+            lastWindowBlurAt = Date.now();
             try {
-                window.dispatchEvent(new CustomEvent("__gvc_bg_blur__"));
                 if (bgPlayPort) {
                     bgPlayPort.postMessage({
                         type: "gvc-cleanup-hold-states",
@@ -212,7 +295,8 @@
             } catch (_) {}
             e.stopImmediatePropagation();
         }
-    }, true);
+    };
+    window.addEventListener("blur", onBlurSuppress, true);
     const checkMediaState = media => {
         try {
             const isPiP = document.pictureInPictureElement === media || media && media.webkitPresentationMode === "picture-in-picture";
@@ -246,7 +330,8 @@
                     } catch (_) {}
                     return origPause.apply(this, args);
                 }
-                if (isActuallyHidden || isActuallyUnfocused) {
+                const isRecentTopBlur = !isInChildFrame && isActuallyUnfocused && Date.now() - lastWindowBlurAt < 1500;
+                if (isActuallyHidden || isRecentTopBlur) {
                     return;
                 }
             }
@@ -282,43 +367,41 @@
             return origPlay.apply(this, args);
         };
     } catch (e) {}
-    try {
-        window.addEventListener("__gvc_pause_all_audio__", () => {
-            try {
-                for (const entry of Array.from(trackedAudioRefs)) {
-                    const el = typeof WeakRef === "function" && entry instanceof WeakRef ? entry.deref() : entry;
-                    if (!el) {
-                        trackedAudioRefs.delete(entry);
-                        continue;
-                    }
-                    if (!el.paused) {
-                        try {
-                            el.__gvc_bypass_pause = true;
-                            origPause.call(el);
-                        } catch (_) {} finally {
-                            try {
-                                if (el.__gvc_bypass_pause) delete el.__gvc_bypass_pause;
-                            } catch (_) {}
-                        }
-                    }
+    function pauseAllTrackedAudio() {
+        try {
+            for (const entry of Array.from(trackedAudioRefs)) {
+                const el = typeof WeakRef === "function" && entry instanceof WeakRef ? entry.deref() : entry;
+                if (!el) {
+                    trackedAudioRefs.delete(entry);
+                    continue;
                 }
-            } catch (_) {}
-        });
-        window.addEventListener("__gvc_mute_all_audio__", () => {
-            try {
-                for (const entry of Array.from(trackedAudioRefs)) {
-                    const el = typeof WeakRef === "function" && entry instanceof WeakRef ? entry.deref() : entry;
-                    if (!el) {
-                        trackedAudioRefs.delete(entry);
-                        continue;
-                    }
-                    if (!el.muted) {
+                if (!el.paused) {
+                    try {
+                        el.__gvc_bypass_pause = true;
+                        origPause.call(el);
+                    } catch (_) {} finally {
                         try {
-                            el.muted = true;
+                            if (el.__gvc_bypass_pause) delete el.__gvc_bypass_pause;
                         } catch (_) {}
                     }
                 }
-            } catch (_) {}
-        });
-    } catch (_) {}
+            }
+        } catch (_) {}
+    }
+    function muteAllTrackedAudio() {
+        try {
+            for (const entry of Array.from(trackedAudioRefs)) {
+                const el = typeof WeakRef === "function" && entry instanceof WeakRef ? entry.deref() : entry;
+                if (!el) {
+                    trackedAudioRefs.delete(entry);
+                    continue;
+                }
+                if (!el.muted) {
+                    try {
+                        el.muted = true;
+                    } catch (_) {}
+                }
+            }
+        } catch (_) {}
+    }
 })();

@@ -1,7 +1,7 @@
 (() => {
     if (window.__omniVideoControlLoaded) return;
     window.__omniVideoControlLoaded = true;
-    const {THEME_PRESETS: THEME_PRESETS, DEFAULT_CONFIG: DEFAULT_CONFIG, ALLOWED_CROSS_FRAME_ACTIONS: ALLOWED_CROSS_FRAME_ACTIONS, GVC_SUBTITLE_SELECTOR: GVC_SUBTITLE_SELECTOR, LAYOUT_PRESETS: LAYOUT_PRESETS, CYRILLIC_KEY_LABELS: CYRILLIC_KEY_LABELS, ARABIC_KEY_LABELS: ARABIC_KEY_LABELS, BLOCKED_PROTOTYPE_KEYS: BLOCKED_PROTOTYPE_KEYS, EXTRA_FILTER_SPECS: EXTRA_FILTER_SPECS, EXTRA_FILTER_MAP: EXTRA_FILTER_MAP, ICONS: ICONS, setSvgIcon: setSvgIcon, buildHudContents: buildHudContents, OMNI_CSS: OMNI_CSS, ensureGlobalOmniHostStyle: ensureGlobalOmniHostStyle, ensurePageFullscreenStyles: ensurePageFullscreenStyles, ensureCursorHideStyle: ensureCursorHideStyle, activeControllers: activeControllers, findAllIframes: findAllIframes, formatSpeedHUD: formatSpeedHUD, findPlayerContainerForSubtitles: findPlayerContainerForSubtitles, findSubtitleContainersInRoot: findSubtitleContainersInRoot, isIpAddress: isIpAddress, getRootDomain: getRootDomain, isVideoInFullscreen: isVideoInFullscreen, getUntransformedVideoRect: getUntransformedVideoRect, getVisibleVideoRect: getVisibleVideoRect, isAmbientOrDecorativeVideo: isAmbientOrDecorativeVideo, isElementAssociatedWithVideo: isElementAssociatedWithVideo, isNodeInsideOurOverlay: isNodeInsideOurOverlay, isInteractiveInputElement: isInteractiveInputElement, getViewportIntersectionArea: getViewportIntersectionArea, stopShortcutEvent: stopShortcutEvent, findScrollableAncestor: findScrollableAncestor, isShortFormPlatform: isShortFormPlatform, tryClickPlatformNavButton: tryClickPlatformNavButton, isSpaceKey: isSpaceKey, audioGraphMap: audioGraphMap, getSharedAudioContext: getSharedAudioContext, getOrCreateAudioGraph: getOrCreateAudioGraph, cleanupAudioGraph: cleanupAudioGraph, closeSharedAudioContext: closeSharedAudioContext, hasUserGesture: hasUserGesture, onPageUserGesture: onPageUserGesture, resumeAudioGraph: resumeAudioGraph, ensureCinemaBackdrop: ensureCinemaBackdrop, scheduleCinemaBackdropUpdate: scheduleCinemaBackdropUpdate, attachCinemaTracking: attachCinemaTracking, detachCinemaTracking: detachCinemaTracking, hideCinemaBackdrop: hideCinemaBackdrop, destroyCinemaBackdrop: destroyCinemaBackdrop, updateCinemaBackdrop: updateCinemaBackdrop, getActiveCinemaCtrl: getActiveCinemaCtrl, setActiveCinemaCtrl: setActiveCinemaCtrl} = globalThis.__GVC__;
+    const {THEME_PRESETS: THEME_PRESETS, DEFAULT_CONFIG: DEFAULT_CONFIG, ALLOWED_CROSS_FRAME_ACTIONS: ALLOWED_CROSS_FRAME_ACTIONS, GVC_SUBTITLE_SELECTOR: GVC_SUBTITLE_SELECTOR, LAYOUT_PRESETS: LAYOUT_PRESETS, CYRILLIC_KEY_LABELS: CYRILLIC_KEY_LABELS, ARABIC_KEY_LABELS: ARABIC_KEY_LABELS, BLOCKED_PROTOTYPE_KEYS: BLOCKED_PROTOTYPE_KEYS, EXTRA_FILTER_SPECS: EXTRA_FILTER_SPECS, EXTRA_FILTER_MAP: EXTRA_FILTER_MAP, ICONS: ICONS, setSvgIcon: setSvgIcon, buildHudContents: buildHudContents, OMNI_CSS: OMNI_CSS, ensureGlobalOmniHostStyle: ensureGlobalOmniHostStyle, ensurePageFullscreenStyles: ensurePageFullscreenStyles, ensureCursorHideStyle: ensureCursorHideStyle, activeControllers: activeControllers, findAllIframes: findAllIframes, formatSpeedHUD: formatSpeedHUD, findPlayerContainerForSubtitles: findPlayerContainerForSubtitles, findSubtitleContainersInRoot: findSubtitleContainersInRoot, isIpAddress: isIpAddress, getRootDomain: getRootDomain, isVideoInFullscreen: isVideoInFullscreen, getUntransformedVideoRect: getUntransformedVideoRect, getVisibleVideoRect: getVisibleVideoRect, isAmbientOrDecorativeVideo: isAmbientOrDecorativeVideo, isElementAssociatedWithVideo: isElementAssociatedWithVideo, isNodeInsideOurOverlay: isNodeInsideOurOverlay, isInteractiveInputElement: isInteractiveInputElement, getViewportIntersectionArea: getViewportIntersectionArea, stopShortcutEvent: stopShortcutEvent, findScrollableAncestor: findScrollableAncestor, isShortFormPlatform: isShortFormPlatform, tryClickPlatformNavButton: tryClickPlatformNavButton, isSpaceKey: isSpaceKey, audioGraphMap: audioGraphMap, getOrCreateAudioGraph: getOrCreateAudioGraph, cleanupAudioGraph: cleanupAudioGraph, closeSharedAudioContext: closeSharedAudioContext, onPageUserGesture: onPageUserGesture, resumeAudioGraph: resumeAudioGraph, destroyCinemaBackdrop: destroyCinemaBackdrop, updateCinemaBackdrop: updateCinemaBackdrop, getActiveCinemaCtrl: getActiveCinemaCtrl} = globalThis.__GVC__;
     let currentConfig = Object.assign({}, DEFAULT_CONFIG);
     let cachedSyncConfig = null;
     let cachedLocalConfig = null;
@@ -10,40 +10,45 @@
     let bgPlayRetryTimer = null;
     let bgPlayRetryAttempts = 0;
     const MAX_BG_PLAY_RETRIES = 25;
-    let lastSyncedBgPlayEnabled = true;
+    let lastSyncedBgPlayEnabled = false;
     let bgPlayHandshakeNonce = null;
+    let bgPlayInitSent = false;
+    let bgPlayInitSentAt = 0;
     const bgPlayTargetOrigin = window.location && window.location.origin && window.location.origin !== "null" ? window.location.origin : "*";
-    function initBgPlayConnection() {
-        if (bgPlayConnected) return;
-        try {
-            if (typeof MessageChannel === "undefined") return;
-            if (bgPlayChannel && bgPlayChannel.port1) {
-                try {
-                    bgPlayChannel.port1.close();
-                } catch (_) {}
+    function handleBgPlayPortMessage(msgEvt) {
+        if (!msgEvt || !msgEvt.data) return;
+        if (msgEvt.data.type === "GVC_BG_PLAY_ACK") {
+            bgPlayConnected = true;
+            if (bgPlayRetryTimer) {
+                clearInterval(bgPlayRetryTimer);
+                bgPlayRetryTimer = null;
             }
-            const channel = new MessageChannel;
-            bgPlayChannel = channel;
-            channel.port1.onmessage = msgEvt => {
-                if (!msgEvt || !msgEvt.data) return;
-                if (msgEvt.data.type === "GVC_BG_PLAY_ACK") {
-                    bgPlayConnected = true;
-                    if (bgPlayRetryTimer) {
-                        clearInterval(bgPlayRetryTimer);
-                        bgPlayRetryTimer = null;
-                    }
-                    try {
-                        window.removeEventListener("message", onBgPlayReadyMessage, true);
-                    } catch (_) {}
-                    syncBackgroundPlayState(lastSyncedBgPlayEnabled);
-                } else if (msgEvt.data.type === "gvc-cleanup-hold-states") {
-                    if (typeof onWindowBlur === "function") {
-                        onWindowBlur();
-                    } else if (typeof releaseAllHoldStates === "function") {
-                        releaseAllHoldStates();
+            try {
+                window.removeEventListener("message", onBgPlayReadyMessage, true);
+            } catch (_) {}
+            syncBackgroundPlayState(lastSyncedBgPlayEnabled);
+        } else if (msgEvt.data.type === "gvc-cleanup-hold-states") {
+            if (typeof onWindowBlur === "function") {
+                onWindowBlur();
+            } else if (typeof releaseAllHoldStates === "function") {
+                releaseAllHoldStates();
+            }
+        } else if (msgEvt.data.type === "gvc-media-session-pause") {
+            lastUserInteractionTime = Date.now();
+            if (typeof activeControllers !== "undefined" && activeControllers) {
+                for (const ctrl of activeControllers.values()) {
+                    if (ctrl && ctrl._isPageFullscreen) {
+                        ctrl._userExplicitlyToggledPlay = true;
                     }
                 }
-            };
+            }
+        }
+    }
+    function initBgPlayConnection() {
+        if (bgPlayConnected) return;
+        if (bgPlayInitSent && Date.now() - bgPlayInitSentAt < 400) return;
+        try {
+            if (typeof MessageChannel === "undefined") return;
             if (!bgPlayHandshakeNonce) {
                 try {
                     window.dispatchEvent(new Event("__gvc_bg_req__"));
@@ -54,17 +59,54 @@
                 } catch (_) {}
             }
             if (!bgPlayHandshakeNonce) return;
+            if (bgPlayChannel && bgPlayChannel.port1) {
+                try {
+                    bgPlayChannel.port1.close();
+                } catch (_) {}
+            }
+            const channel = new MessageChannel;
+            bgPlayChannel = channel;
+            channel.port1.onmessage = handleBgPlayPortMessage;
             const initMsg = {
                 type: "GVC_BG_PLAY_INIT",
                 nonce: bgPlayHandshakeNonce
             };
+            bgPlayInitSent = true;
+            bgPlayInitSentAt = Date.now();
             window.postMessage(initMsg, bgPlayTargetOrigin, [ channel.port2 ]);
-        } catch (e) {}
+        } catch (e) {
+            bgPlayInitSent = false;
+        }
     }
     function startBgPlayHandshake() {
+        try {
+            const bridge = globalThis.__GVC_BG_BRIDGE__;
+            if (bridge && typeof bridge.adopt === "function") {
+                const adopted = bridge.adopt(handleBgPlayPortMessage);
+                if (adopted && adopted.channel) {
+                    bgPlayChannel = adopted.channel;
+                    if (adopted.connected) {
+                        bgPlayConnected = true;
+                        try {
+                            window.removeEventListener("message", onBgPlayReadyMessage, true);
+                        } catch (_) {}
+                        return;
+                    }
+                    bgPlayInitSent = true;
+                    bgPlayInitSentAt = Date.now();
+                }
+            }
+        } catch (_) {}
         initBgPlayConnection();
         if (!bgPlayConnected && !bgPlayRetryTimer) {
             bgPlayRetryTimer = setInterval(() => {
+                try {
+                    const bridge = globalThis.__GVC_BG_BRIDGE__;
+                    if (bridge && typeof bridge.isConnected === "function" && bridge.isConnected()) {
+                        bgPlayChannel = bridge.getChannel();
+                        bgPlayConnected = true;
+                    }
+                } catch (_) {}
                 if (bgPlayConnected || bgPlayRetryAttempts >= MAX_BG_PLAY_RETRIES) {
                     if (bgPlayRetryTimer) {
                         clearInterval(bgPlayRetryTimer);
@@ -87,6 +129,7 @@
         if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_READY") {
             if (!bgPlayConnected) {
                 bgPlayRetryAttempts = 0;
+                bgPlayInitSent = false;
                 initBgPlayConnection();
             }
         }
@@ -156,31 +199,7 @@
     let supportRestoreTimer = null;
     let activeHoveredCtrl = null;
     let lastHoveredCtrl = null;
-    let pageHasSeenVideo = false;
-    let pageVideoTrackUrl = window.location.href;
     let pointerMoveRaf = null;
-    function syncPageVideoRoute() {
-        const curHref = window.location.href;
-        if (curHref !== pageVideoTrackUrl) {
-            pageVideoTrackUrl = curHref;
-            pageHasSeenVideo = false;
-        }
-    }
-    function markPageHasVideo() {
-        syncPageVideoRoute();
-        pageHasSeenVideo = true;
-    }
-    function hasPageVideoContext() {
-        syncPageVideoRoute();
-        if (pageHasSeenVideo) return true;
-        for (const ctrl of activeControllers.values()) {
-            if (ctrl && ctrl.video && ctrl.video.isConnected && !ctrl._isAmbientClone) {
-                pageHasSeenVideo = true;
-                return true;
-            }
-        }
-        return false;
-    }
     const activeFollowRafs = new WeakMap;
     function cancelFollowVideo(ctrl) {
         if (!ctrl) return;
@@ -191,40 +210,52 @@
         }
     }
     let globalScrollRaf = null;
+    let transitionUpdateRaf = null;
     let scrollSettledTimer = null;
     let lastClientX = -1;
     let lastClientY = -1;
     const frameSessionToken = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
     const knownVideoIframes = new Set;
-    const iframeTokens = new WeakMap;
-    const iframeOrigins = new WeakMap;
+    const iframeFrameIds = new WeakMap;
+    const frameIdToIframe = new Map;
     let lastHoveredVideoIframe = null;
     let lastChildHoverPingAt = 0;
+    let lastParentBindAt = 0;
     function pruneDisconnectedVideoIframes() {
         for (const ifr of knownVideoIframes) {
             if (!ifr || !ifr.isConnected) knownVideoIframes.delete(ifr);
+        }
+        for (const [fid, ifr] of frameIdToIframe.entries()) {
+            if (!ifr || !ifr.isConnected) frameIdToIframe.delete(fid);
         }
         if (lastHoveredVideoIframe && (!lastHoveredVideoIframe.isConnected || !knownVideoIframes.has(lastHoveredVideoIframe))) {
             lastHoveredVideoIframe = null;
         }
     }
-    function getIframeTargetOrigin(iframe) {
-        if (!iframe) return "*";
-        const liveOrigin = iframeOrigins.get(iframe);
-        if (liveOrigin && (liveOrigin.startsWith("https://") || liveOrigin.startsWith("http://"))) {
-            return liveOrigin;
+    const forwardedShortcutTargets = new Map;
+    function forwardShortcutToChildIframe(targetIframe, payload) {
+        if (!targetIframe || !isExtensionValid()) return false;
+        const targetFrameId = iframeFrameIds.get(targetIframe);
+        if (typeof targetFrameId !== "number" || targetFrameId <= 0) return false;
+        if (payload && !payload.isKeyUp && typeof payload.code === "string" && payload.code) {
+            forwardedShortcutTargets.set(payload.code, targetIframe);
         }
         try {
-            if (iframe.src) {
-                const u = new URL(iframe.src, window.location.href);
-                if (u.protocol === "http:" || u.protocol === "https:") return u.origin;
-            }
-        } catch (_) {}
-        return "*";
+            chrome.runtime.sendMessage({
+                type: "relayForwardShortcut",
+                targetFrameId: targetFrameId,
+                ...payload
+            }, () => {
+                if (chrome.runtime && chrome.runtime.lastError) {}
+            });
+            return true;
+        } catch (_) {
+            return false;
+        }
     }
     function findTargetVideoIframe() {
         pruneDisconnectedVideoIframes();
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         if (fsEl && fsEl.tagName === "IFRAME") return fsEl;
         if (lastClientX >= 0 && lastClientY >= 0) {
             const el = document.elementFromPoint(lastClientX, lastClientY);
@@ -249,75 +280,116 @@
         return null;
     }
     let topFrameNativeFullscreen = false;
-    let tabC2PSecret = "";
-    let tabP2CSecret = "";
-    let tabSecretsLoaded = false;
-    try {
-        if (isExtensionValid() && chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
+    function makeOneTimeBindNonce() {
+        try {
+            if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+                return crypto.randomUUID();
+            }
+            if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+                const buf = new Uint32Array(4);
+                crypto.getRandomValues(buf);
+                return Array.from(buf, n => n.toString(36)).join("-");
+            }
+        } catch (_) {}
+        return Math.random().toString(36).slice(2) + "-" + Date.now().toString(36);
+    }
+    let isParentFrameBound = false;
+    let lastParentReadyBindAt = 0;
+    function requestParentFrameBind(hasVideo, opts) {
+        if (window === window.top || !isExtensionValid()) return;
+        const force = !!(opts && opts.force);
+        const isHover = !!(opts && opts.isHover);
+        const now = Date.now();
+        if (!force && !isHover && now - lastParentBindAt < 120) return;
+        lastParentBindAt = now;
+        const nonce = makeOneTimeBindNonce();
+        try {
             chrome.runtime.sendMessage({
-                type: "getTabFrameSecrets"
+                type: "registerChildFrameBind",
+                nonce: nonce,
+                hasVideo: !!hasVideo,
+                isHover: isHover
             }, res => {
                 if (chrome.runtime && chrome.runtime.lastError) return;
-                if (res && res.ok && typeof res.c2p === "string" && typeof res.p2c === "string") {
-                    tabC2PSecret = res.c2p;
-                    tabP2CSecret = res.p2c;
-                    tabSecretsLoaded = true;
-                    if (window !== window.top && (activeControllers.size > 0 || knownVideoIframes.size > 0)) {
-                        notifyParentOfVideoPresence();
-                    }
+                if (!res || !res.ok) return;
+                const rawAncestor = window.location.ancestorOrigins && window.location.ancestorOrigins[0] || "";
+                const parentOrigin = rawAncestor && rawAncestor !== "null" ? rawAncestor : "*";
+                try {
+                    window.parent.postMessage({
+                        type: "gvc_child_bind",
+                        nonce: nonce
+                    }, parentOrigin);
+                } catch (_) {
+                    try {
+                        window.parent.postMessage({
+                            type: "gvc_child_bind",
+                            nonce: nonce
+                        }, "*");
+                    } catch (_2) {}
                 }
             });
-        }
-    } catch (_) {}
+        } catch (_) {}
+    }
+    if (window !== window.top) {
+        requestParentFrameBind(false);
+    }
     function notifyParentOfVideoPresence() {
-        if (window === window.top) return;
-        if (!tabSecretsLoaded || !tabC2PSecret) return;
+        if (window === window.top || !isExtensionValid()) return;
         try {
             pruneDisconnectedVideoIframes();
             const hasVideos = !isGloballyPaused && !isDomainExcluded() && (activeControllers.size > 0 || knownVideoIframes.size > 0);
-            const parentOrigin = window.location.ancestorOrigins && window.location.ancestorOrigins[0] ? window.location.ancestorOrigins[0] : "*";
-            window.parent.postMessage({
-                type: "gvc_child_frame_presence",
-                hasVideo: hasVideos,
-                c2p: tabC2PSecret,
-                token: frameSessionToken
-            }, parentOrigin);
+            chrome.runtime.sendMessage({
+                type: "relayChildPresence",
+                hasVideo: hasVideos
+            }, res => {
+                if (chrome.runtime && chrome.runtime.lastError) return;
+                if (res && res.bound) {
+                    isParentFrameBound = true;
+                } else {
+                    isParentFrameBound = false;
+                    requestParentFrameBind(hasVideos, {
+                        force: true
+                    });
+                }
+            });
         } catch (_) {}
     }
     function notifyParentOfHover() {
-        if (window === window.top) return;
-        if (!tabSecretsLoaded || !tabC2PSecret) return;
+        if (window === window.top || !isExtensionValid()) return;
         if (isGloballyPaused || isDomainExcluded()) return;
         const now = Date.now();
         if (now - lastChildHoverPingAt < 120) return;
         lastChildHoverPingAt = now;
         try {
-            const parentOrigin = window.location.ancestorOrigins && window.location.ancestorOrigins[0] ? window.location.ancestorOrigins[0] : "*";
-            window.parent.postMessage({
-                type: "gvc_child_frame_hover",
-                c2p: tabC2PSecret,
-                token: frameSessionToken
-            }, parentOrigin);
+            chrome.runtime.sendMessage({
+                type: "relayChildHover"
+            }, res => {
+                if (chrome.runtime && chrome.runtime.lastError) return;
+                if (res && res.bound) {
+                    isParentFrameBound = true;
+                } else {
+                    isParentFrameBound = false;
+                    requestParentFrameBind(activeControllers.size > 0 || knownVideoIframes.size > 0, {
+                        force: true,
+                        isHover: true
+                    });
+                }
+            });
         } catch (_) {}
     }
     function isExtensionOwnedPage() {
         try {
             if (typeof window !== "undefined" && window.__TEST_BENCH__) return true;
             if (typeof location !== "undefined") {
+                if (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getURL === "function") {
+                    const extUrl = chrome.runtime.getURL("");
+                    if (extUrl) {
+                        return location.href.startsWith(extUrl);
+                    }
+                }
                 const proto = location.protocol;
                 if (proto === "chrome-extension:" || proto === "moz-extension:") {
                     return true;
-                }
-                if (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getURL === "function") {
-                    const extUrl = chrome.runtime.getURL("");
-                    if (extUrl && location.href.startsWith(extUrl)) {
-                        return true;
-                    }
-                }
-                if (proto === "file:" && typeof location.pathname === "string" && (location.pathname.endsWith("/settings.html") || location.pathname.endsWith("/shortcuts.html"))) {
-                    if (document.title && document.title.includes("Universal Video Controller")) {
-                        return true;
-                    }
                 }
             }
         } catch (_) {}
@@ -411,7 +483,7 @@
                 } else {
                     ctrl._preDoubleTapBoostSpeed = cur;
                     ctrl.setSpeed(boostSpd, true, false, false);
-                    ctrl.showActualSpeedHUD("Speed Boost", boostSpd);
+                    ctrl.showActualSpeedHUD("Hold Speed", boostSpd);
                 }
             }
             return;
@@ -434,13 +506,20 @@
     let isGlobalPointerDown = false;
     let isGlobalKeyDown = false;
     let isGlobalKeyReverse = false;
+    function getBaseSpeedBeforeHold(ctrl, fallbackRate) {
+        if (spaceHoldState && spaceHoldState.controller === ctrl && typeof spaceHoldState.previousSpeed === "number") return spaceHoldState.previousSpeed;
+        if (superSpeedHoldState && superSpeedHoldState.controller === ctrl && typeof superSpeedHoldState.previousSpeed === "number") return superSpeedHoldState.previousSpeed;
+        if (favoriteSpeedHoldState && favoriteSpeedHoldState.controller === ctrl && typeof favoriteSpeedHoldState.previousSpeed === "number") return favoriteSpeedHoldState.previousSpeed;
+        if (clickHoldState && clickHoldState.controller === ctrl && typeof clickHoldState.previousSpeed === "number") return clickHoldState.previousSpeed;
+        return fallbackRate;
+    }
     function isHoldReversed() {
         return isGlobalKeyReverse;
     }
     function isAnyHoldActive() {
         return !!(isGlobalPointerDown || isGlobalKeyDown || spaceHoldState && spaceHoldState.isHolding2x || superSpeedHoldState && superSpeedHoldState.isHolding || favoriteSpeedHoldState && favoriteSpeedHoldState.isHolding || muteHoldState && muteHoldState.isHolding || clickHoldState && clickHoldState.isHolding || reactivateKeyHoldState && !reactivateKeyHoldState.triggered || frameHoldState && frameHoldState.interval);
     }
-    function isSpeedBoostHoldActive(ctrl) {
+    function isActualSpeedHoldActive(ctrl) {
         if (spaceHoldState && spaceHoldState.isHolding2x) {
             if (!ctrl || spaceHoldState.controller === ctrl) return true;
         }
@@ -450,11 +529,15 @@
         if (favoriteSpeedHoldState && favoriteSpeedHoldState.isHolding) {
             if (!ctrl || favoriteSpeedHoldState.controller === ctrl) return true;
         }
-        if (muteHoldState && muteHoldState.isHolding) {
-            if (!ctrl || muteHoldState.controller === ctrl) return true;
-        }
         if (clickHoldState && clickHoldState.isHolding) {
             if (!ctrl || clickHoldState.controller === ctrl) return true;
+        }
+        return false;
+    }
+    function isSpeedBoostHoldActive(ctrl) {
+        if (isActualSpeedHoldActive(ctrl)) return true;
+        if (muteHoldState && muteHoldState.isHolding) {
+            if (!ctrl || muteHoldState.controller === ctrl) return true;
         }
         return false;
     }
@@ -464,7 +547,7 @@
             ctrl._isHUDAtLimit = false;
             if (ctrl.hud && ctrl.hud.classList.contains("active") && !ctrl.hud.classList.contains("is-paused")) {
                 const svg = ctrl.hud.querySelector(".hud-icon-omni svg");
-                if (svg && svg.classList.contains("is-spinning")) {
+                if (svg && svg.classList.contains("is-spinning") && !isAnyHoldActive()) {
                     svg.classList.remove("is-spinning", "reverse");
                     if (ctrl._hudAngle !== undefined) {
                         svg.style.transform = `rotate(${ctrl._hudAngle}deg)`;
@@ -506,6 +589,17 @@
                 }, 1400);
             }
         }
+        const gToast = document.getElementById("gvc-global-action-toast");
+        if (gToast && !gToast._gvcHideTimer && !isAnyHoldActive()) {
+            gToast._gvcHideTimer = setTimeout(() => {
+                gToast.style.opacity = "0";
+                gToast._gvcRemoveTimer = setTimeout(() => {
+                    try {
+                        gToast.remove();
+                    } catch (_) {}
+                }, 220);
+            }, 400);
+        }
     }
     function isHoldClickActionActive() {
         const action = currentConfig.holdClickAction;
@@ -519,7 +613,7 @@
             return;
         }
         const hostname = (window.location.hostname || "").toLowerCase();
-        const isYouTube = hostname.includes("youtube.com") || hostname.includes("youtube-nocookie.com");
+        const isYouTube = hostname === "youtube.com" || hostname.endsWith(".youtube.com") || hostname === "youtube-nocookie.com" || hostname.endsWith(".youtube-nocookie.com");
         if (!isYouTube) return;
         if (document.getElementById("omni-yt-speedmaster-suppress-style")) return;
         try {
@@ -538,7 +632,7 @@
     function dismissYouTubeSpeedmaster() {
         if (isGloballyPaused || isDomainExcluded()) return;
         const hostname = (window.location.hostname || "").toLowerCase();
-        const isYouTube = hostname.includes("youtube.com") || hostname.includes("youtube-nocookie.com");
+        const isYouTube = hostname === "youtube.com" || hostname.endsWith(".youtube.com") || hostname === "youtube-nocookie.com" || hostname.endsWith(".youtube-nocookie.com");
         if (!isYouTube) return;
         try {
             ensureYouTubeSpeedmasterSuppressStyle();
@@ -645,7 +739,7 @@
             startTime: Date.now(),
             startX: e.clientX,
             startY: e.clientY,
-            previousSpeed: currentRate,
+            previousSpeed: getBaseSpeedBeforeHold(targetCtrl, currentRate),
             wasPaused: wasPaused,
             targetSpeed: targetSpeed,
             hudText: hudText,
@@ -679,8 +773,9 @@
             clickHoldState.isHolding = false;
             clickHoldState = null;
             onHoldStateReleased();
-            if (wasHolding && ctrl && ctrl.video && ctrl.video.isConnected) {
+            if (wasHolding && !isActualSpeedHoldActive(ctrl) && ctrl && ctrl.video && ctrl.video.isConnected) {
                 ctrl.setSpeed(prevSpeed, true, false, false);
+                const seqAfterRestore = ctrl._speedEditSeq || 0;
                 if (wasPaused) {
                     ctrl.video.pause();
                     ctrl.showHUD("Paused", false, true);
@@ -690,8 +785,10 @@
                 dismissYouTubeSpeedmaster();
                 setTimeout(() => {
                     if (ctrl && ctrl.video && ctrl.video.isConnected) {
-                        if (Math.abs(ctrl.video.playbackRate - prevSpeed) > .01) {
-                            ctrl.setSpeed(prevSpeed, true, false, false);
+                        if ((ctrl._speedEditSeq || 0) === seqAfterRestore && !isActualSpeedHoldActive(ctrl)) {
+                            if (Math.abs(ctrl.video.playbackRate - prevSpeed) > .01) {
+                                ctrl.setSpeed(prevSpeed, true, false, false);
+                            }
                         }
                         dismissYouTubeSpeedmaster();
                     }
@@ -772,7 +869,7 @@
             isGlobalPointerDown = false;
         }
         if (e.button !== undefined && e.button !== 0) return;
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         const isForcedFs = document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active");
         const isFs = isForcedFs || !!fsEl;
         if (isFs) {
@@ -829,7 +926,7 @@
             e.stopImmediatePropagation();
             return;
         }
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         const isForcedFs = document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active");
         const isFs = isForcedFs || !!fsEl;
         if (!isFs) return;
@@ -878,6 +975,7 @@
     let lastUserVolumeInteractionTime = 0;
     let observer = null;
     let periodicCleanupInterval = null;
+    let lastObservedUrl = window.location.href;
     let isContextCleanedUp = false;
     let pendingUnmuteInteractionSet = false;
     function setupPendingUnmuteOnUserInteraction() {
@@ -922,7 +1020,7 @@
             startClickHold(e);
             if (clickHoldState && isHoldClickActionActive()) {
                 const host = (window.location.hostname || "").toLowerCase();
-                if (host.includes("youtube.com") || host.includes("youtube-nocookie.com")) {
+                if (host === "youtube.com" || host.endsWith(".youtube.com") || host === "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")) {
                     e.stopPropagation();
                     clickHoldState._blockYtMouseDownUntil = Date.now() + 80;
                 }
@@ -1095,6 +1193,17 @@
         if (code === "Backslash") return "\\";
         return code;
     }
+    function formatShortcutHint(actionId, fallbackCode) {
+        const sc = currentConfig.keyboardShortcuts || {};
+        let binding = sc[actionId];
+        if (binding === undefined) binding = fallbackCode;
+        if (Array.isArray(binding)) {
+            binding = binding.find(k => typeof k === "string" && k.trim());
+        }
+        if (!binding || typeof binding !== "string") return "";
+        const label = formatKeyDisplay(binding);
+        return label ? ` (${label})` : "";
+    }
     function isExtensionValid() {
         try {
             if (typeof window !== "undefined" && window.__TEST_BENCH__) return true;
@@ -1137,6 +1246,16 @@
                 clearTimeout(cursorInactivityTimer);
                 cursorInactivityTimer = null;
             }
+            if (typeof releaseAllHoldStates === "function") {
+                try {
+                    releaseAllHoldStates();
+                } catch (_) {}
+            }
+            if (typeof cancelActiveFeedScroll === "function") {
+                try {
+                    cancelActiveFeedScroll();
+                } catch (_) {}
+            }
             if (globalScrollRaf) {
                 cancelAnimationFrame(globalScrollRaf);
                 globalScrollRaf = null;
@@ -1161,12 +1280,28 @@
                 bgPlayRetryTimer = null;
             }
             if (bgPlayChannel && bgPlayChannel.port1) {
+                const portToClose = bgPlayChannel.port1;
                 try {
-                    bgPlayChannel.port1.close();
+                    portToClose.postMessage({
+                        type: "gvc-teardown",
+                        enabled: false
+                    });
                 } catch (_) {}
+                setTimeout(() => {
+                    try {
+                        portToClose.close();
+                    } catch (_) {}
+                }, 50);
             }
             bgPlayChannel = null;
             bgPlayConnected = false;
+            bgPlayInitSent = false;
+            bgPlayInitSentAt = 0;
+            try {
+                if (globalThis.__GVC_BG_BRIDGE__ && typeof globalThis.__GVC_BG_BRIDGE__.teardown === "function") {
+                    globalThis.__GVC_BG_BRIDGE__.teardown();
+                }
+            } catch (_) {}
             try {
                 if (typeof onBgPlayReadyMessage === "function") {
                     window.removeEventListener("message", onBgPlayReadyMessage, true);
@@ -1179,15 +1314,11 @@
             try {
                 window.removeEventListener("keydown", handleKeyboardShortcut, true);
                 window.removeEventListener("keyup", handleKeyboardKeyUp, true);
-                window.removeEventListener("keypress", handleKeyboardKeyPress, true);
                 document.removeEventListener("keydown", handleKeyboardShortcut, true);
                 document.removeEventListener("keyup", handleKeyboardKeyUp, true);
-                document.removeEventListener("keypress", handleKeyboardKeyPress, true);
                 window.removeEventListener("blur", onWindowBlur, true);
-                window.removeEventListener("blur", onWindowBlur);
-                window.removeEventListener("__gvc_bg_blur__", onWindowBlur, true);
                 if (typeof onCrossFrameMessage === "function") {
-                    window.removeEventListener("message", onCrossFrameMessage);
+                    window.removeEventListener("message", onCrossFrameMessage, true);
                 }
                 if (typeof suppressClickTimeout !== "undefined" && suppressClickTimeout) {
                     clearTimeout(suppressClickTimeout);
@@ -1345,7 +1476,7 @@
                         gToast.remove();
                     }
                 } catch (e) {}
-                closeSharedAudioContext();
+                closeSharedAudioContext(true);
             } catch (e) {}
             return true;
         }
@@ -1563,28 +1694,27 @@
     function getEffectiveLoopPreference(controller) {
         const host = (window.location.hostname || "").toLowerCase();
         const path = (window.location.pathname || "").toLowerCase();
-        const isYouTubeWatch = host.includes("youtube.com") && !path.startsWith("/shorts/") && (!controller || !controller.video || !controller.video.closest || !controller.video.closest("ytd-shorts, #shorts-player, [is-shorts], ytd-reel-video-renderer, ytd-reel-item-renderer"));
-        const isInstagramStory = host.includes("instagram.com") && (path.includes("/stories") || path.startsWith("/stories") || controller && controller.video && controller.video.closest && !!controller.video.closest('section._ab37, [aria-label*="Story" i], [aria-label*="Stories" i], [data-story-id], [role="dialog"]'));
-        const isFacebookStory = host.includes("facebook.com") && (path.includes("/stories") || path.startsWith("/stories") || controller && controller.video && controller.video.closest && !!controller.video.closest('[aria-label*="Story" i], [aria-label*="Stories" i], [data-pagelet*="Story" i]'));
-        if (isYouTubeWatch || isInstagramStory || isFacebookStory) {
-            if (currentConfig.defaultLoopState === "loop") return true;
-            if (currentConfig.defaultLoopState === "unloop") return false;
-            return false;
-        }
+        const isYouTubeWatch = (host === "youtube.com" || host.endsWith(".youtube.com")) && !path.startsWith("/shorts/") && (!controller || !controller.video || !controller.video.closest || !controller.video.closest("ytd-shorts, #shorts-player, [is-shorts], ytd-reel-video-renderer, ytd-reel-item-renderer"));
+        const isInstagramStory = (host === "instagram.com" || host.endsWith(".instagram.com")) && (path.includes("/stories") || path.startsWith("/stories") || controller && controller.video && controller.video.closest && !!controller.video.closest('section._ab37, [aria-label*="Story" i], [aria-label*="Stories" i], [data-story-id], [role="dialog"]'));
+        const isFacebookStory = (host === "facebook.com" || host.endsWith(".facebook.com")) && (path.includes("/stories") || path.startsWith("/stories") || controller && controller.video && controller.video.closest && !!controller.video.closest('[aria-label*="Story" i], [aria-label*="Stories" i], [data-pagelet*="Story" i]'));
         const siteRule = getDomainLoopRule();
         if (siteRule === "loop") return true;
         if (siteRule === "unloop") return false;
         if (currentConfig.defaultLoopState === "loop") return true;
         if (currentConfig.defaultLoopState === "unloop") return false;
+        if (isYouTubeWatch || isInstagramStory || isFacebookStory) {
+            return false;
+        }
         return controller && typeof controller.isPlatformDefaultLoop === "function" ? controller.isPlatformDefaultLoop() : false;
     }
     function isVideoLoopingActive(ctrl) {
         if (!ctrl) return false;
         if (ctrl.isLooping) return true;
-        if (ctrl.userExplicitlyToggledLoop && ctrl.loopEnabled) return true;
+        if (ctrl.userExplicitlyToggledLoop) return Boolean(ctrl.loopEnabled);
         if (!isAutoScrollShortsActiveForCurrentPage(ctrl)) {
             const domainRule = getDomainLoopRule();
             if (domainRule === "loop") return true;
+            if (domainRule === "unloop") return false;
             if (currentConfig.defaultLoopState === "loop") return true;
         }
         return false;
@@ -1601,18 +1731,18 @@
             if (!pattern) continue;
             const p = pattern.trim().toLowerCase();
             if (!p) continue;
-            if (p.includes("youtube.com/shorts") && host.includes("youtube.com")) {
+            if (p.includes("youtube.com/shorts") && (host === "youtube.com" || host.endsWith(".youtube.com"))) {
                 if (path.includes("/shorts/") || path.startsWith("/shorts/")) return true;
                 if (ctrl && ctrl.video && ctrl.video.closest && ctrl.video.closest("ytd-shorts, #shorts-player, [is-shorts], ytd-reel-video-renderer, ytd-reel-item-renderer")) {
                     return true;
                 }
             }
-            if (p.includes("instagram.com/reel") && host.includes("instagram.com")) {
+            if (p.includes("instagram.com/reel") && (host === "instagram.com" || host.endsWith(".instagram.com"))) {
                 if (path.includes("/reels/") || path.includes("/reel/") || path.startsWith("/reels") || path.startsWith("/reel")) {
                     return true;
                 }
             }
-            if (p.includes("facebook.com/reel") && host.includes("facebook.com")) {
+            if (p.includes("facebook.com/reel") && (host === "facebook.com" || host.endsWith(".facebook.com"))) {
                 if (path.includes("/reel/") || path.includes("/reels/") || path.startsWith("/reel") || path.startsWith("/reels")) {
                     return true;
                 }
@@ -1693,10 +1823,33 @@
                         try {
                             if (!cleanupIfInvalidated()) {
                                 const initialCfg = Object.assign(JSON.parse(JSON.stringify(DEFAULT_CONFIG)), saved);
-                                await chrome.storage.sync.set({
+                                const byteLen = (new TextEncoder).encode(JSON.stringify({
                                     config: initialCfg
-                                });
-                                cachedSyncConfig = Object.assign({}, initialCfg);
+                                })).length;
+                                if (byteLen <= 8100 && chrome.storage.sync) {
+                                    try {
+                                        await chrome.storage.sync.set({
+                                            config: initialCfg
+                                        });
+                                        cachedSyncConfig = Object.assign({}, initialCfg);
+                                        if (chrome.storage.local) {
+                                            await chrome.storage.local.remove("config").catch(() => {});
+                                            cachedLocalConfig = null;
+                                        }
+                                    } catch (_) {
+                                        if (chrome.storage.local) {
+                                            await chrome.storage.local.set({
+                                                config: initialCfg
+                                            });
+                                            cachedLocalConfig = Object.assign({}, initialCfg);
+                                        }
+                                    }
+                                } else if (chrome.storage.local) {
+                                    await chrome.storage.local.set({
+                                        config: initialCfg
+                                    });
+                                    cachedLocalConfig = Object.assign({}, initialCfg);
+                                }
                             }
                         } catch (e) {}
                     }
@@ -1752,13 +1905,6 @@
                                 sc.togglePlay = [ "Space", "NumpadEnter" ];
                                 shortcutMigrationNeedsSave = true;
                             }
-                            const ensureDefaultKey = (actId, defaultKey, keyToAdd) => {
-                                let v = sc[actId];
-                                if (v === defaultKey || Array.isArray(v) && v.length === 1 && v[0] === defaultKey) {
-                                    sc[actId] = [ defaultKey, keyToAdd ];
-                                    shortcutMigrationNeedsSave = true;
-                                }
-                            };
                         }
                         saved.shortcutsDefaultsUpdatedV2 = true;
                     }
@@ -1791,19 +1937,41 @@
                     }
                     if (shortcutMigrationNeedsSave) {
                         saved.keyboardShortcuts = currentConfig.keyboardShortcuts;
-                        selfWriteInProgress = true;
                         try {
                             if (!cleanupIfInvalidated()) {
-                                await chrome.storage.sync.set({
-                                    config: {
-                                        ...DEFAULT_CONFIG,
-                                        ...saved
+                                const migratedCfg = {
+                                    ...DEFAULT_CONFIG,
+                                    ...saved
+                                };
+                                const byteLen = (new TextEncoder).encode(JSON.stringify({
+                                    config: migratedCfg
+                                })).length;
+                                if (byteLen <= 8100 && chrome.storage.sync) {
+                                    try {
+                                        await chrome.storage.sync.set({
+                                            config: migratedCfg
+                                        });
+                                        cachedSyncConfig = Object.assign({}, migratedCfg);
+                                        if (chrome.storage.local) {
+                                            await chrome.storage.local.remove("config").catch(() => {});
+                                            cachedLocalConfig = null;
+                                        }
+                                    } catch (_) {
+                                        if (chrome.storage.local) {
+                                            await chrome.storage.local.set({
+                                                config: migratedCfg
+                                            });
+                                            cachedLocalConfig = Object.assign({}, migratedCfg);
+                                        }
                                     }
-                                });
+                                } else if (chrome.storage.local) {
+                                    await chrome.storage.local.set({
+                                        config: migratedCfg
+                                    });
+                                    cachedLocalConfig = Object.assign({}, migratedCfg);
+                                }
                             }
-                        } catch (e) {} finally {
-                            selfWriteInProgress = false;
-                        }
+                        } catch (e) {}
                     }
                     if (Array.isArray(currentConfig.siteControlsRules) && currentConfig.siteControlsRules.length === 1 && currentConfig.siteControlsRules[0] === "instagram.com") {
                         currentConfig.siteControlsRules = [];
@@ -1885,12 +2053,15 @@
         if (isExtensionValid()) {
             chrome.storage.onChanged.addListener((changes, area) => {
                 if (cleanupIfInvalidated()) return;
-                if ((area === "sync" || area === "local") && changes.config && !selfWriteInProgress) {
+                if ((area === "sync" || area === "local") && changes.config) {
                     const incoming = changes.config.newValue && typeof changes.config.newValue === "object" ? {
                         ...changes.config.newValue
                     } : null;
                     if (area === "sync") {
                         cachedSyncConfig = incoming;
+                        if (incoming && cachedLocalConfig) {
+                            cachedLocalConfig = null;
+                        }
                     } else {
                         cachedLocalConfig = incoming;
                     }
@@ -2270,7 +2441,7 @@
             ensureGlobalOmniHostStyle();
             if (!fsFallbackHudHost) {
                 fsFallbackHudHost = document.createElement("div");
-                fsFallbackHudHost.className = "omni-shadow-host omni-fs-fallback-hud-host";
+                fsFallbackHudHost.className = "omni-shadow-host omni-fs-fallback-hud-host" + (isCursorCurrentlyHidden ? " omni-cursor-hidden" : "");
                 fsFallbackHudHost.style.setProperty("position", "fixed", "important");
                 fsFallbackHudHost.style.setProperty("top", "0", "important");
                 fsFallbackHudHost.style.setProperty("left", "0", "important");
@@ -2280,7 +2451,7 @@
                 fsFallbackHudHost.style.setProperty("pointer-events", "none", "important");
                 fsFallbackHudHost.style.setProperty("display", "block", "important");
                 fsFallbackHudShadow = fsFallbackHudHost.attachShadow({
-                    mode: "open"
+                    mode: "closed"
                 });
                 const style = document.createElement("style");
                 style.textContent = OMNI_CSS;
@@ -2328,7 +2499,8 @@
                 } catch (_) {}
             }
             const themePreset = currentConfig.theme && currentConfig.theme !== "custom" && THEME_PRESETS[currentConfig.theme] ? THEME_PRESETS[currentConfig.theme] : null;
-            const activeCol = themePreset ? themePreset.activeColor : currentConfig.activeColor || THEME_PRESETS.monochrome.activeColor;
+            const rawActiveCol = themePreset ? themePreset.activeColor : currentConfig.activeColor;
+            const activeCol = typeof rawActiveCol === "string" && /^#[0-9a-f]{3,8}$/i.test(rawActiveCol.trim()) ? rawActiveCol.trim() : THEME_PRESETS.monochrome.activeColor;
             fsFallbackHudHost.style.setProperty("--omni-active-color", activeCol);
             fsFallbackHudHost.style.setProperty("--omni-opacity", currentConfig.opacity !== undefined ? currentConfig.opacity : .9);
             fsFallbackHudEl.classList.toggle("no-glow", currentConfig.glowEnabled === false);
@@ -2381,33 +2553,34 @@
         } catch (_) {}
     }
     function showGlobalActionHUD(hudLabel, preferredCtrl = null, options = null) {
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
-        const inFullscreen = Boolean(fsEl || typeof isAnyFullscreenActive === "function" && isAnyFullscreenActive());
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || null;
+        const isNestedTopFs = window !== window.top && !!topFrameNativeFullscreen;
+        const isCtrlInFs = c => Boolean(c && c.video && c.video.isConnected && typeof c.showHUD === "function" && (!c._isAmbientClone || c._isPageFullscreen) && (c._isPageFullscreen || c.video.classList && c.video.classList.contains("gvc-page-fullscreen-video") || isNestedTopFs || typeof isVideoInFullscreen === "function" && isVideoInFullscreen(c.video, fsEl)));
+        let fsCtrl = null;
+        if (isCtrlInFs(preferredCtrl)) {
+            fsCtrl = preferredCtrl;
+        } else {
+            const activeTarget = typeof getActiveTargetController === "function" ? getActiveTargetController() : null;
+            if (isCtrlInFs(activeTarget)) {
+                fsCtrl = activeTarget;
+            } else if (isCtrlInFs(activeHoveredCtrl)) {
+                fsCtrl = activeHoveredCtrl;
+            } else {
+                for (const ctrl of activeControllers.values()) {
+                    if (isCtrlInFs(ctrl)) {
+                        fsCtrl = ctrl;
+                        break;
+                    }
+                }
+            }
+        }
+        const inFullscreen = Boolean(fsEl || isNestedTopFs || fsCtrl || typeof isAnyFullscreenActive === "function" && isAnyFullscreenActive());
         if (inFullscreen) {
             const staleToast = document.getElementById("gvc-global-action-toast");
             if (staleToast) {
                 try {
                     staleToast.remove();
                 } catch (_) {}
-            }
-            const isCtrlInFs = c => Boolean(c && c.video && c.video.isConnected && typeof c.showHUD === "function" && (!c._isAmbientClone || c._isPageFullscreen) && (c._isPageFullscreen || c.video.classList && c.video.classList.contains("gvc-page-fullscreen-video") || fsEl && typeof isVideoInFullscreen === "function" && isVideoInFullscreen(c.video, fsEl)));
-            let fsCtrl = null;
-            if (isCtrlInFs(preferredCtrl)) {
-                fsCtrl = preferredCtrl;
-            } else {
-                const activeTarget = typeof getActiveTargetController === "function" ? getActiveTargetController() : null;
-                if (isCtrlInFs(activeTarget)) {
-                    fsCtrl = activeTarget;
-                } else if (isCtrlInFs(activeHoveredCtrl)) {
-                    fsCtrl = activeHoveredCtrl;
-                } else {
-                    for (const ctrl of activeControllers.values()) {
-                        if (isCtrlInFs(ctrl)) {
-                            fsCtrl = ctrl;
-                            break;
-                        }
-                    }
-                }
             }
             if (fsCtrl) {
                 hideFullscreenFallbackHUD();
@@ -2451,16 +2624,24 @@
                 toast.style.textShadow = glowOn ? `0 0 8px color-mix(in srgb, ${activeCol} 40%, transparent)` : "none";
                 toast.textContent = hudLabel;
                 toast.style.opacity = String(targetOpacity);
-                if (toast._gvcHideTimer) clearTimeout(toast._gvcHideTimer);
-                if (toast._gvcRemoveTimer) clearTimeout(toast._gvcRemoveTimer);
-                toast._gvcHideTimer = setTimeout(() => {
-                    toast.style.opacity = "0";
-                    toast._gvcRemoveTimer = setTimeout(() => {
-                        try {
-                            toast.remove();
-                        } catch (_) {}
-                    }, 220);
-                }, 1300);
+                if (toast._gvcHideTimer) {
+                    clearTimeout(toast._gvcHideTimer);
+                    toast._gvcHideTimer = null;
+                }
+                if (toast._gvcRemoveTimer) {
+                    clearTimeout(toast._gvcRemoveTimer);
+                    toast._gvcRemoveTimer = null;
+                }
+                if (!(options && options.persistWhileHolding)) {
+                    toast._gvcHideTimer = setTimeout(() => {
+                        toast.style.opacity = "0";
+                        toast._gvcRemoveTimer = setTimeout(() => {
+                            try {
+                                toast.remove();
+                            } catch (_) {}
+                        }, 220);
+                    }, 1300);
+                }
             } catch (_) {}
         }
     }
@@ -2500,10 +2681,10 @@
                 }
                 if (msg.type === "gvc_exit_top_fullscreen") {
                     if (window === window.top) {
-                        const activeTopFs = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                        const activeTopFs = document.fullscreenElement || document.webkitFullscreenElement;
                         if (activeTopFs) {
                             try {
-                                if (document.exitFullscreen) document.exitFullscreen().catch(() => {}); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); else if (document.mozCancelFullScreen) document.mozCancelFullScreen(); else if (document.msExitFullscreen) document.msExitFullscreen();
+                                if (document.exitFullscreen) document.exitFullscreen().catch(() => {}); else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
                             } catch (e) {}
                         }
                     }
@@ -2538,7 +2719,11 @@
                                 }
                             }
                             try {
-                                window.dispatchEvent(new CustomEvent("__gvc_mute_all_audio__"));
+                                if (bgPlayChannel && bgPlayChannel.port1) {
+                                    bgPlayChannel.port1.postMessage({
+                                        type: "mute-all-audio"
+                                    });
+                                }
                             } catch (e) {}
                         } catch (e) {}
                     }
@@ -2592,7 +2777,11 @@
                                     }
                                 }
                                 try {
-                                    window.dispatchEvent(new CustomEvent("__gvc_pause_all_audio__"));
+                                    if (bgPlayChannel && bgPlayChannel.port1) {
+                                        bgPlayChannel.port1.postMessage({
+                                            type: "pause-all-audio"
+                                        });
+                                    }
                                 } catch (e) {}
                             }
                         } catch (e) {}
@@ -2666,7 +2855,7 @@
                     const count = isGloballyPaused || isDomainExcluded() ? 0 : activeControllers.size;
                     const isTop = window === window.top;
                     if (!isTop && count > 0) {
-                        reportVideoPresence();
+                        reportVideoPresence(true);
                     }
                     if (isTop || count > 0) {
                         sendResponse({
@@ -2677,13 +2866,105 @@
                         return true;
                     }
                     return false;
+                } else if (msg.type === "gvc_child_presence_ipc") {
+                    const ifr = typeof msg.childFrameId === "number" ? frameIdToIframe.get(msg.childFrameId) : null;
+                    if (ifr && ifr.isConnected) {
+                        if (msg.hasVideo) {
+                            knownVideoIframes.add(ifr);
+                        } else {
+                            knownVideoIframes.delete(ifr);
+                            if (lastHoveredVideoIframe === ifr) lastHoveredVideoIframe = null;
+                        }
+                        if (window !== window.top) notifyParentOfVideoPresence();
+                    }
+                    return false;
+                } else if (msg.type === "gvc_child_hover_ipc") {
+                    const ifr = typeof msg.childFrameId === "number" ? frameIdToIframe.get(msg.childFrameId) : null;
+                    if (ifr && ifr.isConnected) {
+                        knownVideoIframes.add(ifr);
+                        lastHoveredVideoIframe = ifr;
+                        if (window !== window.top) notifyParentOfHover();
+                    }
+                    return false;
+                } else if (msg.type === "gvc_forward_shortcut_ipc") {
+                    if (cleanupIfInvalidated()) return false;
+                    if (isGloballyPaused || isDomainExcluded()) return false;
+                    const fwdAction = msg.action;
+                    if (!fwdAction || !ALLOWED_CROSS_FRAME_ACTIONS.has(fwdAction)) return false;
+                    const hoveredChildIframe = !activeHoveredCtrl && lastHoveredVideoIframe && lastHoveredVideoIframe.isConnected && knownVideoIframes.has(lastHoveredVideoIframe) ? lastHoveredVideoIframe : null;
+                    if (hoveredChildIframe) {
+                        forwardShortcutToChildIframe(hoveredChildIframe, {
+                            action: fwdAction,
+                            code: msg.code || "",
+                            repeat: !!msg.repeat,
+                            isKeyUp: false
+                        });
+                        return false;
+                    }
+                    let target = getActiveTargetController();
+                    if (!target || !target.video || !target.video.isConnected) {
+                        scanVideos();
+                        target = getActiveTargetController();
+                    }
+                    if (!target || !target.video) {
+                        const childIframe = findTargetVideoIframe();
+                        if (childIframe) {
+                            forwardShortcutToChildIframe(childIframe, {
+                                action: fwdAction,
+                                code: msg.code || "",
+                                repeat: !!msg.repeat,
+                                isKeyUp: false
+                            });
+                            return false;
+                        }
+                        if (activeControllers.size > 0) target = activeControllers.values().next().value;
+                    }
+                    if (target && target.video) {
+                        try {
+                            if (!target.video.hasAttribute("tabindex")) target.video.tabIndex = -1;
+                            target.video.focus({
+                                preventScroll: true
+                            });
+                        } catch (err) {}
+                        executeShortcutAction(fwdAction, target, {
+                            code: msg.code || "",
+                            repeat: !!msg.repeat,
+                            isTrusted: false,
+                            isForwarded: true,
+                            stopPropagation: () => {},
+                            preventDefault: () => {}
+                        }, msg.code || "");
+                    }
+                    return false;
+                } else if (msg.type === "gvc_forward_shortcut_keyup_ipc") {
+                    if (cleanupIfInvalidated()) return false;
+                    if (msg.releaseAll) {
+                        releaseAllHoldStates();
+                        return false;
+                    }
+                    const upCode = typeof msg.code === "string" ? msg.code : "";
+                    const fwdChild = upCode && forwardedShortcutTargets.get(upCode) || (knownVideoIframes.size > 0 ? findTargetVideoIframe() : null);
+                    if (upCode) forwardedShortcutTargets.delete(upCode);
+                    if (fwdChild && fwdChild.isConnected) {
+                        forwardShortcutToChildIframe(fwdChild, {
+                            code: upCode,
+                            isKeyUp: true
+                        });
+                    }
+                    handleKeyboardKeyUp({
+                        code: upCode,
+                        isTrusted: false,
+                        isForwarded: true,
+                        stopPropagation: () => {},
+                        preventDefault: () => {}
+                    });
+                    return false;
                 } else if (msg.type === "gvc_child_hud_osd") {
-                    if (window === window.top && typeof msg.text === "string" && msg.text.length <= 64 && typeof msg.token === "string" && msg.token) {
-                        for (const [ifr, tok] of iframeTokens.entries()) {
-                            if (tok === msg.token && ifr && ifr.isConnected) {
-                                showTopFrameHUDForIframe(ifr, msg.text, !!msg.isReverse, !!msg.stopSpin);
-                                break;
-                            }
+                    if (window === window.top && typeof msg.text === "string" && msg.text.length <= 64) {
+                        const targetFid = typeof msg.topChildFrameId === "number" ? msg.topChildFrameId : msg.childFrameId;
+                        const ifr = typeof targetFid === "number" ? frameIdToIframe.get(targetFid) : null;
+                        if (ifr && ifr.isConnected) {
+                            showTopFrameHUDForIframe(ifr, msg.text, !!msg.isReverse, !!msg.stopSpin);
                         }
                     }
                     return false;
@@ -3016,8 +3297,6 @@
             this._wasAudibleBeforePause = false;
             this._lastAudibleVolume = this.video.volume > 0 ? this.video.volume : lastAudibleVolume || 1;
             this._lastPauseTime = 0;
-            this._muteOverrideAttempts = 0;
-            this._lastMuteOverrideReset = Date.now();
             this._userExplicitlyToggledPlay = false;
             this._hasAppliedInitialPlayState = false;
             this._lastVideoSrc = this.video.currentSrc || this.video.src || "";
@@ -3027,10 +3306,10 @@
         init() {
             ensureGlobalOmniHostStyle();
             this.host = document.createElement("div");
-            this.host.className = "omni-shadow-host";
+            this.host.className = "omni-shadow-host" + (isCursorCurrentlyHidden ? " omni-cursor-hidden" : "");
             this.applyHostStyles();
             this.shadow = this.host.attachShadow({
-                mode: "open"
+                mode: "closed"
             });
             this.loadCSS();
             this.buildDOM();
@@ -3107,11 +3386,14 @@
             this.container.className = "omni-container" + (currentConfig.glowEnabled === false ? " no-glow" : "");
             this.minBubble = document.createElement("div");
             this.minBubble.className = "omni-minimized";
+            this.minBubble.setAttribute("role", "button");
+            this.minBubble.setAttribute("tabindex", "0");
+            this.minBubble.setAttribute("aria-label", "Video Controller");
             setSvgIcon(this.minBubble, ICONS.omni);
             this.minBubble.title = "Universal Video Controller";
             this.loopBar = document.createElement("div");
             this.loopBar.className = "omni-loop-bar collapsed";
-            this.loopBar.innerHTML = `\n        <label class="omni-loop-switch" title="Toggle Loop">\n          <input type="checkbox" class="omni-loop-toggle" />\n          <span class="omni-loop-slider"></span>\n        </label>\n        <span class="omni-loop-label">Start</span>\n        <span class="omni-loop-group">\n          <span class="omni-loop-d-wrap"><input type="number" class="omni-loop-input omni-loop-start-d" min="0" max="999" value="0" aria-label="Start days" /><span class="omni-loop-unit">d</span></span>\n          <span class="omni-loop-h-wrap"><input type="number" class="omni-loop-input omni-loop-start-h" min="0" max="99" value="0" aria-label="Start hours" /><span class="omni-loop-unit">h</span></span>\n          <span class="omni-loop-m-wrap"><input type="number" class="omni-loop-input omni-loop-start-m" min="0" max="999" value="0" aria-label="Start minutes" /><span class="omni-loop-unit">m</span></span>\n          <input type="number" class="omni-loop-input omni-loop-start-s" min="0" max="59" value="00" aria-label="Start seconds" /><span class="omni-loop-unit">s</span>\n        </span>\n        <span class="omni-loop-label" style="margin-left: 6px;">End</span>\n        <span class="omni-loop-group">\n          <span class="omni-loop-d-wrap"><input type="number" class="omni-loop-input omni-loop-end-d" min="0" max="999" value="0" aria-label="End days" /><span class="omni-loop-unit">d</span></span>\n          <span class="omni-loop-h-wrap"><input type="number" class="omni-loop-input omni-loop-end-h" min="0" max="99" value="0" aria-label="End hours" /><span class="omni-loop-unit">h</span></span>\n          <span class="omni-loop-m-wrap"><input type="number" class="omni-loop-input omni-loop-end-m" min="0" max="999" value="0" aria-label="End minutes" /><span class="omni-loop-unit">m</span></span>\n          <input type="number" class="omni-loop-input omni-loop-end-s" min="0" max="59" value="00" aria-label="End seconds" /><span class="omni-loop-unit">s</span>\n        </span>\n      `;
+            this.loopBar.innerHTML = `\n        <label class="omni-loop-switch" title="Toggle Loop">\n          <input type="checkbox" class="omni-loop-toggle" aria-label="Toggle Loop" />\n          <span class="omni-loop-slider"></span>\n        </label>\n        <span class="omni-loop-label">Start</span>\n        <span class="omni-loop-group">\n          <span class="omni-loop-d-wrap"><input type="number" class="omni-loop-input omni-loop-start-d" min="0" max="999" value="0" aria-label="Start days" /><span class="omni-loop-unit">d</span></span>\n          <span class="omni-loop-h-wrap"><input type="number" class="omni-loop-input omni-loop-start-h" min="0" max="99" value="0" aria-label="Start hours" /><span class="omni-loop-unit">h</span></span>\n          <span class="omni-loop-m-wrap"><input type="number" class="omni-loop-input omni-loop-start-m" min="0" max="999" value="0" aria-label="Start minutes" /><span class="omni-loop-unit">m</span></span>\n          <input type="number" class="omni-loop-input omni-loop-start-s" min="0" max="59" value="00" aria-label="Start seconds" /><span class="omni-loop-unit">s</span>\n        </span>\n        <span class="omni-loop-label" style="margin-left: 6px;">End</span>\n        <span class="omni-loop-group">\n          <span class="omni-loop-d-wrap"><input type="number" class="omni-loop-input omni-loop-end-d" min="0" max="999" value="0" aria-label="End days" /><span class="omni-loop-unit">d</span></span>\n          <span class="omni-loop-h-wrap"><input type="number" class="omni-loop-input omni-loop-end-h" min="0" max="99" value="0" aria-label="End hours" /><span class="omni-loop-unit">h</span></span>\n          <span class="omni-loop-m-wrap"><input type="number" class="omni-loop-input omni-loop-end-m" min="0" max="999" value="0" aria-label="End minutes" /><span class="omni-loop-unit">m</span></span>\n          <input type="number" class="omni-loop-input omni-loop-end-s" min="0" max="59" value="00" aria-label="End seconds" /><span class="omni-loop-unit">s</span>\n        </span>\n      `;
             this.startDInput = this.loopBar.querySelector(".omni-loop-start-d");
             this.startHInput = this.loopBar.querySelector(".omni-loop-start-h");
             this.startMInput = this.loopBar.querySelector(".omni-loop-start-m");
@@ -3127,11 +3409,11 @@
             this.resetLoopInputs();
             this.speedBar = document.createElement("div");
             this.speedBar.className = "omni-speed-bar collapsed";
-            this.speedBar.innerHTML = `\n        <div class="omni-speed-presets">\n          <button type="button" class="omni-preset-btn omni-preset-normal" title="Normal Speed (1.0x)">1.0x</button>\n          <button type="button" class="omni-preset-btn omni-preset-fav" title="Favorite Speed">Fav</button>\n          <button type="button" class="omni-preset-btn omni-preset-super" title="Super Speed">Super</button>\n          <button type="button" class="omni-preset-btn omni-preset-boost" title="Speed Boost">Boost</button>\n        </div>\n        <input type="range" class="omni-speed-slider" min="0.1" max="16.0" step="0.05" value="1.0" title="Playback Speed" />\n        <span class="omni-speed-readout">1.00x</span>\n      `;
+            this.speedBar.innerHTML = `\n        <div class="omni-speed-presets">\n          <button type="button" class="omni-preset-btn omni-preset-normal" title="Normal Speed (1.0x)">1.0x</button>\n          <button type="button" class="omni-preset-btn omni-preset-fav" title="Speed Preset 1">P1</button>\n          <button type="button" class="omni-preset-btn omni-preset-super" title="Speed Preset 2">P2</button>\n          <button type="button" class="omni-preset-btn omni-preset-boost" title="Hold Speed">Hold</button>\n        </div>\n        <input type="range" class="omni-speed-slider" min="0.1" max="16.0" step="0.05" value="1.0" title="Playback Speed" aria-label="Playback Speed" />\n        <span class="omni-speed-readout">1.00x</span>\n      `;
             this.speedSlider = this.speedBar.querySelector(".omni-speed-slider");
             if (this.speedSlider) {
                 const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
-                this.speedSlider.max = String(Math.min(4, maxSpd));
+                this.speedSlider.max = String(maxSpd);
                 if (this.video && !isGloballyPaused && !isDomainExcluded() && this.video.playbackRate > maxSpd + .01) {
                     this.setSpeed(maxSpd, false, false, false);
                 }
@@ -3147,32 +3429,32 @@
             this.volumeBar = document.createElement("div");
             this.volumeBar.className = "omni-volume-bar collapsed";
             const maxVolPct = currentConfig.volumeBoostEnabled ? 600 : 100;
-            this.volumeBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Mute (M)">\n          <input type="checkbox" class="omni-volume-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider" min="0" max="100" step="1" value="100" title="Volume" />\n        <span class="omni-volume-readout">100%</span>\n      `;
+            this.volumeBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Mute${formatShortcutHint("toggleMute", "KeyM")}">\n          <input type="checkbox" class="omni-volume-toggle" aria-label="Toggle Mute" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider" min="0" max="100" step="1" value="100" title="Volume" aria-label="Volume" />\n        <span class="omni-volume-readout">100%</span>\n      `;
             this.volumeSlider = this.volumeBar.querySelector(".omni-volume-slider");
             if (this.volumeSlider) this.volumeSlider.max = String(maxVolPct);
             this.volumeReadout = this.volumeBar.querySelector(".omni-volume-readout");
             this.volumeToggle = this.volumeBar.querySelector(".omni-volume-toggle");
             this.contrastBar = document.createElement("div");
             this.contrastBar.className = "omni-volume-bar omni-contrast-bar collapsed";
-            this.contrastBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Contrast">\n          <input type="checkbox" class="omni-contrast-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-contrast-slider" min="50" max="200" step="5" value="125" title="Contrast" />\n        <span class="omni-volume-readout omni-contrast-readout" style="cursor:pointer" title="Reset to 100%">125%</span>\n      `;
+            this.contrastBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Contrast">\n          <input type="checkbox" class="omni-contrast-toggle" aria-label="Toggle Contrast" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-contrast-slider" min="50" max="200" step="5" value="125" title="Contrast" aria-label="Contrast" />\n        <span class="omni-volume-readout omni-contrast-readout" role="button" tabindex="0" style="cursor:pointer" title="Reset to 100%" aria-label="Reset contrast to 100%">125%</span>\n      `;
             this.contrastSlider = this.contrastBar.querySelector(".omni-contrast-slider");
             this.contrastReadout = this.contrastBar.querySelector(".omni-contrast-readout");
             this.contrastToggle = this.contrastBar.querySelector(".omni-contrast-toggle");
             this.brightnessBar = document.createElement("div");
             this.brightnessBar.className = "omni-volume-bar omni-brightness-bar collapsed";
-            this.brightnessBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Brightness">\n          <input type="checkbox" class="omni-brightness-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-brightness-slider" min="50" max="200" step="5" value="125" title="Brightness" />\n        <span class="omni-volume-readout omni-brightness-readout" style="cursor:pointer" title="Reset to 100%">125%</span>\n      `;
+            this.brightnessBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Brightness">\n          <input type="checkbox" class="omni-brightness-toggle" aria-label="Toggle Brightness" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-brightness-slider" min="50" max="200" step="5" value="125" title="Brightness" aria-label="Brightness" />\n        <span class="omni-volume-readout omni-brightness-readout" role="button" tabindex="0" style="cursor:pointer" title="Reset to 100%" aria-label="Reset brightness to 100%">125%</span>\n      `;
             this.brightnessSlider = this.brightnessBar.querySelector(".omni-brightness-slider");
             this.brightnessReadout = this.brightnessBar.querySelector(".omni-brightness-readout");
             this.brightnessToggle = this.brightnessBar.querySelector(".omni-brightness-toggle");
             this.cinemaBar = document.createElement("div");
             this.cinemaBar.className = "omni-volume-bar omni-cinema-bar collapsed";
-            this.cinemaBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Cinema Mode">\n          <input type="checkbox" class="omni-cinema-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-cinema-slider" min="20" max="95" step="5" value="85" title="Backdrop Dimming" />\n        <span class="omni-volume-readout omni-cinema-readout" style="cursor:pointer" title="Reset to 85%">85%</span>\n      `;
+            this.cinemaBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Cinema Mode">\n          <input type="checkbox" class="omni-cinema-toggle" aria-label="Toggle Cinema Mode" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-cinema-slider" min="20" max="95" step="5" value="85" title="Backdrop Dimming" aria-label="Backdrop Dimming" />\n        <span class="omni-volume-readout omni-cinema-readout" role="button" tabindex="0" style="cursor:pointer" title="Reset to 85%" aria-label="Reset dimming to 85%">85%</span>\n      `;
             this.cinemaSlider = this.cinemaBar.querySelector(".omni-cinema-slider");
             this.cinemaReadout = this.cinemaBar.querySelector(".omni-cinema-readout");
             this.cinemaToggle = this.cinemaBar.querySelector(".omni-cinema-toggle");
             this.rotateBar = document.createElement("div");
             this.rotateBar.className = "omni-volume-bar omni-rotate-bar collapsed";
-            this.rotateBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Rotate">\n          <input type="checkbox" class="omni-rotate-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <div class="omni-speed-presets">\n          <button type="button" class="omni-preset-btn omni-rotate-90" title="Rotate +90°">90°</button>\n          <button type="button" class="omni-preset-btn omni-rotate-180" title="Rotate +180°">180°</button>\n        </div>\n        <input type="range" class="omni-volume-slider omni-rotate-slider" min="0" max="360" step="1" value="0" title="Rotation Angle (0°–360°)" />\n        <span class="omni-volume-readout omni-rotate-readout" role="button" tabindex="0" style="cursor:pointer" title="Reset to 0°">0°</span>\n      `;
+            this.rotateBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Rotate">\n          <input type="checkbox" class="omni-rotate-toggle" aria-label="Toggle Rotate" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <div class="omni-speed-presets">\n          <button type="button" class="omni-preset-btn omni-rotate-90" title="Rotate +90°">90°</button>\n          <button type="button" class="omni-preset-btn omni-rotate-180" title="Rotate +180°">180°</button>\n        </div>\n        <input type="range" class="omni-volume-slider omni-rotate-slider" min="0" max="360" step="1" value="0" title="Rotation Angle (0°–360°)" aria-label="Rotation Angle" />\n        <span class="omni-volume-readout omni-rotate-readout" role="button" tabindex="0" style="cursor:pointer" title="Reset to 0°" aria-label="Reset rotation to 0°">0°</span>\n      `;
             this.rotateToggle = this.rotateBar.querySelector(".omni-rotate-toggle");
             this.rotate90Btn = this.rotateBar.querySelector(".omni-rotate-90");
             this.rotate180Btn = this.rotateBar.querySelector(".omni-rotate-180");
@@ -3180,7 +3462,7 @@
             this.rotateReadout = this.rotateBar.querySelector(".omni-rotate-readout");
             this.zoomBar = document.createElement("div");
             this.zoomBar.className = "omni-volume-bar omni-zoom-bar collapsed";
-            this.zoomBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Zoom">\n          <input type="checkbox" class="omni-zoom-toggle" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-zoom-slider" min="100" max="400" step="10" value="100" title="Zoom (drag video to pan)" />\n        <span class="omni-volume-readout omni-zoom-readout" role="button" tabindex="0" style="cursor:pointer" title="Reset zoom & pan">1.0×</span>\n      `;
+            this.zoomBar.innerHTML = `\n        <label class="omni-volume-switch" title="Toggle Zoom">\n          <input type="checkbox" class="omni-zoom-toggle" aria-label="Toggle Zoom" />\n          <span class="omni-volume-slider-knob"></span>\n        </label>\n        <input type="range" class="omni-volume-slider omni-zoom-slider" min="100" max="400" step="10" value="100" title="Zoom (drag video to pan)" aria-label="Zoom" />\n        <span class="omni-volume-readout omni-zoom-readout" role="button" tabindex="0" style="cursor:pointer" title="Reset zoom & pan" aria-label="Reset zoom and pan">1.0×</span>\n      `;
             this.zoomSlider = this.zoomBar.querySelector(".omni-zoom-slider");
             this.zoomReadout = this.zoomBar.querySelector(".omni-zoom-readout");
             this.zoomToggle = this.zoomBar.querySelector(".omni-zoom-toggle");
@@ -3194,6 +3476,7 @@
                 const fToggle = document.createElement("input");
                 fToggle.type = "checkbox";
                 fToggle.className = "omni-filter-toggle";
+                fToggle.setAttribute("aria-label", `Toggle ${spec.label}`);
                 const fKnob = document.createElement("span");
                 fKnob.className = "omni-volume-slider-knob";
                 fLabel.appendChild(fToggle);
@@ -3206,10 +3489,14 @@
                 fSlider.step = String(spec.step);
                 fSlider.value = String(spec.defaultVal);
                 fSlider.title = spec.label;
+                fSlider.setAttribute("aria-label", spec.label);
                 const fReadout = document.createElement("span");
                 fReadout.className = "omni-volume-readout omni-filter-readout";
+                fReadout.setAttribute("role", "button");
+                fReadout.setAttribute("tabindex", "0");
                 fReadout.style.cursor = "pointer";
                 fReadout.title = `Reset to ${spec.resetVal}${spec.unit}`;
+                fReadout.setAttribute("aria-label", `Reset ${spec.label} to ${spec.resetVal}${spec.unit}`);
                 fReadout.textContent = `${spec.defaultVal}${spec.unit}`;
                 bar.appendChild(fLabel);
                 bar.appendChild(fSlider);
@@ -3255,7 +3542,8 @@
             this.cbarPlayBtn = document.createElement("button");
             this.cbarPlayBtn.type = "button";
             this.cbarPlayBtn.className = "omni-cbar-btn omni-cbar-play-btn";
-            this.cbarPlayBtn.title = "Play / Pause (Space)";
+            this.cbarPlayBtn.title = `Play / Pause${formatShortcutHint("togglePlay", "Space")}`;
+            this.cbarPlayBtn.setAttribute("aria-label", "Play or Pause");
             setSvgIcon(this.cbarPlayBtn, ICONS.play);
             this.cbarTime = document.createElement("span");
             this.cbarTime.className = "omni-cbar-time";
@@ -3269,6 +3557,12 @@
             this.cbarTime.appendChild(this.cbarDurTime);
             this.cbarTimelineWrap = document.createElement("div");
             this.cbarTimelineWrap.className = "omni-cbar-timeline-wrap";
+            this.cbarTimelineWrap.setAttribute("role", "slider");
+            this.cbarTimelineWrap.setAttribute("tabindex", "0");
+            this.cbarTimelineWrap.setAttribute("aria-valuemin", "0");
+            this.cbarTimelineWrap.setAttribute("aria-valuemax", "100");
+            this.cbarTimelineWrap.setAttribute("aria-valuenow", "0");
+            this.cbarTimelineWrap.setAttribute("aria-label", "Seek video");
             this.cbarTimelineTrack = document.createElement("div");
             this.cbarTimelineTrack.className = "omni-cbar-timeline-track";
             this.cbarBuffered = document.createElement("div");
@@ -3289,6 +3583,7 @@
             this.cbarHideBtn.type = "button";
             this.cbarHideBtn.className = "omni-cbar-btn omni-cbar-hide-btn";
             this.cbarHideBtn.title = "Hide Progress Bar";
+            this.cbarHideBtn.setAttribute("aria-label", "Hide Progress Bar");
             setSvgIcon(this.cbarHideBtn, ICONS.hide);
             const isExtSettingsPreview = window.location.protocol === "chrome-extension:" || window.location.protocol === "moz-extension:";
             if (!isExtSettingsPreview) {
@@ -3296,6 +3591,7 @@
                 this.cbarLockBtn.type = "button";
                 this.cbarLockBtn.className = "omni-cbar-btn omni-cbar-lock-btn" + (this.isControlsBarPinned ? " is-active" : "");
                 this.cbarLockBtn.title = this.isControlsBarPinned ? "Unlock Progress Bar (Auto-Hide)" : "Lock Progress Bar (Keep Visible)";
+                this.cbarLockBtn.setAttribute("aria-label", this.isControlsBarPinned ? "Unlock Progress Bar" : "Lock Progress Bar");
                 setSvgIcon(this.cbarLockBtn, this.isControlsBarPinned ? ICONS.lock : ICONS.unlock);
             } else {
                 this.cbarLockBtn = null;
@@ -3304,6 +3600,7 @@
             this.cbarFsBtn.type = "button";
             this.cbarFsBtn.className = "omni-cbar-btn omni-cbar-fs-btn";
             this.cbarFsBtn.title = "Fullscreen";
+            this.cbarFsBtn.setAttribute("aria-label", "Fullscreen");
             setSvgIcon(this.cbarFsBtn, ICONS.fullscreen);
             this.controlsBar.appendChild(this.cbarPlayBtn);
             this.controlsBar.appendChild(this.cbarTime);
@@ -3489,7 +3786,7 @@
             if (!force && this._cachedIsFs !== undefined && now - (this._cachedIsFsTime || 0) < 1500) {
                 return this._cachedIsFs;
             }
-            const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
             const isFs = !!(isVideoInFullscreen(this.video, fsEl) || this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video"));
             this._cachedIsFs = isFs;
             this._cachedIsFsTime = now;
@@ -3503,7 +3800,8 @@
             if (!this.controlsBar || !this.video) return;
             if (this.cbarPlayBtn) {
                 setSvgIcon(this.cbarPlayBtn, this.video.paused ? ICONS.play : ICONS.pause);
-                this.cbarPlayBtn.title = this.video.paused ? "Play (Space)" : "Pause (Space)";
+                this.cbarPlayBtn.title = (this.video.paused ? "Play" : "Pause") + formatShortcutHint("togglePlay", "Space");
+                this.cbarPlayBtn.setAttribute("aria-label", this.video.paused ? "Play" : "Pause");
                 this.cbarPlayBtn.classList.toggle("is-paused", !!this.video.paused);
             }
             this.updateControlsBarProgress();
@@ -3511,6 +3809,7 @@
             if (this.cbarFsBtn) {
                 setSvgIcon(this.cbarFsBtn, isFs ? ICONS.fullscreenExit : ICONS.fullscreen);
                 this.cbarFsBtn.title = isFs ? "Exit Fullscreen" : "Fullscreen";
+                this.cbarFsBtn.setAttribute("aria-label", isFs ? "Exit Fullscreen" : "Fullscreen");
             }
             if (this.controlsBar) {
                 this.controlsBar.classList.toggle("is-fullscreen", isFs);
@@ -3519,6 +3818,7 @@
             if (this.cbarLockBtn) {
                 setSvgIcon(this.cbarLockBtn, this.isControlsBarPinned ? ICONS.lock : ICONS.unlock);
                 this.cbarLockBtn.title = this.isControlsBarPinned ? "Unlock Progress Bar (Auto-Hide)" : "Lock Progress Bar (Keep Visible)";
+                this.cbarLockBtn.setAttribute("aria-label", this.isControlsBarPinned ? "Unlock Progress Bar" : "Lock Progress Bar");
                 this.cbarLockBtn.classList.toggle("is-active", !!this.isControlsBarPinned);
             }
         }
@@ -3689,6 +3989,31 @@
                 window.addEventListener("blur", onScrubPointerUp);
             };
             this.cbarTimelineWrap.addEventListener("pointerdown", onScrubStart);
+            this.cbarTimelineWrap.addEventListener("keydown", e => {
+                const range = this.getTimelineRange();
+                if (!range.valid || range.span <= 0) return;
+                const step = currentConfig.shortSkipDuration || 5;
+                let nextTime = null;
+                if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+                    nextTime = Math.min(range.end, (this.video.currentTime || 0) + step);
+                } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+                    nextTime = Math.max(range.start, (this.video.currentTime || 0) - step);
+                } else if (e.key === "Home") {
+                    nextTime = range.start;
+                } else if (e.key === "End") {
+                    nextTime = range.end;
+                }
+                if (nextTime !== null) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    try {
+                        this.video.currentTime = nextTime;
+                        const pct = Math.max(0, Math.min(100, Math.round((nextTime - range.start) / range.span * 100)));
+                        this.cbarTimelineWrap.setAttribute("aria-valuenow", String(pct));
+                        this.updateControlsBarProgress();
+                    } catch (_) {}
+                }
+            });
             this.cbarTimelineWrap.addEventListener("pointermove", e => {
                 if (this._isScrubbing) return;
                 const range = this.getTimelineRange();
@@ -3837,6 +4162,7 @@
             if (this.cbarLockBtn) {
                 setSvgIcon(this.cbarLockBtn, this.isControlsBarPinned ? ICONS.lock : ICONS.unlock);
                 this.cbarLockBtn.title = this.isControlsBarPinned ? "Unlock Progress Bar (Auto-Hide)" : "Lock Progress Bar (Keep Visible)";
+                this.cbarLockBtn.setAttribute("aria-label", this.isControlsBarPinned ? "Unlock Progress Bar" : "Lock Progress Bar");
                 this.cbarLockBtn.classList.toggle("is-active", !!this.isControlsBarPinned);
             }
             if (this.isControlsBarPinned && this.controlsBar) {
@@ -3872,7 +4198,7 @@
                 let svg = "";
                 switch (ctrlId) {
                   case "loop":
-                    title = "Loop (L)";
+                    title = `Loop${formatShortcutHint("toggleRepeat", "KeyL")}`;
                     svg = ICONS.repeat;
                     break;
 
@@ -3909,7 +4235,7 @@
                     }
 
                   case "pip":
-                    title = "Picture-in-Picture (P)";
+                    title = `Picture-in-Picture${formatShortcutHint("popoutVideo", "KeyP")}`;
                     svg = ICONS.pip;
                     break;
 
@@ -3924,7 +4250,7 @@
                     break;
 
                   case "hide":
-                    title = "Hide (H)";
+                    title = `Hide${formatShortcutHint("toggleVisibility", "KeyH")}`;
                     svg = ICONS.hide;
                     break;
 
@@ -3949,6 +4275,7 @@
                     break;
                 }
                 btn.title = title;
+                if (title) btn.setAttribute("aria-label", title);
                 setSvgIcon(btn, svg);
                 item.appendChild(btn);
                 if (ctrlId === "loop") {
@@ -4062,6 +4389,9 @@
                 this.subControlsContainer.classList.remove("visible");
                 if (this.container) this.container.classList.remove("expanded");
             }
+            if (currentConfig.showTooltips === false) {
+                this.syncTooltipsVisibility();
+            }
         }
         spinTriangle(deltaDeg) {
             if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -4140,29 +4470,6 @@
                 this.scheduleButtonsAutoHide();
             }
         }
-        triggerSubControlsAnimation() {
-            if (!this.subButtons) return;
-            if (this.triggerAnimTimers) {
-                this.triggerAnimTimers.forEach(t => clearTimeout(t));
-            }
-            this.triggerAnimTimers = [];
-            const btns = Object.values(this.subButtons);
-            btns.forEach((btn, idx) => {
-                if (!btn) return;
-                btn.classList.remove("trigger-anim");
-                void btn.offsetWidth;
-                const t = setTimeout(() => {
-                    if (btn && this.isSubControlsVisible) btn.classList.add("trigger-anim");
-                }, 70 + idx * 35);
-                this.triggerAnimTimers.push(t);
-            });
-            const endTimer = setTimeout(() => {
-                btns.forEach(btn => {
-                    if (btn) btn.classList.remove("trigger-anim");
-                });
-            }, 770);
-            this.triggerAnimTimers.push(endTimer);
-        }
         isAnySubOverlayOpen() {
             return !!(this.isLoopBarOpen || this.isSpeedBarOpen || this.isVolumeBarOpen || this.isContrastBarOpen || this.isBrightnessBarOpen || this.isCinemaBarOpen || this.isRotateBarOpen || this.isZoomBarOpen || this.isAnyExtraFilterBarOpen() || typeof this.isAnyLoopInputFocused === "function" && this.isAnyLoopInputFocused());
         }
@@ -4174,10 +4481,6 @@
             if (this.subControlsFadeOutTimer) {
                 clearTimeout(this.subControlsFadeOutTimer);
                 this.subControlsFadeOutTimer = null;
-            }
-            if (this.triggerAnimTimers) {
-                this.triggerAnimTimers.forEach(t => clearTimeout(t));
-                this.triggerAnimTimers = null;
             }
         }
         onSubControlsHoverEnter() {
@@ -4256,7 +4559,7 @@
                     if (this.host.parentNode) this.host.remove();
                     return;
                 }
-                const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                 const isThisVideoInFs = !!(isVideoInFullscreen(this.video, fsEl) || this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video"));
                 let targetParent = null;
                 if (this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video")) {
@@ -4317,7 +4620,18 @@
             this._boundVolumeChange = () => this.onVolumeChange();
             this._boundLoadStart = () => {
                 const currentSrc = this.video.currentSrc || this.video.src || "";
-                this._lastVideoSrc = currentSrc;
+                if (this._lastVideoSrc && currentSrc && this._lastVideoSrc !== currentSrc) {
+                    this.userExplicitlyToggledLoop = false;
+                    this._userToggledMuteOnThisVideo = false;
+                    this._shouldStayUnmuted = false;
+                    this._wasAudibleBeforePause = false;
+                    this._lastAudibleVolume = this.video.volume > 0 ? this.video.volume : lastAudibleVolume || 1;
+                    this.resetPerVideoLoopState();
+                    this.resetPerVideoVisualState();
+                }
+                if (currentSrc) {
+                    this._lastVideoSrc = currentSrc;
+                }
                 this._userExplicitlyToggledPlay = false;
                 this._hasAppliedInitialPlayState = false;
                 this._userExplicitlyAdjustedNativeVolume = false;
@@ -4364,6 +4678,7 @@
                     this._userExplicitlyToggledPlay = false;
                     this._hasAppliedInitialPlayState = false;
                     this._lastVideoSrc = currentSrc;
+                    this.resetPerVideoLoopState();
                     this.resetPerVideoVisualState();
                 }
                 if (lastClientX >= 0 && lastClientY >= 0) {
@@ -4418,8 +4733,10 @@
                             this.video.currentTime = this.video.duration;
                         }
                     }
-                } else if (!this.isLooping) {
-                    this.video.currentTime = 0;
+                } else {
+                    e.stopImmediatePropagation();
+                    const loopStart = this.isLooping ? Math.max(0, this.getLoopStartTime()) : 0;
+                    this.video.currentTime = loopStart;
                     const p = this.video.play();
                     if (p && typeof p.catch === "function") p.catch(() => {});
                 }
@@ -4440,9 +4757,12 @@
                     this._userExplicitlyToggledPlay = false;
                     this._hasAppliedInitialPlayState = false;
                     this._userExplicitlyAdjustedNativeVolume = false;
+                    this.resetPerVideoLoopState();
                     this.resetPerVideoVisualState();
                 }
-                this._lastVideoSrc = currentSrc;
+                if (currentSrc) {
+                    this._lastVideoSrc = currentSrc;
+                }
                 if (!this._userExplicitlyToggledPlay) {
                     this.applyInitialVideoState();
                 }
@@ -4474,9 +4794,14 @@
             this._boundLoopTimeUpdate = () => {
                 if (this._isScrubbing) return;
                 if (this.isLooping) {
-                    const s = this.getLoopStartTime();
+                    let s = this.getLoopStartTime();
                     const rawE = this.getLoopEndTime();
                     const dur = this.video.duration && isFinite(this.video.duration) ? this.video.duration : 0;
+                    if (dur === 0 && this.video.seekable && this.video.seekable.length > 0) {
+                        const minSeek = this.video.seekable.start(0);
+                        if (s < minSeek) s = minSeek;
+                        if (rawE <= s + .5) return;
+                    }
                     const isAtVidEnd = dur > 0 && rawE >= Math.floor(dur);
                     const e = isAtVidEnd ? dur : rawE;
                     if (e > s && this.video.currentTime >= (isAtVidEnd ? Math.max(s + .05, dur - .05) : e)) {
@@ -4516,6 +4841,7 @@
             this.video.addEventListener("ratechange", this._boundRateChange);
             this.video.addEventListener("volumechange", this._boundVolumeChange);
             this.video.addEventListener("play", this._boundPlay);
+            this.video.addEventListener("playing", this._boundPlaying);
             this._boundPause = () => {
                 this._lastPauseTime = Date.now();
                 this._boundUpdateState();
@@ -4643,6 +4969,14 @@
                 }
                 this.spinTriangle(this.isSubControlsVisible ? -120 : 120);
                 this.toggleSubControls();
+            });
+            this.minBubble.addEventListener("keydown", e => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.spinTriangle(this.isSubControlsVisible ? -120 : 120);
+                    this.toggleSubControls();
+                }
             });
             this._boundOutsideClick = e => {
                 if (!this.isSubControlsVisible) return;
@@ -5066,7 +5400,6 @@
                 const stopAll = e => e.stopPropagation();
                 inp.addEventListener("keydown", stopAll);
                 inp.addEventListener("keyup", stopAll);
-                inp.addEventListener("keypress", stopAll);
                 inp.addEventListener("click", stopAll);
                 inp.addEventListener("pointerdown", stopAll);
                 inp.addEventListener("input", () => {
@@ -5385,11 +5718,19 @@
                 this.contrastSlider.addEventListener("keyup", e => e.stopPropagation());
             }
             if (this.contrastReadout) {
-                this.contrastReadout.addEventListener("click", e => {
+                const resetContrast = e => {
                     e.stopPropagation();
+                    this.contrastEnabled = false;
                     this.contrastValue = 1;
                     this.applyContrastFilter();
                     this.showHUD("Contrast: 100%");
+                };
+                this.contrastReadout.addEventListener("click", resetContrast);
+                this.contrastReadout.addEventListener("keydown", e => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        resetContrast(e);
+                    }
                 });
             }
             const onContrastEnter = () => {
@@ -5482,11 +5823,19 @@
                 this.brightnessSlider.addEventListener("keyup", e => e.stopPropagation());
             }
             if (this.brightnessReadout) {
-                this.brightnessReadout.addEventListener("click", e => {
+                const resetBrightness = e => {
                     e.stopPropagation();
+                    this.brightnessEnabled = false;
                     this.brightnessValue = 1;
                     this.applyBrightnessFilter();
                     this.showHUD("Brightness: 100%");
+                };
+                this.brightnessReadout.addEventListener("click", resetBrightness);
+                this.brightnessReadout.addEventListener("keydown", e => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        resetBrightness(e);
+                    }
                 });
             }
             const onBrightnessEnter = () => {
@@ -5564,6 +5913,7 @@
                         const clamped = Math.max(0, Math.min(360, deg));
                         this._rotateDeg = clamped;
                         this.rotateEnabled = clamped !== 0 && clamped !== 360;
+                        if (typeof this._clampPan === "function") this._clampPan();
                         this.applyVideoTransform();
                         this.updateRotateUI();
                     }
@@ -5578,6 +5928,10 @@
                 const endRotateDrag = () => {
                     if (this.isSliderDragging) {
                         this.isSliderDragging = false;
+                        if (this._rotateDeg === 360) {
+                            this._rotateDeg = 0;
+                            this.updateRotateUI();
+                        }
                         try {
                             this.rotateSlider.blur();
                         } catch (e) {}
@@ -5794,11 +6148,20 @@
                 this.cinemaSlider.addEventListener("keyup", e => e.stopPropagation());
             }
             if (this.cinemaReadout) {
-                this.cinemaReadout.addEventListener("click", e => {
+                const resetCinema = e => {
                     e.stopPropagation();
                     this.cinemaOpacity = .85;
                     this.applyCinemaMode();
-                    this.showHUD("Cinema Mode: 85%");
+                    if (this.cinemaEnabled) {
+                        this.showHUD("Cinema Mode: 85%");
+                    }
+                };
+                this.cinemaReadout.addEventListener("click", resetCinema);
+                this.cinemaReadout.addEventListener("keydown", e => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        resetCinema(e);
+                    }
                 });
             }
             const onCinemaEnter = () => {
@@ -5890,11 +6253,19 @@
                     st.slider.addEventListener("keyup", e => e.stopPropagation());
                 }
                 if (st.readout) {
-                    st.readout.addEventListener("click", e => {
+                    const resetExtra = e => {
                         e.stopPropagation();
+                        st.enabled = false;
                         st.value = spec.resetVal;
                         this.applyExtraFilter(spec.id);
                         this.showHUD(`${spec.label}: ${spec.resetVal}${spec.unit}`);
+                    };
+                    st.readout.addEventListener("click", resetExtra);
+                    st.readout.addEventListener("keydown", e => {
+                        if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            resetExtra(e);
+                        }
                     });
                 }
                 const onEnter = () => {
@@ -6157,7 +6528,7 @@
                 setTimeout(() => {
                     this.didDrag = false;
                 }, 120);
-                const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                 const inFs = !!(this._isPageFullscreen || isVideoInFullscreen(this.video, fsEl));
                 if (inFs) {
                     this.setHovered(true);
@@ -6187,13 +6558,14 @@
                 }
                 this.didDrag = false;
                 this.isDragging = true;
+                if (typeof this.closeAllOverlays === "function") this.closeAllOverlays();
                 if (typeof this.clearSubControlsHoverTimers === "function") this.clearSubControlsHoverTimers();
                 if (typeof this.clearButtonsAutoHide === "function") this.clearButtonsAutoHide();
                 this.container.classList.add("dragging");
                 startX = e.clientX;
                 startY = e.clientY;
                 dragScale = parseFloat(currentConfig.overlaySize) || 1;
-                const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                 const isHostInFsEl = !!(fsEl && fsEl !== this.video && fsEl !== document.documentElement && this.host && (this.host.parentNode === fsEl || fsEl && fsEl.shadowRoot && this.host.parentNode === fsEl.shadowRoot));
                 const fsRect = isHostInFsEl ? fsEl.getBoundingClientRect() : {
                     left: 0,
@@ -6277,7 +6649,7 @@
         }
         onFullscreenChange() {
             this.invalidateFullscreenCache();
-            const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
             if (!fsEl && this._isPageFullscreen) {
                 this._enteredWithNativeFs = false;
                 this.exitForcedFullscreen();
@@ -6365,7 +6737,7 @@
             this._fsRafId = requestAnimationFrame(step);
         }
         updatePosition(precomputedRect = null, precomputedFsRect = null, options = {}) {
-            const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
             const isFs = !!(isVideoInFullscreen(this.video, fsEl) || this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video"));
             const fsRect = precomputedFsRect || (isFs && fsEl !== this.video && fsEl !== document.documentElement && this.host && (this.host.parentNode === fsEl || fsEl && fsEl.shadowRoot && this.host.parentNode === fsEl.shadowRoot) ? fsEl.getBoundingClientRect() : {
                 left: 0,
@@ -6530,7 +6902,7 @@
                         this.updateControlsBarResponsive(fullW);
                     } else {
                         const barHeight = 30;
-                        const isInstagram = window.location.hostname.includes("instagram.com") || isDomainControlsForced();
+                        const isInstagram = window.location.hostname === "instagram.com" || window.location.hostname.endsWith(".instagram.com") || isDomainControlsForced();
                         const marginR = isInstagram ? 54 : 20;
                         const marginL = 10;
                         const scale = parseFloat(currentConfig.overlaySize) || 1;
@@ -6591,14 +6963,6 @@
                 this.updateHUDPosition(rect, fsRect);
             }
         }
-        resetPosition() {
-            this.customPosition = null;
-            if (this.container) {
-                this.container.classList.remove("flyout-left", "flyout-right");
-            }
-            this.updatePosition();
-            this.showHUD("Position Reset");
-        }
         updateState() {
             const isLoopActive = this.isLoopActive();
             if (this.loopBtn) {
@@ -6656,7 +7020,7 @@
             }
         }
         updateVisibility() {
-            const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
             const isAnyFs = !!fsEl;
             const isThisVideoInFs = isVideoInFullscreen(this.video, fsEl);
             if (isGloballyPaused || isDomainExcluded() || isGloballyHidden || isSupportActive || this._isCleanViewActive || isAnyFs && !isThisVideoInFs) {
@@ -6671,17 +7035,30 @@
         }
         syncTooltipsVisibility() {
             if (!this.shadow) return;
+            const hideTooltipOnEl = el => {
+                if (!el || !el.hasAttribute || !el.hasAttribute("title")) return;
+                const t = el.getAttribute("title");
+                if (t) {
+                    el.setAttribute("data-gvc-title", t);
+                    const tag = el.tagName;
+                    if (tag === "LABEL") {
+                        const input = el.querySelector("input, select, textarea");
+                        if (input && !input.hasAttribute("aria-label") && !input.hasAttribute("aria-labelledby")) {
+                            input.setAttribute("aria-label", t);
+                        }
+                    } else if ((tag === "BUTTON" || tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || el.hasAttribute("role")) && !el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby") && !(el.textContent || "").trim()) {
+                        el.setAttribute("aria-label", t);
+                    }
+                }
+                el.removeAttribute("title");
+            };
             if (!this._tooltipGuardAttached) {
                 this._tooltipGuardAttached = true;
                 this.shadow.addEventListener("pointerover", e => {
                     if (currentConfig.showTooltips !== false) return;
                     let el = e.target;
                     while (el && el !== this.shadow) {
-                        if (el.hasAttribute && el.hasAttribute("title")) {
-                            const t = el.getAttribute("title");
-                            if (t) el.setAttribute("data-gvc-title", t);
-                            el.removeAttribute("title");
-                        }
+                        hideTooltipOnEl(el);
                         el = el.parentElement;
                     }
                 }, true);
@@ -6692,11 +7069,7 @@
                 for (let i = 0; i < nodes.length; i++) {
                     const el = nodes[i];
                     if (hide) {
-                        if (el.hasAttribute("title")) {
-                            const t = el.getAttribute("title");
-                            if (t) el.setAttribute("data-gvc-title", t);
-                            el.removeAttribute("title");
-                        }
+                        hideTooltipOnEl(el);
                     } else {
                         if (!el.hasAttribute("title") && el.hasAttribute("data-gvc-title")) {
                             el.setAttribute("title", el.getAttribute("data-gvc-title"));
@@ -6707,11 +7080,37 @@
         }
         updateThemeAndConfig() {
             this.updateVisibility();
-            if (currentConfig.showHotkeyHUD === false && this.hud) {
-                this.hud.classList.remove("active");
-                if (this.hudTimer) {
-                    clearTimeout(this.hudTimer);
-                    this.hudTimer = null;
+            if (currentConfig.showHotkeyHUD === false) {
+                if (typeof this.hideHUD === "function") {
+                    this.hideHUD();
+                } else {
+                    if (this.hud) this.hud.classList.remove("active");
+                    if (this.hudTimer) {
+                        clearTimeout(this.hudTimer);
+                        this.hudTimer = null;
+                    }
+                }
+                hideFullscreenFallbackHUD();
+                if (topHUDTimer) {
+                    clearTimeout(topHUDTimer);
+                    topHUDTimer = null;
+                }
+                if (topHUDEl) {
+                    topHUDEl.classList.remove("active");
+                }
+                const globalToast = document.getElementById("gvc-global-action-toast");
+                if (globalToast) {
+                    if (globalToast._gvcHideTimer) {
+                        clearTimeout(globalToast._gvcHideTimer);
+                        globalToast._gvcHideTimer = null;
+                    }
+                    if (globalToast._gvcRemoveTimer) {
+                        clearTimeout(globalToast._gvcRemoveTimer);
+                        globalToast._gvcRemoveTimer = null;
+                    }
+                    try {
+                        globalToast.remove();
+                    } catch (_) {}
                 }
             }
             const scale = parseFloat(currentConfig.overlaySize) || 1;
@@ -6730,7 +7129,7 @@
             }
             if (this.speedSlider) {
                 const maxSpd = Math.max(2, Math.min(16, Number(currentConfig.maxSpeed) || 4));
-                this.speedSlider.max = String(Math.min(4, maxSpd));
+                this.speedSlider.max = String(maxSpd);
                 if (this.video && !isGloballyPaused && !isDomainExcluded() && this.video.playbackRate > maxSpd + .01) {
                     this.setSpeed(maxSpd, false, false, false);
                 }
@@ -6739,18 +7138,16 @@
             style.setProperty("--omni-opacity", opacity);
             style.setProperty("--omni-scale", scale);
             const themePreset = currentConfig.theme && currentConfig.theme !== "custom" && THEME_PRESETS[currentConfig.theme] ? THEME_PRESETS[currentConfig.theme] : null;
-            let btnBg = themePreset ? themePreset.buttonBgColor : currentConfig.buttonBgColor || "#181926";
-            let activeCol = themePreset ? themePreset.activeColor : currentConfig.activeColor || "#38bdf8";
-            let buttonsCol = themePreset ? themePreset.buttonsColor : currentConfig.buttonsColor || "#bae6fd";
-            let stateCol = themePreset ? themePreset.activeStateColor : currentConfig.activeStateColor || "#a855f7";
+            const safeHex = (v, fb) => typeof v === "string" && /^#[0-9a-f]{3,8}$/i.test(v.trim()) ? v.trim() : fb;
+            let btnBg = safeHex(themePreset ? themePreset.buttonBgColor : currentConfig.buttonBgColor, "#181926");
+            let activeCol = safeHex(themePreset ? themePreset.activeColor : currentConfig.activeColor, "#38bdf8");
+            let buttonsCol = safeHex(themePreset ? themePreset.buttonsColor : currentConfig.buttonsColor, "#bae6fd");
+            let stateCol = safeHex(themePreset ? themePreset.activeStateColor : currentConfig.activeStateColor, "#a855f7");
             style.setProperty("--omni-btn-bg", btnBg);
             style.setProperty("--omni-active-color", activeCol);
             style.setProperty("--omni-controls-color", buttonsCol);
             style.setProperty("--omni-state-color", stateCol);
-            let btnHoverBg = "#24273a";
-            if (currentConfig.theme === "custom" && currentConfig.buttonBgColor) {
-                btnHoverBg = `color-mix(in srgb, ${btnBg} 80%, #ffffff 20%)`;
-            }
+            const btnHoverBg = btnBg ? `color-mix(in srgb, ${btnBg} 80%, #ffffff 20%)` : "#24273a";
             style.setProperty("--omni-btn-hover-bg", btnHoverBg);
             if (this.container) {
                 this.container.classList.toggle("no-glow", currentConfig.glowEnabled === false);
@@ -6780,6 +7177,13 @@
                 this.setEffectiveVolume(1);
             }
             this.buildSubControls();
+            if (this.cbarPlayBtn && this.video) {
+                this.cbarPlayBtn.title = (this.video.paused ? "Play" : "Pause") + formatShortcutHint("togglePlay", "Space");
+            }
+            if (typeof this.updateVolumeUI === "function") {
+                this.updateVolumeUI();
+            }
+            this.syncTooltipsVisibility();
             if (this.controlsBar) {
                 const isForced = isControlsForcedGlobal !== null ? isControlsForcedGlobal : isDomainControlsForced();
                 this.isControlsForced = isForced;
@@ -7030,64 +7434,12 @@
                 }
                 break;
 
-              case "favoriteSpeed":
-                this.toggleFavoriteSpeed();
-                break;
-
-              case "superspeed":
-                this.toggleSuperSpeed();
-                break;
-
-              case "forwardShort":
-                this.seek(currentConfig.shortSkipDuration || 5);
-                break;
-
-              case "forwardLong":
-                this.seek(currentConfig.longSkipDuration || 10);
-                break;
-
-              case "backwardShort":
-                this.seek(-(currentConfig.shortSkipDuration || 5));
-                break;
-
-              case "backwardLong":
-                this.seek(-(currentConfig.longSkipDuration || 10));
-                break;
-
-              case "mute":
-                this.toggleMute();
-                break;
-
-              case "repeat":
-                this.toggleRepeat();
-                break;
-
               case "pip":
                 this.togglePiP();
                 break;
 
-              case "progressBar":
-                this.toggleControlsBar();
-                break;
-
               case "hide":
                 this.hide();
-                break;
-
-              case "volUp":
-                this.adjustVolume(currentConfig.volumeJump || .05);
-                break;
-
-              case "volDown":
-                this.adjustVolume(-(currentConfig.volumeJump || .05));
-                break;
-
-              case "spdUp":
-                this.adjustSpeed(currentConfig.speedJump || .25);
-                break;
-
-              case "spdDown":
-                this.adjustSpeed(-(currentConfig.speedJump || .25));
                 break;
             }
         }
@@ -7219,18 +7571,6 @@
         set isContextCleanedUp(val) {
             isContextCleanedUp = val;
         },
-        get tabC2PSecret() {
-            return tabC2PSecret;
-        },
-        set tabC2PSecret(val) {
-            tabC2PSecret = val;
-        },
-        get tabSecretsLoaded() {
-            return tabSecretsLoaded;
-        },
-        set tabSecretsLoaded(val) {
-            tabSecretsLoaded = val;
-        },
         notifyBackgroundPlayGesture: notifyBackgroundPlayGesture,
         dismissYouTubeSpeedmaster: dismissYouTubeSpeedmaster,
         isNativePlayerControlOrInteractive: isNativePlayerControlOrInteractive,
@@ -7243,6 +7583,7 @@
         getEffectiveLoopPreference: getEffectiveLoopPreference,
         isVideoLoopingActive: isVideoLoopingActive,
         isAutoScrollShortsActiveForCurrentPage: isAutoScrollShortsActiveForCurrentPage,
+        formatShortcutHint: formatShortcutHint,
         get triggerUniversalNextVideo() {
             return triggerUniversalNextVideo;
         },
@@ -7306,7 +7647,7 @@
                 ctrl._isAmbientClone = true;
             }
             activeControllers.set(video, ctrl);
-            if (!ctrl._isAmbientClone) markPageHasVideo();
+            startPeriodicCleanupIfNeeded();
             reportVideoPresence();
             if (lastClientX >= 0 && lastClientY >= 0) {
                 requestAnimationFrame(() => {
@@ -7350,31 +7691,6 @@
             } catch (e) {}
         }
         shadowObservers.clear();
-    }
-    function unobserveShadowRoot(shadowRoot) {
-        if (!shadowRoot) return;
-        const obs = shadowObservers.get(shadowRoot);
-        if (obs) {
-            try {
-                obs.disconnect();
-            } catch (e) {}
-            shadowObservers.delete(shadowRoot);
-        }
-    }
-    function unobserveSubtreeShadowRoots(root) {
-        if (!root || shadowObservers.size === 0) return;
-        if (root.shadowRoot) {
-            unobserveShadowRoot(root.shadowRoot);
-        }
-        for (const [sr, obs] of shadowObservers.entries()) {
-            try {
-                const host = sr.host;
-                if (!host || !host.isConnected || host === root || root.contains && root.contains(host)) {
-                    obs.disconnect();
-                    shadowObservers.delete(sr);
-                }
-            } catch (e) {}
-        }
     }
     function cleanupDisconnectedShadowObservers() {
         if (shadowObservers.size === 0) return;
@@ -7484,7 +7800,39 @@
                 subtree: true
             });
             shadowObservers.set(shadowRoot, shadowObs);
+            startPeriodicCleanupIfNeeded();
         } catch (e) {}
+    }
+    function startPeriodicCleanupIfNeeded() {
+        if (periodicCleanupInterval || isContextCleanedUp) return;
+        if (activeControllers.size === 0 && shadowObservers.size === 0) return;
+        periodicCleanupInterval = setInterval(() => {
+            if (cleanupIfInvalidated()) return;
+            if (typeof lastObservedUrl !== "undefined" && window.location.href !== lastObservedUrl) {
+                lastObservedUrl = window.location.href;
+                if (typeof onSPANavigation === "function") onSPANavigation();
+            }
+            let removedAny = false;
+            for (const [video, ctrl] of activeControllers.entries()) {
+                if (!video.isConnected) {
+                    if (activeHoveredCtrl === ctrl) activeHoveredCtrl = null;
+                    if (lastHoveredCtrl === ctrl) lastHoveredCtrl = null;
+                    ctrl.destroy();
+                    activeControllers.delete(video);
+                    removedAny = true;
+                }
+            }
+            if (removedAny) {
+                reportVideoPresence();
+            }
+            if (typeof cleanupDisconnectedShadowObservers === "function") {
+                cleanupDisconnectedShadowObservers();
+            }
+            if (activeControllers.size === 0 && shadowObservers.size === 0) {
+                clearInterval(periodicCleanupInterval);
+                periodicCleanupInterval = null;
+            }
+        }, 2500);
     }
     function findAllVideos(root = document) {
         const results = [];
@@ -7510,9 +7858,18 @@
         const doc = root.ownerDocument || (root.nodeType === Node.DOCUMENT_NODE ? root : document);
         if (doc && typeof doc.createTreeWalker === "function" && root.children && root.children.length > 0) {
             try {
-                const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, null, false);
+                const SKIP_SUBTREE = new Set([ "SVG", "SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "META", "LINK", "OPTION" ]);
+                const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
+                    acceptNode(node) {
+                        if (SKIP_SUBTREE.has(node.tagName)) return NodeFilter.FILTER_REJECT;
+                        if (node.classList && node.classList.contains("omni-shadow-host")) return NodeFilter.FILTER_REJECT;
+                        return NodeFilter.FILTER_ACCEPT;
+                    }
+                });
+                let visited = 0;
                 let el = walker.nextNode();
-                while (el) {
+                while (el && visited < 12e3) {
+                    visited++;
                     if (el.shadowRoot) {
                         observeShadowRoot(el.shadowRoot);
                         const shadowVids = findAllVideos(el.shadowRoot);
@@ -7549,9 +7906,18 @@
         const doc = root.ownerDocument || (root.nodeType === Node.DOCUMENT_NODE ? root : document);
         if (doc && typeof doc.createTreeWalker === "function" && root.children && root.children.length > 0) {
             try {
-                const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, null, false);
+                const SKIP_SUBTREE = new Set([ "SVG", "SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "META", "LINK", "OPTION" ]);
+                const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
+                    acceptNode(node) {
+                        if (SKIP_SUBTREE.has(node.tagName)) return NodeFilter.FILTER_REJECT;
+                        if (node.classList && node.classList.contains("omni-shadow-host")) return NodeFilter.FILTER_REJECT;
+                        return NodeFilter.FILTER_ACCEPT;
+                    }
+                });
+                let visited = 0;
                 let el = walker.nextNode();
-                while (el) {
+                while (el && visited < 12e3) {
+                    visited++;
                     if (el.shadowRoot) {
                         const shadowAudios = findAllAudios(el.shadowRoot);
                         for (let i = 0; i < shadowAudios.length; i++) {
@@ -7580,7 +7946,7 @@
     });
     function findControllerUnderPointer(clientX, clientY) {
         if (clientX < 0 || clientY < 0) return null;
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         const isForcedFs = document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active");
         if (fsEl || isForcedFs) {
             for (const [video, ctrl] of activeControllers.entries()) {
@@ -7724,7 +8090,7 @@
                 followVideoUntilStable(candidate);
                 lastHoveredCtrl = candidate;
                 if (candidate.video && !candidate.isDragging && !candidate._isReorderingSubControls && !candidate.isSliderDragging && document.activeElement !== candidate.video) {
-                    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                     const isForcedFs = document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active");
                     if (fsEl || isForcedFs) {
                         const act = document.activeElement;
@@ -7750,7 +8116,7 @@
                 candidate.onPointerActivity();
             }
             if (candidate.video && !candidate.isDragging && !candidate._isReorderingSubControls && !candidate.isSliderDragging && document.activeElement !== candidate.video) {
-                const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                 const isForcedFs = document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active");
                 if (fsEl || isForcedFs) {
                     const act = document.activeElement;
@@ -7860,7 +8226,7 @@
     let cursorInactivityTimer = null;
     let isCursorCurrentlyHidden = false;
     function isAnyFullscreenForCursor() {
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         if (fsEl) return true;
         if (document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active")) return true;
         if (document.body && document.body.classList.contains("gvc-page-fullscreen-active")) return true;
@@ -7891,7 +8257,7 @@
             }, {
                 passive: true
             });
-            const mountParent = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || document.body || document.documentElement;
+            const mountParent = document.fullscreenElement || document.webkitFullscreenElement || document.body || document.documentElement;
             if (mountParent && mountParent.appendChild) {
                 mountParent.appendChild(shield);
                 try {
@@ -7936,7 +8302,7 @@
             isCursorCurrentlyHidden = false;
             document.documentElement.classList.remove("omni-cursor-hidden");
             if (document.body) document.body.classList.remove("omni-cursor-hidden");
-            const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
             if (fsEl && fsEl.classList) fsEl.classList.remove("omni-cursor-hidden");
             if (lastCursorHiddenFsEl && lastCursorHiddenFsEl.classList) {
                 try {
@@ -7948,6 +8314,7 @@
             restoreCursorHiddenInlineTargets();
             activeControllers.forEach(ctrl => {
                 if (!ctrl) return;
+                if (ctrl.host) ctrl.host.classList.remove("omni-cursor-hidden");
                 if (ctrl.container) ctrl.container.classList.remove("omni-cursor-hidden");
                 if (ctrl.controlsBar) ctrl.controlsBar.classList.remove("omni-cursor-hidden");
                 if (ctrl.video && ctrl.video.style && ctrl.video.style.cursor === "none") {
@@ -7956,12 +8323,18 @@
                     } catch (e) {}
                 }
             });
+            if (typeof fsFallbackHudHost !== "undefined" && fsFallbackHudHost && fsFallbackHudHost.classList) {
+                fsFallbackHudHost.classList.remove("omni-cursor-hidden");
+            }
+            if (typeof topHUDHost !== "undefined" && topHUDHost && topHUDHost.classList) {
+                topHUDHost.classList.remove("omni-cursor-hidden");
+            }
         }
     }
     let lastDragCursorFsEl = null;
     function setGlobalDragCursor(active) {
         try {
-            const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
             if (active) {
                 ensureGlobalOmniHostStyle();
                 if (document.documentElement) document.documentElement.classList.add("gvc-is-dragging-controls");
@@ -8014,7 +8387,7 @@
         isCursorCurrentlyHidden = true;
         document.documentElement.classList.add("omni-cursor-hidden");
         if (document.body) document.body.classList.add("omni-cursor-hidden");
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         if (fsEl && fsEl.classList) {
             fsEl.classList.add("omni-cursor-hidden");
             lastCursorHiddenFsEl = fsEl;
@@ -8035,8 +8408,15 @@
                 }
             } catch (e) {}
         }
+        if (typeof fsFallbackHudHost !== "undefined" && fsFallbackHudHost && fsFallbackHudHost.classList) {
+            fsFallbackHudHost.classList.add("omni-cursor-hidden");
+        }
+        if (typeof topHUDHost !== "undefined" && topHUDHost && topHUDHost.classList) {
+            topHUDHost.classList.add("omni-cursor-hidden");
+        }
         activeControllers.forEach(ctrl => {
             if (!ctrl) return;
+            if (ctrl.host) ctrl.host.classList.add("omni-cursor-hidden");
             if (ctrl.container) ctrl.container.classList.add("omni-cursor-hidden");
             if (ctrl.controlsBar) ctrl.controlsBar.classList.add("omni-cursor-hidden");
             if (isFs) {
@@ -8106,7 +8486,7 @@
             notifyParentOfHover();
         }
         if (window === window.top) {
-            const fs = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fs = document.fullscreenElement || document.webkitFullscreenElement;
             if (fs && fs.tagName === "IFRAME") {
                 if (document.activeElement !== fs) {
                     try {
@@ -8138,6 +8518,7 @@
         const viewH = window.innerHeight;
         const viewW = window.innerWidth;
         const pendingSettled = [];
+        const pendingHides = [];
         activeControllers.forEach(ctrl => {
             if (!ctrl.video || !ctrl.video.isConnected) return;
             const hasActiveOverlay = !!(ctrl.hud && ctrl.hud.classList.contains("active") || ctrl.auxHud && ctrl.auxHud.classList.contains("active") || ctrl.controlsBar && !ctrl.controlsBar.classList.contains("hidden") && ctrl.controlsBar.style.display !== "none");
@@ -8158,15 +8539,19 @@
                         preRect: preRect
                     });
                 } else {
-                    if (!ctrl.isDragging && ctrl.container && ctrl.container.style.display !== "none") {
-                        ctrl.container.style.display = "none";
-                    }
-                    if (!ctrl._isScrubbing && ctrl.controlsBar && ctrl.controlsBar.style.display !== "none") {
-                        ctrl.controlsBar.style.display = "none";
-                    }
+                    pendingHides.push(ctrl);
                 }
             } catch (e) {}
         });
+        for (let i = 0; i < pendingHides.length; i++) {
+            const ctrl = pendingHides[i];
+            if (!ctrl.isDragging && ctrl.container && ctrl.container.style.display !== "none") {
+                ctrl.container.style.display = "none";
+            }
+            if (!ctrl._isScrubbing && ctrl.controlsBar && ctrl.controlsBar.style.display !== "none") {
+                ctrl.controlsBar.style.display = "none";
+            }
+        }
         for (let i = 0; i < pendingSettled.length; i++) {
             const item = pendingSettled[i];
             item.ctrl.updatePosition(item.preRect, null, {
@@ -8183,6 +8568,7 @@
         const viewH = window.innerHeight;
         const viewW = window.innerWidth;
         const pendingUpdates = [];
+        const pendingHides = [];
         activeControllers.forEach(ctrl => {
             if (!ctrl.video || !ctrl.video.isConnected) return;
             const hasActiveOverlay = !!(ctrl.hud && ctrl.hud.classList.contains("active") || ctrl.auxHud && ctrl.auxHud.classList.contains("active") || ctrl.controlsBar && !ctrl.controlsBar.classList.contains("hidden") && ctrl.controlsBar.style.display !== "none");
@@ -8200,12 +8586,7 @@
             try {
                 const rect = ctrl.video.getBoundingClientRect();
                 if (rect.bottom < -150 || rect.top > viewH + 150 || rect.right < -150 || rect.left > viewW + 150) {
-                    if (!ctrl.isDragging && ctrl.container && ctrl.container.style.display !== "none") {
-                        ctrl.container.style.display = "none";
-                    }
-                    if (!ctrl._isScrubbing && ctrl.controlsBar && ctrl.controlsBar.style.display !== "none") {
-                        ctrl.controlsBar.style.display = "none";
-                    }
+                    pendingHides.push(ctrl);
                     return;
                 }
                 const preRect = getVisibleVideoRect(ctrl.video);
@@ -8217,6 +8598,15 @@
                 return;
             }
         });
+        for (let i = 0; i < pendingHides.length; i++) {
+            const ctrl = pendingHides[i];
+            if (!ctrl.isDragging && ctrl.container && ctrl.container.style.display !== "none") {
+                ctrl.container.style.display = "none";
+            }
+            if (!ctrl._isScrubbing && ctrl.controlsBar && ctrl.controlsBar.style.display !== "none") {
+                ctrl.controlsBar.style.display = "none";
+            }
+        }
         for (let i = 0; i < pendingUpdates.length; i++) {
             const item = pendingUpdates[i];
             item.ctrl.updatePosition(item.preRect, null, {
@@ -8342,10 +8732,8 @@
         const rawDelta = e.shiftKey ? e.deltaY !== 0 ? e.deltaY : e.deltaX : e.deltaY;
         if (rawDelta === 0) return;
         if (isInteractiveInputElement(e)) return;
-        if (e.target && typeof e.target.closest === "function") {
-            if (e.target.closest(".omni-speed-picker, .omni-ctx-menu, .omni-loop-container, .omni-sub-controls")) {
-                return;
-            }
+        if (e.target && e.target.id !== "gvc-cursor-hide-shield" && isNodeInsideOurOverlay(e.target)) {
+            return;
         }
         const clientX = e.clientX;
         const clientY = e.clientY;
@@ -8482,7 +8870,7 @@
                 return ctrl;
             }
         }
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         if (fsEl) {
             if (fsEl !== document.documentElement && fsEl !== document.body) {
                 const directCtrl = activeControllers.get(fsEl);
@@ -8714,7 +9102,7 @@
         return null;
     }
     const activeInterceptedKeys = new Set;
-    const {triggerUniversalShortFormNav: triggerUniversalShortFormNav, isNavigableFeedVideo: isNavigableFeedVideo, triggerUniversalNextVideo: triggerUniversalNextVideo, triggerUniversalPrevVideo: triggerUniversalPrevVideo, cancelActiveFeedScroll: cancelActiveFeedScroll, startFeedVideoScroll: startFeedVideoScroll} = globalThis.__GVC__.createFeedNav({
+    const {triggerUniversalShortFormNav: triggerUniversalShortFormNav, triggerUniversalNextVideo: triggerUniversalNextVideo, triggerUniversalPrevVideo: triggerUniversalPrevVideo, cancelActiveFeedScroll: cancelActiveFeedScroll} = globalThis.__GVC__.createFeedNav({
         get currentConfig() {
             return currentConfig;
         },
@@ -8736,7 +9124,7 @@
         findAllVideos: findAllVideos
     });
     function isAnyFullscreenActive() {
-        if (document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement) return true;
+        if (document.fullscreenElement || document.webkitFullscreenElement) return true;
         if (document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active")) return true;
         if (document.body && document.body.classList.contains("gvc-page-fullscreen-active")) return true;
         if (typeof activeControllers !== "undefined" && activeControllers) {
@@ -8851,7 +9239,13 @@
                 });
                 document.querySelectorAll(".gvc-page-fullscreen-suppressed").forEach(el => {
                     el.classList.remove("gvc-page-fullscreen-suppressed");
-                    el.style.removeProperty("display");
+                    if (el._gvcPrevDisplay) {
+                        el.style.setProperty("display", el._gvcPrevDisplay, el._gvcPrevDisplayPriority || "");
+                    } else {
+                        el.style.removeProperty("display");
+                    }
+                    delete el._gvcPrevDisplay;
+                    delete el._gvcPrevDisplayPriority;
                 });
                 document.querySelectorAll(".gvc-page-fullscreen-ancestor").forEach(el => {
                     el.classList.remove("gvc-page-fullscreen-ancestor");
@@ -8912,7 +9306,9 @@
         const shortcuts = currentConfig.keyboardShortcuts || {};
         const code = e.code || (isSpaceKey(null, e) ? "Space" : "");
         let action = getMatchingHotkeyAction(code, shortcuts, e);
-        if (!action && !e.shiftKey && (code === "KeyF" || e && (e.key === "f" || e.key === "F")) && isAnyFullscreenActive()) {
+        const fsBinding = shortcuts.forceFullscreen;
+        const isDefaultFKey = fsBinding === undefined || fsBinding === "KeyF";
+        if (!action && isDefaultFKey && !e.shiftKey && (code === "KeyF" || e && (e.key === "f" || e.key === "F")) && isAnyFullscreenActive()) {
             action = "forceFullscreen";
         }
         let digitMatch = null;
@@ -8952,7 +9348,7 @@
             if (autoReactivateTimer !== null) {
                 return;
             }
-            if (isCurrentlyDeactivated && currentConfig.deactivateHotkeyMode !== "deactivateOnly" && holdToReactivate > 0) {
+            if (isGloballyPaused && !isDomainExcluded() && currentConfig.deactivateHotkeyMode !== "deactivateOnly" && holdToReactivate > 0) {
                 if (e.repeat) {
                     if (reactivateKeyHoldState && reactivateKeyHoldState.hudShown) {
                         stopShortcutEvent(e);
@@ -9050,28 +9446,28 @@
             return;
         }
         if (e.repeat) {
-            isGlobalKeyDown = true;
-            if (action === "speedDown" || action === "volumeDown" || action === "shortSkipBackward" || action === "longSkipBackward" || action === "frameBackward") {
-                isGlobalKeyReverse = true;
-            } else if (action === "speedUp" || action === "volumeUp" || action === "shortSkipForward" || action === "longSkipForward" || action === "frameForward" || action === "togglePlay" || action === "toggleSuperSpeed" || action === "toggleFavoriteSpeed" || action === "toggleMute") {
-                isGlobalKeyReverse = false;
-            }
-            if (typeof activeControllers !== "undefined" && activeControllers) {
-                for (const ctrl of activeControllers.values()) {
-                    if (ctrl.hud && ctrl.hud.classList.contains("active") && !ctrl.hud.classList.contains("is-paused")) {
-                        if (ctrl._isHUDAtLimit) {
-                            continue;
-                        }
-                        const svg = ctrl.hud.querySelector(".hud-icon-omni svg");
-                        if (svg) {
-                            svg.classList.remove("is-landing");
-                            svg.classList.add("is-spinning");
-                            if (isGlobalKeyReverse) {
-                                svg.classList.add("reverse");
-                                ctrl._lastHUDWasReverse = true;
-                            } else {
-                                svg.classList.remove("reverse");
-                                ctrl._lastHUDWasReverse = false;
+            const isReverseRepeatAction = action === "speedDown" || action === "volumeDown" || action === "shortSkipBackward" || action === "longSkipBackward" || action === "frameBackward";
+            const isForwardRepeatAction = action === "speedUp" || action === "volumeUp" || action === "shortSkipForward" || action === "longSkipForward" || action === "frameForward" || action === "toggleSuperSpeed" || action === "toggleFavoriteSpeed" || action === "toggleMute" || action === "togglePlay" && spaceHoldState && spaceHoldState.isHolding2x;
+            if (isReverseRepeatAction || isForwardRepeatAction) {
+                isGlobalKeyDown = true;
+                isGlobalKeyReverse = isReverseRepeatAction;
+                if (typeof activeControllers !== "undefined" && activeControllers) {
+                    for (const ctrl of activeControllers.values()) {
+                        if (ctrl.hud && ctrl.hud.classList.contains("active") && !ctrl.hud.classList.contains("is-paused") && !ctrl.hud.classList.contains("is-center-icon")) {
+                            if (ctrl._isHUDAtLimit) {
+                                continue;
+                            }
+                            const svg = ctrl.hud.querySelector(".hud-icon-omni svg");
+                            if (svg) {
+                                svg.classList.remove("is-landing");
+                                svg.classList.add("is-spinning");
+                                if (isGlobalKeyReverse) {
+                                    svg.classList.add("reverse");
+                                    ctrl._lastHUDWasReverse = true;
+                                } else {
+                                    svg.classList.remove("reverse");
+                                    ctrl._lastHUDWasReverse = false;
+                                }
                             }
                         }
                     }
@@ -9118,7 +9514,7 @@
             }
         }
         if (!targetController || !targetController.video) {
-            const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
             if (fsEl && fsEl !== document.documentElement && fsEl !== document.body) {
                 const anyVid = fsEl.tagName === "VIDEO" ? fsEl : fsEl.querySelector ? fsEl.querySelector("video") : null;
                 if (anyVid) {
@@ -9128,14 +9524,14 @@
             }
         }
         if (!targetController || !targetController.video) {
-            if (action === "nextVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null) || hasPageVideoContext())) {
+            if (action === "nextVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null))) {
                 stopShortcutEvent(e);
                 activeInterceptedKeys.add(code);
                 if (e.repeat) return;
                 triggerUniversalNextVideo(null, null);
                 return;
             }
-            if (action === "prevVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null) || hasPageVideoContext())) {
+            if (action === "prevVideo" && (isShortFormPlatform(null) || isAutoScrollShortsActiveForCurrentPage(null))) {
                 stopShortcutEvent(e);
                 activeInterceptedKeys.add(code);
                 if (e.repeat) return;
@@ -9146,7 +9542,7 @@
                 if (isAnyFullscreenActive()) {
                     stopShortcutEvent(e);
                     activeInterceptedKeys.add(code);
-                    const activeFs = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                    const activeFs = document.fullscreenElement || document.webkitFullscreenElement;
                     if (activeFs) {
                         try {
                             if (document.exitFullscreen) document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
@@ -9172,7 +9568,7 @@
                     if (targetIframe) {
                         stopShortcutEvent(e);
                         activeInterceptedKeys.add(code);
-                        const req = targetIframe.requestFullscreen || targetIframe.webkitRequestFullscreen || targetIframe.mozRequestFullScreen || targetIframe.msRequestFullscreen;
+                        const req = targetIframe.requestFullscreen || targetIframe.webkitRequestFullscreen;
                         if (req) {
                             try {
                                 const p = req.call(targetIframe);
@@ -9190,20 +9586,12 @@
                     stopShortcutEvent(e);
                     activeInterceptedKeys.add(code);
                     if (action === "toggleVideoControls" && e.repeat) return;
-                    const token = iframeTokens.get(targetIframe) || "";
-                    const targetOrigin = getIframeTargetOrigin(targetIframe);
-                    try {
-                        if (tabSecretsLoaded && tabP2CSecret) {
-                            targetIframe.contentWindow.postMessage({
-                                type: "gvc_forward_shortcut",
-                                action: action,
-                                code: code,
-                                p2c: tabP2CSecret,
-                                token: token,
-                                repeat: !!e.repeat
-                            }, targetOrigin);
-                        }
-                    } catch (err) {}
+                    forwardShortcutToChildIframe(targetIframe, {
+                        action: action,
+                        code: code,
+                        repeat: !!e.repeat,
+                        isKeyUp: false
+                    });
                     return;
                 }
             }
@@ -9245,14 +9633,14 @@
                                 ctrl.video.play().catch(() => {});
                             }
                             ctrl.setSpeed(targetHoldSpeed, false, false, false);
-                            ctrl.showActualSpeedHUD("Speed Boost", targetHoldSpeed);
+                            ctrl.showActualSpeedHUD("Hold Speed", targetHoldSpeed);
                         }
                     }
                 }, HOLD_BOOST_THRESHOLD_MS);
                 spaceHoldState = {
                     code: code,
                     startTime: Date.now(),
-                    previousSpeed: currentRate,
+                    previousSpeed: getBaseSpeedBeforeHold(targetController, currentRate),
                     wasPaused: wasPaused,
                     controller: targetController,
                     timer: timer,
@@ -9271,7 +9659,7 @@
                             ctrl.video.play().catch(() => {});
                         }
                         ctrl.setSpeed(targetHoldSpeed, false, false, false);
-                        ctrl.showActualSpeedHUD("Speed Boost", targetHoldSpeed);
+                        ctrl.showActualSpeedHUD("Hold Speed", targetHoldSpeed);
                     }
                 }
             }
@@ -9288,8 +9676,10 @@
             break;
 
           case "resetSpeed":
-            isGlobalKeyReverse = false;
-            targetController.setSpeed(1);
+            if (!e.repeat) {
+                isGlobalKeyReverse = false;
+                targetController.setSpeed(1);
+            }
             break;
 
           case "volumeUp":
@@ -9303,55 +9693,52 @@
             break;
 
           case "toggleMute":
-            if (!e.repeat) {
-                if (muteHoldState && muteHoldState.timer) {
-                    clearTimeout(muteHoldState.timer);
-                }
-                const expectedHoldMuted = !(targetController.video && (targetController.video.muted || targetController.video.volume === 0));
-                targetController.toggleMute();
-                const pinMuteHoldHud = (ctrl, expectedMuted) => {
-                    if (currentConfig.persistentSpeedBoostHUD !== false && ctrl && ctrl.video && ctrl.video.isConnected) {
+            {
+                const pinMuteHoldHud = ctrl => {
+                    if (currentConfig.persistentSpeedBoostHUD !== false && ctrl && ctrl.video && ctrl.video.isConnected && typeof ctrl.showAuxHUD === "function") {
                         const actualMuted = !!(ctrl.video.muted || ctrl.video.volume === 0);
-                        const muteBlocked = actualMuted !== expectedMuted;
-                        ctrl.showHUD(actualMuted ? "Muted" : "Unmuted", !actualMuted, muteBlocked);
+                        const effVol = typeof ctrl.getEffectiveVolume === "function" ? ctrl.getEffectiveVolume() : ctrl.video.volume || 0;
+                        ctrl.showAuxHUD(actualMuted ? "0%" : `${Math.round(effVol * 100)}%`);
                     }
                 };
-                const timer = setTimeout(() => {
-                    if (muteHoldState && !muteHoldState.isHolding) {
-                        muteHoldState.isHolding = true;
-                        pinMuteHoldHud(muteHoldState.controller || targetController, muteHoldState.expectedMuted);
+                if (!e.repeat) {
+                    if (muteHoldState && muteHoldState.timer) {
+                        clearTimeout(muteHoldState.timer);
                     }
-                }, HOLD_BOOST_THRESHOLD_MS);
-                muteHoldState = {
-                    code: code,
-                    startTime: Date.now(),
-                    controller: targetController,
-                    expectedMuted: expectedHoldMuted,
-                    timer: timer,
-                    isHolding: false
-                };
-            } else if (muteHoldState && !muteHoldState.isHolding && Date.now() - muteHoldState.startTime >= HOLD_BOOST_THRESHOLD_MS) {
-                if (muteHoldState.timer) {
-                    clearTimeout(muteHoldState.timer);
-                    muteHoldState.timer = null;
-                }
-                muteHoldState.isHolding = true;
-                const ctrl = muteHoldState.controller || targetController;
-                if (currentConfig.persistentSpeedBoostHUD !== false && ctrl && ctrl.video && ctrl.video.isConnected) {
-                    const actualMuted = !!(ctrl.video.muted || ctrl.video.volume === 0);
-                    const muteBlocked = actualMuted !== muteHoldState.expectedMuted;
-                    ctrl.showHUD(actualMuted ? "Muted" : "Unmuted", !actualMuted, muteBlocked);
-                }
-            } else if (muteHoldState && muteHoldState.isHolding) {
-                const ctrl = muteHoldState.controller || targetController;
-                if (ctrl && ctrl.video && ctrl.video.isConnected) {
-                    const actualMuted = !!(ctrl.video.muted || ctrl.video.volume === 0);
-                    if (actualMuted !== muteHoldState.expectedMuted && !ctrl._isHUDAtLimit) {
-                        ctrl.showHUD(actualMuted ? "Muted" : "Unmuted", false, true);
+                    const expectedHoldMuted = !(targetController.video && (targetController.video.muted || targetController.video.volume === 0));
+                    targetController.toggleMute();
+                    const timer = setTimeout(() => {
+                        if (muteHoldState && !muteHoldState.isHolding) {
+                            muteHoldState.isHolding = true;
+                            pinMuteHoldHud(muteHoldState.controller || targetController);
+                        }
+                    }, HOLD_BOOST_THRESHOLD_MS);
+                    muteHoldState = {
+                        code: code,
+                        startTime: Date.now(),
+                        controller: targetController,
+                        expectedMuted: expectedHoldMuted,
+                        timer: timer,
+                        isHolding: false
+                    };
+                } else if (muteHoldState && !muteHoldState.isHolding && Date.now() - muteHoldState.startTime >= HOLD_BOOST_THRESHOLD_MS) {
+                    if (muteHoldState.timer) {
+                        clearTimeout(muteHoldState.timer);
+                        muteHoldState.timer = null;
+                    }
+                    muteHoldState.isHolding = true;
+                    pinMuteHoldHud(muteHoldState.controller || targetController);
+                } else if (muteHoldState && muteHoldState.isHolding) {
+                    const ctrl = muteHoldState.controller || targetController;
+                    if (ctrl && ctrl.video && ctrl.video.isConnected) {
+                        const actualMuted = !!(ctrl.video.muted || ctrl.video.volume === 0);
+                        if (actualMuted !== muteHoldState.expectedMuted) {
+                            pinMuteHoldHud(ctrl);
+                        }
                     }
                 }
+                break;
             }
-            break;
 
           case "toggleFavoriteSpeed":
             {
@@ -9371,14 +9758,14 @@
                                     ctrl.video.play().catch(() => {});
                                 }
                                 ctrl.setSpeed(targetFav, false, false, false);
-                                ctrl.showActualSpeedHUD("Favorite Speed", targetFav);
+                                ctrl.showActualSpeedHUD("Speed Preset 1", targetFav);
                             }
                         }
                     }, HOLD_BOOST_THRESHOLD_MS);
                     favoriteSpeedHoldState = {
                         code: code,
                         startTime: Date.now(),
-                        previousSpeed: currentRate,
+                        previousSpeed: getBaseSpeedBeforeHold(targetController, currentRate),
                         wasPaused: wasPaused,
                         controller: targetController,
                         timer: timer,
@@ -9399,7 +9786,7 @@
                                 ctrl.video.play().catch(() => {});
                             }
                             ctrl.setSpeed(targetFav, false, false, false);
-                            ctrl.showActualSpeedHUD("Favorite Speed", targetFav);
+                            ctrl.showActualSpeedHUD("Speed Preset 1", targetFav);
                         }
                     }
                 }
@@ -9424,14 +9811,14 @@
                                     ctrl.video.play().catch(() => {});
                                 }
                                 ctrl.setSpeed(targetSuper, false, false, false);
-                                ctrl.showActualSpeedHUD("Super Speed", targetSuper);
+                                ctrl.showActualSpeedHUD("Speed Preset 2", targetSuper);
                             }
                         }
                     }, HOLD_BOOST_THRESHOLD_MS);
                     superSpeedHoldState = {
                         code: code,
                         startTime: Date.now(),
-                        previousSpeed: currentRate,
+                        previousSpeed: getBaseSpeedBeforeHold(targetController, currentRate),
                         wasPaused: wasPaused,
                         controller: targetController,
                         timer: timer,
@@ -9452,7 +9839,7 @@
                                 ctrl.video.play().catch(() => {});
                             }
                             ctrl.setSpeed(targetSuper, false, false, false);
-                            ctrl.showActualSpeedHUD("Super Speed", targetSuper);
+                            ctrl.showActualSpeedHUD("Speed Preset 2", targetSuper);
                         }
                     }
                 }
@@ -9526,14 +9913,17 @@
             }
 
           case "popoutVideo":
+            if (e.repeat) return;
             targetController.togglePiP();
             break;
 
           case "forceFullscreen":
+            if (e.repeat) return;
             targetController.toggleFullscreen();
             break;
 
           case "toggleVideoControls":
+            if (e.repeat) return;
             toggleGlobalControlsBar(targetController);
             break;
 
@@ -9581,32 +9971,32 @@
             break;
         }
     }
+    const handledKeyupEvents = new WeakSet;
     function handleKeyboardKeyUp(e) {
         if (cleanupIfInvalidated()) return;
+        if (e && typeof e === "object") {
+            if (handledKeyupEvents.has(e)) return;
+            handledKeyupEvents.add(e);
+        }
         if (!e.isTrusted && !e.isForwarded) return;
         if (isSettingsRecordingModalActive()) return;
-        if (isInteractiveInputElement(e)) return;
+        const isInInput = isInteractiveInputElement(e);
+        const hasPendingHold = Boolean(spaceHoldState || superSpeedHoldState || favoriteSpeedHoldState || muteHoldState || frameHoldState || reactivateKeyHoldState || forwardedShortcutTargets.size > 0);
+        if (isInInput && !hasPendingHold) return;
         if (e.ctrlKey || e.metaKey || e.altKey) {
-            const hasActiveHoldOrIntercept = activeInterceptedKeys && activeInterceptedKeys.size > 0 || spaceHoldState || superSpeedHoldState || favoriteSpeedHoldState || muteHoldState || frameHoldState || reactivateKeyHoldState || isGlobalKeyDown || typeof isAnyHoldActive === "function" && isAnyHoldActive();
+            const hasActiveHoldOrIntercept = activeInterceptedKeys && activeInterceptedKeys.size > 0 || hasPendingHold || isGlobalKeyDown || typeof isAnyHoldActive === "function" && isAnyHoldActive();
             if (!hasActiveHoldOrIntercept) return;
         }
         const code = e.code || (isSpaceKey(null, e) ? "Space" : "");
         const shortcuts = currentConfig.keyboardShortcuts || {};
-        if (window === window.top || knownVideoIframes.size > 0) {
-            const targetIframe = findTargetVideoIframe();
-            if (targetIframe && targetIframe.contentWindow) {
-                const token = iframeTokens.get(targetIframe) || "";
-                const targetOrigin = getIframeTargetOrigin(targetIframe);
-                try {
-                    if (tabSecretsLoaded && tabP2CSecret) {
-                        targetIframe.contentWindow.postMessage({
-                            type: "gvc_forward_shortcut_keyup",
-                            code: code,
-                            p2c: tabP2CSecret,
-                            token: token
-                        }, targetOrigin);
-                    }
-                } catch (err) {}
+        if (!e.isForwarded && code && forwardedShortcutTargets.has(code)) {
+            const targetIframe = forwardedShortcutTargets.get(code);
+            forwardedShortcutTargets.delete(code);
+            if (targetIframe && targetIframe.isConnected) {
+                forwardShortcutToChildIframe(targetIframe, {
+                    code: code,
+                    isKeyUp: true
+                });
             }
         }
         if (isGloballyPaused || isDomainExcluded()) {
@@ -9625,19 +10015,26 @@
                 }
                 reactivateKeyHoldState = null;
             }
-            activeInterceptedKeys.clear();
-            isGlobalKeyDown = false;
-            onHoldStateReleased();
-            isGlobalKeyReverse = false;
+            if (spaceHoldState || superSpeedHoldState || favoriteSpeedHoldState || muteHoldState || frameHoldState || clickHoldState) {
+                const savedReactivate = reactivateKeyHoldState;
+                reactivateKeyHoldState = null;
+                releaseAllHoldStates();
+                reactivateKeyHoldState = savedReactivate;
+            } else {
+                activeInterceptedKeys.clear();
+                isGlobalKeyDown = false;
+                onHoldStateReleased();
+                isGlobalKeyReverse = false;
+            }
             return;
         }
         const playKey = shortcuts.togglePlay !== undefined ? shortcuts.togglePlay : "Space";
         const isPlaySpaceAssigned = matchKeyToAction(playKey, "Space", null, false, false);
-        const isSpaceRelease = isPlaySpaceAssigned && isSpaceKey(code, e) || spaceHoldState && (code === spaceHoldState.code || isSpaceKey(spaceHoldState.code, null));
+        const isSpaceRelease = isPlaySpaceAssigned && isSpaceKey(code, e) || Boolean(spaceHoldState && (code === spaceHoldState.code || isSpaceKey(spaceHoldState.code, null) && isSpaceKey(code, e)));
         const isIntercepted = activeInterceptedKeys.has(code) || isSpaceRelease && activeInterceptedKeys.has("Space");
         activeInterceptedKeys.delete(code);
         if (isSpaceRelease) activeInterceptedKeys.delete("Space");
-        if (isIntercepted || isPlaySpaceAssigned && isSpaceRelease) {
+        if (!isInInput && (isIntercepted || isPlaySpaceAssigned && isSpaceRelease)) {
             stopShortcutEvent(e);
         }
         if (spaceHoldState && (isSpaceRelease || code === spaceHoldState.code || isPlaySpaceAssigned && code === "Space" || matchKeyToAction(playKey, code, e, true, false))) {
@@ -9648,32 +10045,39 @@
             const holdTime = Date.now() - spaceHoldState.startTime;
             const ctrl = spaceHoldState.controller;
             const prevSpeed = spaceHoldState.previousSpeed;
+            const wasPaused = spaceHoldState.wasPaused;
+            const startTime = spaceHoldState.startTime;
             const wasHolding = spaceHoldState.isHolding2x || holdTime >= HOLD_BOOST_THRESHOLD_MS;
+            spaceHoldState.isHolding2x = false;
+            spaceHoldState = null;
             if (ctrl && ctrl.video && ctrl.video.isConnected) {
                 if (wasHolding) {
                     lastPlayPauseTap = null;
-                    spaceHoldState.isHolding2x = false;
-                    ctrl.setSpeed(prevSpeed, true, false, false);
-                    dismissYouTubeSpeedmaster();
-                    if (spaceHoldState.wasPaused) {
-                        pauseVideoBypassingBgPlay(ctrl.video);
-                        ctrl.showHUD("Paused", false, true);
-                    } else {
-                        ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
-                    }
-                    setTimeout(() => {
-                        if (ctrl && ctrl.video && ctrl.video.isConnected) {
-                            if (Math.abs(ctrl.video.playbackRate - prevSpeed) > .01) {
-                                ctrl.setSpeed(prevSpeed, true, false, false);
-                            }
-                            dismissYouTubeSpeedmaster();
+                    if (!isActualSpeedHoldActive(ctrl)) {
+                        ctrl.setSpeed(prevSpeed, true, false, false);
+                        const seqAfterRestore = ctrl._speedEditSeq || 0;
+                        dismissYouTubeSpeedmaster();
+                        if (wasPaused) {
+                            pauseVideoBypassingBgPlay(ctrl.video);
+                            ctrl.showHUD("Paused", false, true);
+                        } else {
+                            ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
                         }
-                    }, 50);
+                        setTimeout(() => {
+                            if (ctrl && ctrl.video && ctrl.video.isConnected) {
+                                if ((ctrl._speedEditSeq || 0) === seqAfterRestore && !isActualSpeedHoldActive(ctrl)) {
+                                    if (Math.abs(ctrl.video.playbackRate - prevSpeed) > .01) {
+                                        ctrl.setSpeed(prevSpeed, true, false, false);
+                                    }
+                                }
+                                dismissYouTubeSpeedmaster();
+                            }
+                        }, 50);
+                    }
                 } else {
-                    handlePlayPauseTap(ctrl, spaceHoldState.startTime);
+                    handlePlayPauseTap(ctrl, startTime);
                 }
             }
-            spaceHoldState = null;
         }
         if (muteHoldState && (code === muteHoldState.code || matchKeyToAction(shortcuts.toggleMute, code, e, false, false))) {
             if (muteHoldState.timer) {
@@ -9696,23 +10100,26 @@
             const holdTime = Date.now() - superSpeedHoldState.startTime;
             const ctrl = superSpeedHoldState.controller;
             const prevSpeed = superSpeedHoldState.previousSpeed;
+            const wasPaused = superSpeedHoldState.wasPaused;
             const wasHolding = superSpeedHoldState.isHolding || holdTime >= HOLD_BOOST_THRESHOLD_MS;
+            superSpeedHoldState.isHolding = false;
+            superSpeedHoldState = null;
             if (ctrl && ctrl.video && ctrl.video.isConnected) {
                 if (wasHolding) {
-                    superSpeedHoldState.isHolding = false;
-                    ctrl.setSpeed(prevSpeed, true, false, false);
-                    dismissYouTubeSpeedmaster();
-                    if (superSpeedHoldState.wasPaused) {
-                        pauseVideoBypassingBgPlay(ctrl.video);
-                        ctrl.showHUD("Paused", false, true);
-                    } else {
-                        ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
+                    if (!isActualSpeedHoldActive(ctrl)) {
+                        ctrl.setSpeed(prevSpeed, true, false, false);
+                        dismissYouTubeSpeedmaster();
+                        if (wasPaused) {
+                            pauseVideoBypassingBgPlay(ctrl.video);
+                            ctrl.showHUD("Paused", false, true);
+                        } else {
+                            ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
+                        }
                     }
                 } else {
                     ctrl.toggleSuperSpeed();
                 }
             }
-            superSpeedHoldState = null;
         }
         if (favoriteSpeedHoldState && (code === favoriteSpeedHoldState.code || matchKeyToAction(shortcuts.toggleFavoriteSpeed, code, e, false, false))) {
             if (favoriteSpeedHoldState.timer) {
@@ -9722,23 +10129,26 @@
             const holdTime = Date.now() - favoriteSpeedHoldState.startTime;
             const ctrl = favoriteSpeedHoldState.controller;
             const prevSpeed = favoriteSpeedHoldState.previousSpeed;
+            const wasPaused = favoriteSpeedHoldState.wasPaused;
             const wasHolding = favoriteSpeedHoldState.isHolding || holdTime >= HOLD_BOOST_THRESHOLD_MS;
+            favoriteSpeedHoldState.isHolding = false;
+            favoriteSpeedHoldState = null;
             if (ctrl && ctrl.video && ctrl.video.isConnected) {
                 if (wasHolding) {
-                    favoriteSpeedHoldState.isHolding = false;
-                    ctrl.setSpeed(prevSpeed, true, false, false);
-                    dismissYouTubeSpeedmaster();
-                    if (favoriteSpeedHoldState.wasPaused) {
-                        pauseVideoBypassingBgPlay(ctrl.video);
-                        ctrl.showHUD("Paused", false, true);
-                    } else {
-                        ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
+                    if (!isActualSpeedHoldActive(ctrl)) {
+                        ctrl.setSpeed(prevSpeed, true, false, false);
+                        dismissYouTubeSpeedmaster();
+                        if (wasPaused) {
+                            pauseVideoBypassingBgPlay(ctrl.video);
+                            ctrl.showHUD("Paused", false, true);
+                        } else {
+                            ctrl.showHUD(formatSpeedHUD(prevSpeed), false, true);
+                        }
                     }
                 } else {
                     ctrl.toggleFavoriteSpeed();
                 }
             }
-            favoriteSpeedHoldState = null;
         }
         if (frameHoldState && (code === frameHoldState.code || matchKeyToAction(shortcuts.frameForward, code, e, false, false) || matchKeyToAction(shortcuts.frameBackward, code, e, false, false))) {
             if (frameHoldState.interval) {
@@ -9761,23 +10171,12 @@
             }
             reactivateKeyHoldState = null;
         }
-        isGlobalKeyDown = false;
-        onHoldStateReleased();
-        isGlobalKeyReverse = false;
-    }
-    function handleKeyboardKeyPress(e) {
-        if (cleanupIfInvalidated()) return;
-        if (!e.isTrusted) return;
-        if (isSettingsRecordingModalActive()) return;
-        if (isInteractiveInputElement(e)) return;
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
-        if (isGloballyPaused || isDomainExcluded()) return;
-        if (activeControllers.size === 0) return;
-        const playKey = currentConfig.keyboardShortcuts && currentConfig.keyboardShortcuts.togglePlay !== undefined ? currentConfig.keyboardShortcuts.togglePlay : "Space";
-        if (matchKeyToAction(playKey, e.code, e, true, false) || activeInterceptedKeys.has(e.code) || getMatchingHotkeyAction(e.code, null, e)) {
-            stopShortcutEvent(e);
-            return;
+        const hasSpecificHold = Boolean(isGlobalPointerDown || spaceHoldState && spaceHoldState.isHolding2x || superSpeedHoldState && superSpeedHoldState.isHolding || favoriteSpeedHoldState && favoriteSpeedHoldState.isHolding || muteHoldState && muteHoldState.isHolding || clickHoldState && clickHoldState.isHolding || reactivateKeyHoldState && reactivateKeyHoldState.hudShown || frameHoldState);
+        if (activeInterceptedKeys.size === 0 && !hasSpecificHold) {
+            isGlobalKeyDown = false;
+            isGlobalKeyReverse = false;
         }
+        onHoldStateReleased();
     }
     function pauseVideoBypassingBgPlay(video) {
         if (!video) return;
@@ -9800,7 +10199,6 @@
         isGlobalPointerDown = false;
         isGlobalKeyDown = false;
         isGlobalKeyReverse = false;
-        onHoldStateReleased();
         activeInterceptedKeys.clear();
         if (spaceHoldState && spaceHoldState.controller) {
             if (spaceHoldState.timer) clearTimeout(spaceHoldState.timer);
@@ -9867,8 +10265,26 @@
             if (frameHoldState.interval) clearInterval(frameHoldState.interval);
             frameHoldState = null;
         }
+        if (forwardedShortcutTargets.size > 0 || knownVideoIframes.size > 0) {
+            const iframesToRelease = new Set(forwardedShortcutTargets.values());
+            forwardedShortcutTargets.clear();
+            for (const ifr of knownVideoIframes) {
+                if (ifr && ifr.isConnected) iframesToRelease.add(ifr);
+            }
+            for (const ifr of iframesToRelease) {
+                if (ifr && ifr.isConnected) {
+                    forwardShortcutToChildIframe(ifr, {
+                        code: "",
+                        isKeyUp: true,
+                        releaseAll: true
+                    });
+                }
+            }
+        }
+        onHoldStateReleased();
     }
-    function onWindowBlur() {
+    function onWindowBlur(e) {
+        if (e && e.type === "blur" && e.target && e.target !== window && e.target !== document) return;
         if (typeof cursorInactivityTimer !== "undefined" && cursorInactivityTimer) {
             clearTimeout(cursorInactivityTimer);
             cursorInactivityTimer = null;
@@ -9904,7 +10320,7 @@
         if (!topHUDHost || !topHUDHost.isConnected) {
             ensureGlobalOmniHostStyle();
             topHUDHost = document.createElement("div");
-            topHUDHost.className = "omni-shadow-host omni-top-hud-host";
+            topHUDHost.className = "omni-shadow-host omni-top-hud-host" + (isCursorCurrentlyHidden ? " omni-cursor-hidden" : "");
             topHUDHost.style.setProperty("position", "absolute", "important");
             topHUDHost.style.setProperty("top", "0", "important");
             topHUDHost.style.setProperty("left", "0", "important");
@@ -9914,7 +10330,7 @@
             topHUDHost.style.setProperty("pointer-events", "none", "important");
             topHUDHost.style.setProperty("display", "block", "important");
             topHUDShadow = topHUDHost.attachShadow({
-                mode: "open"
+                mode: "closed"
             });
             const style = document.createElement("style");
             style.textContent = OMNI_CSS;
@@ -9925,7 +10341,7 @@
             topHUDShadow.appendChild(topHUDEl);
             (document.body || document.documentElement).appendChild(topHUDHost);
         }
-        const activeFsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
+        const activeFsEl = document.fullscreenElement || document.webkitFullscreenElement || null;
         if (activeFsEl) {
             const nonContainerTags = new Set([ "VIDEO", "IFRAME", "OBJECT", "EMBED", "CANVAS", "IMG", "SVG" ]);
             let mountParent = document.body || document.documentElement;
@@ -9977,19 +10393,69 @@
                 } catch (_) {}
             }
         }
-        const theme = THEME_PRESETS[currentConfig.theme] || THEME_PRESETS.monochrome;
+        const themePreset = currentConfig.theme && currentConfig.theme !== "custom" && THEME_PRESETS[currentConfig.theme] ? THEME_PRESETS[currentConfig.theme] : null;
+        const safeHex = (val, fallback) => typeof val === "string" && /^#[0-9a-f]{3,8}$/i.test(val.trim()) ? val.trim() : fallback;
+        const activeCol = safeHex(themePreset ? themePreset.activeColor : currentConfig.activeColor, THEME_PRESETS.monochrome.activeColor);
+        const btnBg = safeHex(themePreset ? themePreset.buttonBgColor : currentConfig.buttonBgColor, THEME_PRESETS.monochrome.buttonBgColor);
+        const controlsCol = safeHex(themePreset ? themePreset.buttonsColor : currentConfig.buttonsColor, THEME_PRESETS.monochrome.buttonsColor);
+        const stateCol = safeHex(themePreset ? themePreset.activeStateColor : currentConfig.activeStateColor, THEME_PRESETS.monochrome.activeStateColor);
         topHUDHost.removeAttribute("data-theme");
         topHUDEl.removeAttribute("data-theme");
-        topHUDHost.style.setProperty("--omni-active-color", currentConfig.activeColor || theme.activeColor);
+        topHUDHost.style.setProperty("--omni-active-color", activeCol);
+        topHUDHost.style.setProperty("--omni-btn-bg", btnBg);
+        topHUDHost.style.setProperty("--omni-controls-color", controlsCol);
+        topHUDHost.style.setProperty("--omni-state-color", stateCol);
         topHUDHost.style.setProperty("--omni-opacity", currentConfig.opacity !== undefined ? currentConfig.opacity : .9);
-        const hudText = topHUDEl.querySelector(".hud-text");
-        if (hudText) hudText.textContent = text;
-        topHUDEl.classList.add("active");
+        topHUDEl.classList.toggle("no-glow", currentConfig.glowEnabled === false);
         const isPaused = text === "Paused";
-        if (isPaused) {
-            topHUDEl.classList.add("is-paused");
-        } else {
-            topHUDEl.classList.remove("is-paused");
+        const isPlaying = text === "Playing";
+        const isMuted = text === "Muted";
+        const isUnmuted = text === "Unmuted";
+        const isCenterIconOnly = isPaused || isPlaying || isMuted || isUnmuted;
+        const isSkipForward = /^\+\s*\d/.test(text);
+        const isSkipBackward = /^-\s*\d/.test(text);
+        const isSkipHud = isSkipForward || isSkipBackward;
+        const hudText = topHUDEl.querySelector(".hud-text");
+        if (hudText) {
+            if (isCenterIconOnly) {
+                hudText.textContent = "";
+            } else if (isSkipHud) {
+                const signSpan = document.createElement("span");
+                signSpan.className = "hud-skip-sign";
+                signSpan.textContent = isSkipForward ? "+" : "-";
+                const stripped = text.replace(/^[+-]\s*/, "");
+                const partsMatch = stripped.match(/^(\d+(?:\.\d+)?)(?:\s*([a-z]+))?$/i);
+                const numSpan = document.createElement("span");
+                numSpan.className = "hud-skip-num";
+                numSpan.textContent = partsMatch ? partsMatch[1] : stripped;
+                if (partsMatch && partsMatch[2]) {
+                    const unitSpan = document.createElement("span");
+                    unitSpan.className = "hud-skip-unit";
+                    unitSpan.textContent = partsMatch[2];
+                    hudText.replaceChildren(signSpan, numSpan, unitSpan);
+                } else {
+                    hudText.replaceChildren(signSpan, numSpan);
+                }
+            } else {
+                hudText.textContent = text;
+            }
+        }
+        topHUDEl.classList.toggle("is-paused", isPaused);
+        topHUDEl.classList.toggle("is-playing", isPlaying);
+        topHUDEl.classList.toggle("is-muted", isMuted);
+        topHUDEl.classList.toggle("is-unmuted", isUnmuted);
+        topHUDEl.classList.toggle("is-center-icon", isCenterIconOnly);
+        topHUDEl.classList.toggle("is-skip-hud", isSkipHud);
+        topHUDEl.classList.toggle("is-skip-forward", isSkipForward);
+        topHUDEl.classList.toggle("is-skip-backward", isSkipBackward);
+        topHUDEl.classList.add("active");
+        if (isSkipHud) {
+            const chevronEl = topHUDEl.querySelector(".hud-icon-chevron");
+            if (chevronEl) {
+                chevronEl.classList.remove("is-drifting");
+                void chevronEl.offsetWidth;
+                chevronEl.classList.add("is-drifting");
+            }
         }
         const rect = iframe.getBoundingClientRect();
         const contWidth = window.innerWidth;
@@ -10000,22 +10466,33 @@
             hudScale = Math.max(.62, Math.min(1, Math.min(ratioW, ratioH)));
         }
         topHUDEl.style.setProperty("--omni-hud-scale", hudScale.toFixed(3));
-        let left = Math.round(rect.left + rect.width / 2);
-        const hudWidth = Math.round(topHUDEl ? topHUDEl.offsetWidth * hudScale || topHUDEl.getBoundingClientRect && topHUDEl.getBoundingClientRect().width || 120 : 120);
-        const halfHudW = Math.max(16, Math.round(hudWidth / 2));
-        const minLeft = 12 + halfHudW;
-        const maxLeft = Math.max(minLeft, contWidth - halfHudW - 12);
-        if (contWidth < hudWidth + 24) {
-            left = Math.round(contWidth / 2);
+        let left, top;
+        if (isCenterIconOnly) {
+            left = Math.round(rect.left + rect.width / 2);
+            top = Math.round(rect.top + rect.height / 2);
+        } else if (isSkipHud) {
+            const rawLeft = Math.round(rect.left + rect.width * (isSkipForward ? .93 : .07));
+            const halfSkipW = Math.max(24, Math.round((topHUDEl.offsetWidth || 80) * hudScale / 2));
+            left = Math.max(12 + halfSkipW, Math.min(contWidth - 12 - halfSkipW, rawLeft));
+            top = Math.round(rect.top + rect.height / 2);
         } else {
-            left = Math.max(minLeft, Math.min(maxLeft, left));
+            left = Math.round(rect.left + rect.width / 2);
+            const hudWidth = Math.round(topHUDEl ? topHUDEl.offsetWidth * hudScale || topHUDEl.getBoundingClientRect && topHUDEl.getBoundingClientRect().width || 120 : 120);
+            const halfHudW = Math.max(16, Math.round(hudWidth / 2));
+            const minLeft = 12 + halfHudW;
+            const maxLeft = Math.max(minLeft, contWidth - halfHudW - 12);
+            if (contWidth < hudWidth + 24) {
+                left = Math.round(contWidth / 2);
+            } else {
+                left = Math.max(minLeft, Math.min(maxLeft, left));
+            }
+            const topMargin = Math.max(8, Math.round(20 * hudScale));
+            top = Math.max(12, Math.round(rect.top + topMargin));
         }
-        const topMargin = Math.max(8, Math.round(20 * hudScale));
-        const top = Math.max(12, Math.round(rect.top + topMargin));
         topHUDEl.style.left = `${left}px`;
         topHUDEl.style.top = `${top}px`;
         const iconSvg = topHUDEl.querySelector(".hud-icon-omni svg");
-        if (iconSvg && !isPaused) {
+        if (iconSvg && !isCenterIconOnly && !isSkipHud) {
             iconSvg.style.transition = "";
             if (!stopSpin) {
                 topHUDAngle += isReverse ? -120 : 120;
@@ -10023,162 +10500,82 @@
             }
         }
         if (topHUDTimer) clearTimeout(topHUDTimer);
+        const durationMs = isCenterIconOnly ? 480 : isSkipHud ? 560 : 850;
         topHUDTimer = setTimeout(() => {
             if (topHUDEl) topHUDEl.classList.remove("active");
-        }, 850);
+        }, durationMs);
     }
     function onCrossFrameMessage(ev) {
-        if (!ev || !ev.data || typeof ev.data !== "object") return;
-        if (ev.origin === "null") return;
-        if (ev.data.type === "gvc_child_frame_presence") {
-            if (!ev.source || ev.source === window) return;
-            if (!tabSecretsLoaded || !tabC2PSecret || typeof ev.data.c2p !== "string" || ev.data.c2p !== tabC2PSecret) return;
-            const iframes = findAllIframes(document);
-            for (const ifr of iframes) {
-                try {
-                    if (ifr.contentWindow === ev.source) {
-                        if (ev.data.hasVideo) {
-                            knownVideoIframes.add(ifr);
-                            if (ev.data.token && typeof ev.data.token === "string") {
-                                iframeTokens.set(ifr, ev.data.token);
-                            }
-                            if (typeof ev.origin === "string" && (ev.origin.startsWith("https://") || ev.origin.startsWith("http://"))) {
-                                iframeOrigins.set(ifr, ev.origin);
-                            }
-                        } else {
-                            knownVideoIframes.delete(ifr);
-                            iframeTokens.delete(ifr);
-                            iframeOrigins.delete(ifr);
-                            if (lastHoveredVideoIframe === ifr) lastHoveredVideoIframe = null;
-                        }
-                        notifyParentOfVideoPresence();
-                        break;
-                    }
-                } catch (_) {}
-            }
-            return;
-        }
-        if (ev.data.type === "gvc_child_frame_hover") {
-            if (!ev.source || ev.source === window) return;
-            if (!tabSecretsLoaded || !tabC2PSecret || typeof ev.data.c2p !== "string" || ev.data.c2p !== tabC2PSecret) return;
-            for (const ifr of findAllIframes(document)) {
-                try {
-                    if (ifr.contentWindow === ev.source) {
-                        knownVideoIframes.add(ifr);
-                        if (ev.data.token && typeof ev.data.token === "string") {
-                            iframeTokens.set(ifr, ev.data.token);
-                        }
-                        if (typeof ev.origin === "string" && (ev.origin.startsWith("https://") || ev.origin.startsWith("http://"))) {
-                            iframeOrigins.set(ifr, ev.origin);
-                        }
-                        lastHoveredVideoIframe = ifr;
-                        if (window !== window.top) notifyParentOfHover();
-                        break;
-                    }
-                } catch (_) {}
-            }
-            return;
-        }
-        if (ev.data.type === "gvc_forward_shortcut") {
-            if (isGloballyPaused || isDomainExcluded()) return;
-            if (ev.source !== window.parent && ev.source !== window.top) return;
-            if (!tabSecretsLoaded || !tabP2CSecret || typeof ev.data.p2c !== "string" || ev.data.p2c !== tabP2CSecret) return;
-            if (window.location && window.location.ancestorOrigins && window.location.ancestorOrigins.length > 0) {
-                if (ev.origin && ev.origin !== window.location.ancestorOrigins[0]) {
-                    return;
-                }
-            }
-            if (!frameSessionToken || typeof ev.data.token !== "string" || !ev.data.token || ev.data.token !== frameSessionToken) return;
-            const fwdAction = ev.data.action;
-            if (!fwdAction || !ALLOWED_CROSS_FRAME_ACTIONS.has(fwdAction)) return;
-            let target = getActiveTargetController();
-            if (!target || !target.video || !target.video.isConnected) {
-                scanVideos();
-                target = getActiveTargetController();
-            }
-            if (!target || !target.video) {
-                if (activeControllers.size > 0) target = activeControllers.values().next().value;
-            }
-            if (target && target.video) {
-                try {
-                    if (!target.video.hasAttribute("tabindex")) target.video.tabIndex = -1;
-                    target.video.focus({
-                        preventScroll: true
+        if (cleanupIfInvalidated()) return;
+        if (!ev || !ev.data) return;
+        if (ev.data.type === "gvc_parent_ready") {
+            if (window !== window.top && ev.source === window.parent && !isParentFrameBound) {
+                const now = Date.now();
+                if (now - lastParentReadyBindAt >= 300) {
+                    lastParentReadyBindAt = now;
+                    requestParentFrameBind(!isGloballyPaused && !isDomainExcluded() && (activeControllers.size > 0 || knownVideoIframes.size > 0), {
+                        force: true
                     });
-                } catch (err) {}
-                executeShortcutAction(fwdAction, target, {
-                    code: ev.data.code || "",
-                    repeat: !!ev.data.repeat,
-                    isTrusted: false,
-                    isForwarded: true,
-                    stopPropagation: () => {},
-                    preventDefault: () => {}
-                }, ev.data.code || "");
-            } else {
-                const childIframe = findTargetVideoIframe();
-                if (childIframe && childIframe.contentWindow) {
-                    const childToken = iframeTokens.get(childIframe) || "";
-                    const childOrigin = getIframeTargetOrigin(childIframe);
-                    try {
-                        childIframe.contentWindow.postMessage({
-                            type: "gvc_forward_shortcut",
-                            action: fwdAction,
-                            code: ev.data.code || "",
-                            p2c: tabP2CSecret,
-                            token: childToken,
-                            repeat: !!ev.data.repeat
-                        }, childOrigin);
-                    } catch (err) {}
                 }
             }
             return;
         }
-        if (ev.data.type === "gvc_forward_shortcut_keyup") {
-            if (ev.source !== window.parent && ev.source !== window.top) return;
-            if (!tabSecretsLoaded || !tabP2CSecret || typeof ev.data.p2c !== "string" || ev.data.p2c !== tabP2CSecret) return;
-            if (window.location && window.location.ancestorOrigins && window.location.ancestorOrigins.length > 0) {
-                if (ev.origin && ev.origin !== window.location.ancestorOrigins[0]) {
-                    return;
+        if (ev.data.type !== "gvc_child_bind" || typeof ev.data.nonce !== "string") return;
+        if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+        const iframes = findAllIframes(document);
+        let matchedIframe = null;
+        for (let i = 0; i < iframes.length; i++) {
+            try {
+                if (iframes[i].contentWindow === ev.source) {
+                    matchedIframe = iframes[i];
+                    break;
                 }
-            }
-            if (!frameSessionToken || typeof ev.data.token !== "string" || !ev.data.token || ev.data.token !== frameSessionToken) return;
-            if (activeControllers.size === 0 && knownVideoIframes.size > 0) {
-                const childIframe = findTargetVideoIframe();
-                if (childIframe && childIframe.contentWindow) {
-                    const childToken = iframeTokens.get(childIframe) || "";
-                    const childOrigin = getIframeTargetOrigin(childIframe);
-                    try {
-                        childIframe.contentWindow.postMessage({
-                            type: "gvc_forward_shortcut_keyup",
-                            code: ev.data.code || "",
-                            p2c: tabP2CSecret,
-                            token: childToken
-                        }, childOrigin);
-                    } catch (err) {}
+            } catch (err) {}
+        }
+        if (!matchedIframe || !isExtensionValid()) return;
+        const nonce = ev.data.nonce;
+        try {
+            chrome.runtime.sendMessage({
+                type: "resolveChildFrameBind",
+                nonce: nonce
+            }, res => {
+                if (chrome.runtime && chrome.runtime.lastError) return;
+                if (!res || !res.ok || typeof res.frameId !== "number" || res.frameId <= 0) return;
+                if (!matchedIframe.isConnected) return;
+                iframeFrameIds.set(matchedIframe, res.frameId);
+                frameIdToIframe.set(res.frameId, matchedIframe);
+                if (res.hasVideo) {
+                    knownVideoIframes.add(matchedIframe);
+                    if (window !== window.top) notifyParentOfVideoPresence();
                 }
-            }
-            handleKeyboardKeyUp({
-                code: ev.data.code || "",
-                isTrusted: false,
-                isForwarded: true,
-                stopPropagation: () => {},
-                preventDefault: () => {}
+                if (res.isHover) {
+                    knownVideoIframes.add(matchedIframe);
+                    lastHoveredVideoIframe = matchedIframe;
+                    if (window !== window.top) notifyParentOfHover();
+                }
             });
-            return;
-        }
+        } catch (_) {}
     }
     async function start() {
         if (cleanupIfInvalidated()) return;
         window.addEventListener("keydown", handleKeyboardShortcut, true);
         window.addEventListener("keyup", handleKeyboardKeyUp, true);
-        window.addEventListener("keypress", handleKeyboardKeyPress, true);
         document.addEventListener("keydown", handleKeyboardShortcut, true);
         document.addEventListener("keyup", handleKeyboardKeyUp, true);
-        document.addEventListener("keypress", handleKeyboardKeyPress, true);
         window.addEventListener("blur", onWindowBlur, true);
-        window.addEventListener("blur", onWindowBlur);
-        window.addEventListener("__gvc_bg_blur__", onWindowBlur, true);
-        window.addEventListener("message", onCrossFrameMessage);
+        window.addEventListener("message", onCrossFrameMessage, true);
+        try {
+            const existingIframes = findAllIframes(document);
+            for (let i = 0; i < existingIframes.length; i++) {
+                try {
+                    if (existingIframes[i].contentWindow) {
+                        existingIframes[i].contentWindow.postMessage({
+                            type: "gvc_parent_ready"
+                        }, "*");
+                    }
+                } catch (_) {}
+            }
+        } catch (_) {}
         onGlobalVisibilityChange = () => {
             if (document.hidden) releaseAllHoldStates();
         };
@@ -10236,7 +10633,7 @@
             capture: true,
             passive: true
         });
-        let transitionUpdateRaf = null;
+        transitionUpdateRaf = null;
         const onAnimationOrTransitionEnd = e => {
             if (!activeHoveredCtrl || !activeHoveredCtrl.video || !e || !e.target) return;
             const target = e.target;
@@ -10291,16 +10688,18 @@
         ensureGlobalOmniHostStyle();
         ensureYouTubeSpeedmasterSuppressStyle();
         scanVideos();
-        if (document.body) {
-            if (observer) observer.observe(document.body, {
+        const observeRoot = document.documentElement || document.body;
+        if (observeRoot) {
+            if (observer) observer.observe(observeRoot, {
                 childList: true,
                 subtree: true
             });
         } else {
             document.addEventListener("DOMContentLoaded", () => {
                 if (cleanupIfInvalidated()) return;
-                if (observer && document.body) {
-                    observer.observe(document.body, {
+                const readyRoot = document.documentElement || document.body;
+                if (observer && readyRoot) {
+                    observer.observe(readyRoot, {
                         childList: true,
                         subtree: true
                     });
@@ -10309,7 +10708,7 @@
             });
         }
         onGlobalFullscreen = () => {
-            const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
             if (window === window.top && isExtensionValid() && typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
                 try {
                     chrome.runtime.sendMessage({
@@ -10321,7 +10720,13 @@
                 } catch (e) {}
             }
             if (fsEl) {
-                scanVideos();
+                if (activeControllers.size === 0) {
+                    scanVideos();
+                } else {
+                    setTimeout(() => {
+                        if (!cleanupIfInvalidated()) scanVideos();
+                    }, 180);
+                }
                 if (typeof scheduleCursorInactivityTimer === "function") {
                     scheduleCursorInactivityTimer();
                 }
@@ -10349,8 +10754,9 @@
                                 preventScroll: true
                             });
                         } catch (e) {}
-                        const hasNative = typeof ctrl.hasNativePlayerControls === "function" && ctrl.hasNativePlayerControls();
-                        if (!ctrl._isPageFullscreen && !ctrl._wasControlsForcedBeforeFs && hasNative) {
+                        const needsNativeCheck = !ctrl._isPageFullscreen && !ctrl._wasControlsForcedBeforeFs && ctrl.isControlsForced;
+                        const hasNative = needsNativeCheck && typeof ctrl.hasNativePlayerControls === "function" && ctrl.hasNativePlayerControls();
+                        if (hasNative) {
                             ctrl.isControlsForced = false;
                             if (ctrl.controlsBar) {
                                 ctrl.controlsBar.classList.add("hidden");
@@ -10366,7 +10772,7 @@
                 }
                 [ 50, 150, 300, 600 ].forEach(delay => {
                     setTimeout(() => {
-                        const curFs = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                        const curFs = document.fullscreenElement || document.webkitFullscreenElement;
                         if (curFs) {
                             if (curFs.tagName === "IFRAME") {
                                 try {
@@ -10439,7 +10845,7 @@
         };
         document.addEventListener("fullscreenchange", onGlobalFullscreen);
         document.addEventListener("webkitfullscreenchange", onGlobalFullscreen);
-        let lastObservedUrl = window.location.href;
+        lastObservedUrl = window.location.href;
         onSPANavigation = () => {
             if (cleanupIfInvalidated()) return;
             lastObservedUrl = window.location.href;
@@ -10449,8 +10855,31 @@
                 syncBackgroundPlayState(currentConfig.backgroundPlay !== false);
             }
             syncWheelListener();
-            if (isDomainControlsForced() && isControlsForcedGlobal === null) {
-                isControlsForcedGlobal = true;
+            activeControllers.forEach(ctrl => {
+                if (ctrl && ctrl._isPageFullscreen && typeof ctrl.exitForcedFullscreen === "function") {
+                    ctrl.exitForcedFullscreen();
+                }
+            });
+            const domainControlsForced = isDomainControlsForced();
+            const prevControlsForcedGlobal = isControlsForcedGlobal;
+            isControlsForcedGlobal = domainControlsForced ? true : null;
+            if (prevControlsForcedGlobal !== isControlsForcedGlobal) {
+                activeControllers.forEach(ctrl => {
+                    if (!ctrl) return;
+                    ctrl.isControlsForced = domainControlsForced;
+                    if (ctrl.controlsBar) {
+                        if (domainControlsForced) {
+                            ctrl.controlsBar.classList.remove("hidden");
+                            if (typeof ctrl.updateControlsBarState === "function") ctrl.updateControlsBarState();
+                        } else {
+                            ctrl.controlsBar.classList.add("hidden");
+                            ctrl.controlsBar.classList.add("hover-hidden");
+                        }
+                    }
+                    if (typeof ctrl.updateProgressBarButtonState === "function") {
+                        ctrl.updateProgressBarButtonState();
+                    }
+                });
             }
             if (isGloballyPaused) {
                 if (prevGloballyPaused !== isGloballyPaused) {
@@ -10500,29 +10929,7 @@
         window.addEventListener("yt-navigate-finish", onSPANavigation);
         window.addEventListener("popstate", onSPANavigation);
         window.addEventListener("hashchange", onSPANavigation);
-        periodicCleanupInterval = setInterval(() => {
-            if (cleanupIfInvalidated()) return;
-            if (window.location.href !== lastObservedUrl) {
-                lastObservedUrl = window.location.href;
-                onSPANavigation();
-            }
-            let removedAny = false;
-            for (const [video, ctrl] of activeControllers.entries()) {
-                if (!video.isConnected) {
-                    if (activeHoveredCtrl === ctrl) activeHoveredCtrl = null;
-                    if (lastHoveredCtrl === ctrl) lastHoveredCtrl = null;
-                    ctrl.destroy();
-                    activeControllers.delete(video);
-                    removedAny = true;
-                }
-            }
-            if (removedAny) {
-                reportVideoPresence();
-            }
-            if (typeof cleanupDisconnectedShadowObservers === "function") {
-                cleanupDisconnectedShadowObservers();
-            }
-        }, 2500);
+        startPeriodicCleanupIfNeeded();
         try {
             const initTipModalObserver = () => {
                 if (!isExtensionOwnedPage()) return;

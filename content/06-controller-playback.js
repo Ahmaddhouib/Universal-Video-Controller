@@ -1,9 +1,9 @@
 (() => {
     "use strict";
     const GVC = globalThis.__GVC__ = globalThis.__GVC__ || {};
-    const {DEFAULT_CONFIG: DEFAULT_CONFIG, ICONS: ICONS, setSvgIcon: setSvgIcon, formatSpeedHUD: formatSpeedHUD, getUntransformedVideoRect: getUntransformedVideoRect, getVisibleVideoRect: getVisibleVideoRect, isNodeInsideOurOverlay: isNodeInsideOurOverlay, isShortFormPlatform: isShortFormPlatform, audioGraphMap: audioGraphMap, getOrCreateAudioGraph: getOrCreateAudioGraph, resumeAudioGraph: resumeAudioGraph, updateCinemaBackdrop: updateCinemaBackdrop, getActiveCinemaCtrl: getActiveCinemaCtrl, activeControllers: activeControllers} = GVC;
+    const {DEFAULT_CONFIG: DEFAULT_CONFIG, ICONS: ICONS, setSvgIcon: setSvgIcon, formatSpeedHUD: formatSpeedHUD, getUntransformedVideoRect: getUntransformedVideoRect, getVisibleVideoRect: getVisibleVideoRect, isNodeInsideOurOverlay: isNodeInsideOurOverlay, isShortFormPlatform: isShortFormPlatform, audioGraphMap: audioGraphMap, getOrCreateAudioGraph: getOrCreateAudioGraph, resumeAudioGraph: resumeAudioGraph, updateCinemaBackdrop: updateCinemaBackdrop, getActiveCinemaCtrl: getActiveCinemaCtrl} = GVC;
     GVC.installControllerPlayback = function installControllerPlayback(VideoController, ctx) {
-        const {notifyBackgroundPlayGesture: notifyBackgroundPlayGesture, dismissYouTubeSpeedmaster: dismissYouTubeSpeedmaster, isNativePlayerControlOrInteractive: isNativePlayerControlOrInteractive, setupPendingUnmuteOnUserInteraction: setupPendingUnmuteOnUserInteraction, getSavedAudibleVolume: getSavedAudibleVolume, getDomainSpeed: getDomainSpeed, getDomainVolume: getDomainVolume, getEffectiveMutePreference: getEffectiveMutePreference, getDomainPlayRule: getDomainPlayRule, getEffectiveLoopPreference: getEffectiveLoopPreference, isVideoLoopingActive: isVideoLoopingActive, isAutoScrollShortsActiveForCurrentPage: isAutoScrollShortsActiveForCurrentPage} = ctx;
+        const {notifyBackgroundPlayGesture: notifyBackgroundPlayGesture, dismissYouTubeSpeedmaster: dismissYouTubeSpeedmaster, isNativePlayerControlOrInteractive: isNativePlayerControlOrInteractive, setupPendingUnmuteOnUserInteraction: setupPendingUnmuteOnUserInteraction, getSavedAudibleVolume: getSavedAudibleVolume, getDomainSpeed: getDomainSpeed, getDomainVolume: getDomainVolume, getEffectiveMutePreference: getEffectiveMutePreference, getDomainPlayRule: getDomainPlayRule, getEffectiveLoopPreference: getEffectiveLoopPreference, isVideoLoopingActive: isVideoLoopingActive, isAutoScrollShortsActiveForCurrentPage: isAutoScrollShortsActiveForCurrentPage, formatShortcutHint: formatShortcutHint} = ctx;
         class _Methods {
             setEffectiveVolume(targetVol, isManual = true, isReverse = false) {
                 if (this._applyingVolumeTimeout) {
@@ -112,65 +112,6 @@
             adjustVolume(delta) {
                 const current = this.getEffectiveVolume();
                 this.setEffectiveVolume(current + delta, true, delta < 0);
-            }
-            unmuteAndRestoreAudio(reason = "") {
-                if (!this.video || !this.video.isConnected) return;
-                if (navigator.userActivation && !navigator.userActivation.hasBeenActive) {
-                    return;
-                }
-                const now = Date.now();
-                if (now - (this._lastMuteOverrideReset || 0) > 1e3 || reason.includes("seek") || reason.includes("resume") || reason.includes("pause") || reason.includes("user") || reason.includes("override")) {
-                    this._muteOverrideAttempts = 0;
-                    this._lastMuteOverrideReset = now;
-                }
-                if ((this._muteOverrideAttempts || 0) > 25) return;
-                this._muteOverrideAttempts = (this._muteOverrideAttempts || 0) + 1;
-                this._isInternalMuteChange = true;
-                try {
-                    const nativeMutedSetter = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "muted")?.set;
-                    if (nativeMutedSetter) {
-                        nativeMutedSetter.call(this.video, false);
-                    } else {
-                        this.video.muted = false;
-                    }
-                } catch (e) {
-                    try {
-                        this.video.muted = false;
-                    } catch (err) {}
-                }
-                this.video.defaultMuted = false;
-                this.video.removeAttribute("muted");
-                if (this.video.volume === 0) {
-                    const audible = this._lastAudibleVolume || ctx.lastAudibleVolume || getSavedAudibleVolume() || 1;
-                    try {
-                        const nativeVolSetter = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "volume")?.set;
-                        if (nativeVolSetter) {
-                            nativeVolSetter.call(this.video, Math.min(1, audible));
-                        } else {
-                            this.video.volume = Math.min(1, audible);
-                        }
-                    } catch (e) {
-                        this.video.volume = Math.min(1, audible);
-                    }
-                }
-                const graph = audioGraphMap.get(this.video);
-                if (graph && graph.gainNode) {
-                    const effective = this.getEffectiveVolume();
-                    graph.gainNode.gain.value = effective > 1 ? effective : 1;
-                    resumeAudioGraph(graph);
-                }
-                if (this.video.muted) {
-                    try {
-                        const container = this.video.closest('article, [role="presentation"], [data-testid="videoComponent"]') || document;
-                        const muteSvg = container.querySelector('svg[aria-label="Audio is muted"], svg[aria-label="Audio is unavailable"], [data-e2e="video-sound-button"]');
-                        if (muteSvg) {
-                            const btn = muteSvg.closest('button, [role="button"]') || muteSvg;
-                            btn.click();
-                        }
-                    } catch (e) {}
-                }
-                this.updateState();
-                this._scheduleInternalMuteReset(50);
             }
             _scheduleInternalMuteReset(delayMs = 50) {
                 if (this._internalMuteResetTimer) {
@@ -362,10 +303,19 @@
                         if (videoRoot.host) addRoot(videoRoot.host);
                     }
                     const primaryContainer = this.video.closest && this.video.closest("ytd-video-preview, #movie_player, .html5-video-player, ytd-player, ytd-shorts, ytd-reel-video-renderer, " + 'shreddit-player, shreddit-player-2, [data-testid="videoComponent"], [data-testid="videoPlayer"], ' + "[data-video-id], .vp-video-wrapper, [data-player], .video-js, .plyr, .jwplayer, .video-card, " + 'article, [role="presentation"]') || null;
-                    addRoot(primaryContainer);
+                    let primaryIsSingleVideo = false;
+                    if (primaryContainer) {
+                        try {
+                            const primaryVidCount = typeof primaryContainer.querySelectorAll === "function" ? primaryContainer.querySelectorAll("video").length : 1;
+                            if (primaryVidCount <= 1) {
+                                addRoot(primaryContainer);
+                                primaryIsSingleVideo = true;
+                            }
+                        } catch (_) {}
+                    }
                     const ytPreviewRoot = this.video.closest && this.video.closest("ytd-video-preview") || null;
                     addRoot(ytPreviewRoot);
-                    let walkEl = primaryContainer || this.video.parentElement;
+                    let walkEl = (primaryIsSingleVideo ? primaryContainer : null) || this.video.parentElement;
                     for (let step = 0; step < 5 && walkEl && walkEl !== document.body && walkEl !== document.documentElement; step++) {
                         try {
                             const vidCount = typeof walkEl.querySelectorAll === "function" ? walkEl.querySelectorAll("video").length : 1;
@@ -551,7 +501,9 @@
                                 this.video.playbackRate = targetSpeed;
                             } catch (err) {}
                         } finally {
-                            setTimeout(() => {
+                            if (this._applyingSpeedTimer) clearTimeout(this._applyingSpeedTimer);
+                            this._applyingSpeedTimer = setTimeout(() => {
+                                this._applyingSpeedTimer = null;
                                 this._isApplyingSpeed = false;
                             }, 80);
                         }
@@ -584,6 +536,7 @@
                 }
             }
             setSpeed(speed, isManual = true, isReverse = false, showHud = true, stopSpin = false) {
+                this._speedEditSeq = (this._speedEditSeq || 0) + 1;
                 const prevSpeed = this.video ? this.video.playbackRate || 1 : 1;
                 const maxSpd = Math.max(2, Math.min(16, Number(ctx.currentConfig.maxSpeed) || 4));
                 const val = Math.max(.1, Math.min(maxSpd, Math.round(Number(speed) * 100) / 100));
@@ -608,7 +561,9 @@
                         this.video.playbackRate = val;
                     } catch (err) {}
                 } finally {
-                    setTimeout(() => {
+                    if (this._applyingSpeedTimer) clearTimeout(this._applyingSpeedTimer);
+                    this._applyingSpeedTimer = setTimeout(() => {
+                        this._applyingSpeedTimer = null;
                         this._isApplyingSpeed = false;
                     }, 80);
                 }
@@ -666,7 +621,7 @@
                 } else {
                     this._preSuperSpeed = cur;
                     this.setSpeed(target, true, false, false);
-                    this.showActualSpeedHUD("Super Speed", target);
+                    this.showActualSpeedHUD("Speed Preset 2", target);
                 }
             }
             toggleFavoriteSpeed() {
@@ -683,7 +638,7 @@
                 } else {
                     this._preFavoriteSpeed = cur;
                     this.setSpeed(target, true, false, false);
-                    this.showActualSpeedHUD("Favorite Speed", target);
+                    this.showActualSpeedHUD("Speed Preset 1", target);
                 }
             }
             isPlatformDefaultLoop() {
@@ -732,8 +687,16 @@
             initLoopObserver() {
                 if (this.loopAttributeObserver) return;
                 this.loopAttributeObserver = new MutationObserver(() => {
+                    if (this.loopEnabled && !this.isLooping && !isAutoScrollShortsActiveForCurrentPage(this)) {
+                        if (!this.video.loop || !this.video.hasAttribute("loop")) {
+                            this.video.loop = true;
+                            this.video.setAttribute("loop", "");
+                        }
+                        return;
+                    }
                     if (!this.isPlatformDefaultLoop()) {
-                        if (!this.isLoopActive() && (this.video.loop || this.video.hasAttribute("loop"))) {
+                        const explicitUnloop = !getEffectiveLoopPreference(this) || this.userExplicitlyToggledLoop || isAutoScrollShortsActiveForCurrentPage(this);
+                        if (explicitUnloop && !this.isLoopActive() && (this.video.loop || this.video.hasAttribute("loop"))) {
                             this.video.loop = false;
                             this.video.removeAttribute("loop");
                         }
@@ -761,8 +724,23 @@
                     attributeFilter: [ "loop" ]
                 });
             }
+            getEffectiveLoopDuration() {
+                if (!this.video) return 0;
+                if (typeof this.video.duration === "number" && !isNaN(this.video.duration) && isFinite(this.video.duration) && this.video.duration > 0) {
+                    return this.video.duration;
+                }
+                if (this.video.seekable && this.video.seekable.length > 0) {
+                    try {
+                        const end = this.video.seekable.end(this.video.seekable.length - 1);
+                        if (typeof end === "number" && !isNaN(end) && isFinite(end) && end > 0) {
+                            return end;
+                        }
+                    } catch (_) {}
+                }
+                return 0;
+            }
             syncLoopHoursVisibility() {
-                const dur = this.video && typeof this.video.duration === "number" && !isNaN(this.video.duration) && isFinite(this.video.duration) ? this.video.duration : 0;
+                const dur = this.getEffectiveLoopDuration();
                 const hasDays = dur >= 86400;
                 const hasHours = dur >= 3600;
                 const hasMinutes = !(dur > 0 && dur < 60);
@@ -870,21 +848,27 @@
                 return d * 86400 + h * 3600 + m * 60 + s;
             }
             resetLoopInputs() {
-                this.setLoopTimeInputs("start", 0);
-                if (this.video && typeof this.video.duration === "number" && !isNaN(this.video.duration) && isFinite(this.video.duration) && this.video.duration > 0) {
-                    this.setLoopTimeInputs("end", Math.floor(this.video.duration));
-                } else {
-                    this.setLoopTimeInputs("end", 0);
+                const hasFiniteDur = Boolean(this.video && typeof this.video.duration === "number" && !isNaN(this.video.duration) && isFinite(this.video.duration) && this.video.duration > 0);
+                let startSec = 0;
+                if (!hasFiniteDur && this.video && this.video.seekable && this.video.seekable.length > 0) {
+                    try {
+                        const s0 = this.video.seekable.start(0);
+                        if (typeof s0 === "number" && isFinite(s0) && s0 > 0) startSec = Math.floor(s0);
+                    } catch (_) {}
                 }
+                const effDur = this.getEffectiveLoopDuration();
+                this.setLoopTimeInputs("start", startSec);
+                this.setLoopTimeInputs("end", effDur > 0 ? Math.floor(effDur) : 0);
             }
             initLoopTimersIfUnset() {
-                if (!this.video || typeof this.video.duration !== "number" || isNaN(this.video.duration) || !isFinite(this.video.duration) || this.video.duration <= 0) {
+                const effDur = this.getEffectiveLoopDuration();
+                if (effDur <= 0) {
                     return;
                 }
                 this.syncLoopHoursVisibility();
                 const currentEnd = this.getLoopEndTime();
                 if (currentEnd === 0) {
-                    this.setLoopTimeInputs("end", Math.floor(this.video.duration));
+                    this.setLoopTimeInputs("end", Math.floor(effDur));
                 }
             }
             normalizeLoopInputs(padValues = true) {
@@ -907,11 +891,55 @@
                 clampField(this.endHInput, hasDays ? 23 : 99, hasDays);
                 clampField(this.endMInput, hasHours ? 59 : 999, hasHours);
                 clampField(this.endSInput, 59, hasMinutes);
+                if (padValues && this.video && this.video.duration && isFinite(this.video.duration) && this.video.duration > 0) {
+                    const maxSec = Math.floor(this.video.duration);
+                    let s = this.getLoopStartTime();
+                    let e = this.getLoopEndTime();
+                    if (e > maxSec) {
+                        e = maxSec;
+                        this.setLoopTimeInputs("end", e);
+                    }
+                    const maxStart = maxSec >= 1 ? Math.max(0, Math.min(maxSec - 1, e > 0 ? e - 1 : maxSec - 1)) : 0;
+                    if (s > maxStart) {
+                        s = maxStart;
+                        this.setLoopTimeInputs("start", s);
+                    }
+                }
+            }
+            resetPerVideoLoopState() {
+                this.isLooping = false;
+                this.loopEnabled = false;
+                if (this.loopToggle) this.loopToggle.checked = false;
+                if (this.loopBtn) this.loopBtn.classList.remove("is-looping");
+                if (this.subButtons && this.subButtons["loop"]) {
+                    this.subButtons["loop"].classList.remove("is-looping");
+                }
+                if (this.video) {
+                    this.video.loop = false;
+                    if (this.video.hasAttribute("loop")) this.video.removeAttribute("loop");
+                }
+                this.resetLoopInputs();
             }
             onLoopInputsChanged() {
                 this.normalizeLoopInputs(false);
-                const s = this.getLoopStartTime();
-                const e = this.getLoopEndTime();
+                const rawS = this.getLoopStartTime();
+                const rawE = this.getLoopEndTime();
+                const dur = this.video && this.video.duration && isFinite(this.video.duration) && this.video.duration > 0 ? Math.floor(this.video.duration) : 0;
+                if (dur > 0 && rawS >= dur) return;
+                let s = rawS;
+                let e = dur > 0 ? Math.min(rawE, dur) : rawE;
+                if (dur === 0 && this.video && this.video.seekable && this.video.seekable.length > 0) {
+                    try {
+                        const minSeek = this.video.seekable.start(0);
+                        if (typeof minSeek === "number" && isFinite(minSeek) && s < minSeek) {
+                            s = minSeek;
+                        }
+                        const maxSeek = this.video.seekable.end(this.video.seekable.length - 1);
+                        if (typeof maxSeek === "number" && isFinite(maxSeek) && e > maxSeek) {
+                            e = maxSeek;
+                        }
+                    } catch (_) {}
+                }
                 const toggleOn = this.isLooping || this.isLoopActive() || this.loopToggle && this.loopToggle.checked;
                 if (toggleOn && e > s) {
                     const promotedFromNormalLoop = !this.isLooping;
@@ -1642,9 +1670,10 @@
                 const deg = this._rotateDeg || 0;
                 const active = !!(this.rotateEnabled && deg % 360 !== 0);
                 const displayDeg = active ? deg : 0;
+                const sliderDeg = this.isSliderDragging && deg === 360 ? 360 : displayDeg;
                 if (this.rotateToggle) this.rotateToggle.checked = active;
-                if (this.rotateSlider) this.rotateSlider.value = String(displayDeg);
-                if (this.rotateReadout) this.rotateReadout.textContent = `${displayDeg}°`;
+                if (this.rotateSlider) this.rotateSlider.value = String(sliderDeg);
+                if (this.rotateReadout) this.rotateReadout.textContent = `${sliderDeg}°`;
                 if (this.rotateBar) this.rotateBar.classList.toggle("is-active-state", active);
                 if (this.rotateBtn) this.rotateBtn.classList.toggle("is-active", active);
             }
@@ -1654,6 +1683,7 @@
                 this._rotateDeg = (base + deltaDeg) % 360;
                 if (this._rotateDeg < 0) this._rotateDeg += 360;
                 this.rotateEnabled = this._rotateDeg !== 0;
+                if (typeof this._clampPan === "function") this._clampPan();
                 this.applyVideoTransform();
                 this.updateRotateUI();
                 this.showHUD(`Rotate: ${this._rotateDeg}°`);
@@ -1662,6 +1692,7 @@
                 if (!this.video || !this.video.isConnected) return;
                 this._rotateDeg = 0;
                 this.rotateEnabled = false;
+                if (typeof this._clampPan === "function") this._clampPan();
                 this.applyVideoTransform();
                 this.updateRotateUI();
                 this.showHUD("Rotate: 0°");
@@ -1790,13 +1821,16 @@
                 }
                 if (this.volumeToggle) {
                     this.volumeToggle.checked = isMuted;
+                    this.volumeToggle.setAttribute("aria-label", isMuted ? "Unmute" : "Mute");
                     if (this.volumeToggle.parentElement) {
-                        this.volumeToggle.parentElement.title = isMuted ? "Unmute (M)" : "Mute (M)";
+                        const muteHint = typeof formatShortcutHint === "function" ? formatShortcutHint("toggleMute", "KeyM") : "";
+                        this.volumeToggle.parentElement.title = (isMuted ? "Unmute" : "Mute") + muteHint;
                     }
                 }
                 if (this.volumeBtn) {
                     setSvgIcon(this.volumeBtn, isMuted ? ICONS.unmute : ICONS.volume);
                     this.volumeBtn.title = isMuted ? "Volume (Muted)" : "Volume";
+                    this.volumeBtn.setAttribute("aria-label", isMuted ? "Volume (Muted)" : "Volume");
                     this.volumeBtn.classList.toggle("is-muted", isMuted);
                 }
             }
@@ -1805,7 +1839,32 @@
                 let s = this.getLoopStartTime();
                 let e = this.getLoopEndTime();
                 if (this.loopToggle.checked) {
-                    if (e <= s) {
+                    const isLive = !this.video.duration || !isFinite(this.video.duration);
+                    if (isLive) {
+                        const seekable = this.video.seekable;
+                        const hasSeekable = seekable && seekable.length > 0;
+                        const seekStart = hasSeekable ? Math.ceil(seekable.start(0)) : 0;
+                        const seekEnd = hasSeekable ? Math.floor(seekable.end(seekable.length - 1)) : 0;
+                        if (!hasSeekable || seekEnd - seekStart < 2) {
+                            this.loopToggle.checked = false;
+                            this.isLooping = false;
+                            this.showHUD("Live stream cannot loop");
+                            return;
+                        }
+                        if (e <= s || s < seekStart || e <= seekStart || s >= seekEnd) {
+                            const cur = isFinite(this.video.currentTime) ? Math.floor(this.video.currentTime) : seekEnd;
+                            e = Math.max(seekStart + 2, Math.min(seekEnd, cur > seekStart + 2 ? cur : seekEnd));
+                            s = Math.max(seekStart, e - 10);
+                            if (e <= s) e = Math.min(seekEnd, s + 2);
+                            this.setLoopTimeInputs("start", s);
+                            this.setLoopTimeInputs("end", e);
+                        } else {
+                            e = Math.min(seekEnd, e);
+                            s = Math.max(seekStart, Math.min(e - 1, s));
+                            this.setLoopTimeInputs("start", s);
+                            this.setLoopTimeInputs("end", e);
+                        }
+                    } else if (e <= s) {
                         const dur = this.video.duration && isFinite(this.video.duration) ? this.video.duration : 0;
                         const floorDur = Math.floor(dur);
                         if (floorDur > s) {
@@ -2199,15 +2258,24 @@
                         if (this.video && typeof this.video.requestPictureInPicture === "function") {
                             await this.video.requestPictureInPicture();
                             updatePipVisual(true);
+                            if (this._isPageFullscreen && typeof this.exitForcedFullscreen === "function") {
+                                this.exitForcedFullscreen().catch(() => {});
+                            }
                         }
                     } else {
                         if (this.video && typeof this.video.requestPictureInPicture === "function") {
                             await this.video.requestPictureInPicture();
                             updatePipVisual(true);
+                            if (this._isPageFullscreen && typeof this.exitForcedFullscreen === "function") {
+                                this.exitForcedFullscreen().catch(() => {});
+                            }
                         } else if (this.video && this.video.webkitSetPresentationMode) {
                             const isPip = this.video.webkitPresentationMode === "picture-in-picture";
                             this.video.webkitSetPresentationMode(isPip ? "inline" : "picture-in-picture");
                             updatePipVisual(!isPip);
+                            if (!isPip && this._isPageFullscreen && typeof this.exitForcedFullscreen === "function") {
+                                this.exitForcedFullscreen().catch(() => {});
+                            }
                         }
                     }
                 } catch (err) {

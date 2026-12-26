@@ -21,14 +21,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     function applyActiveTheme(cfg) {
         const isLight = document.documentElement.getAttribute("data-theme") === "light";
         const themeKey = cfg && cfg.theme || "monochrome";
-        let activeCol = isLight ? "#0284c7" : "#38bdf8";
-        let stateCol = isLight ? "#7c3aed" : "#a855f7";
+        const safeHex = (val, fallback) => typeof val === "string" && /^#[0-9a-f]{3,8}$/i.test(val.trim()) ? val.trim() : fallback;
+        const defaultActiveCol = isLight ? "#0284c7" : "#38bdf8";
+        const defaultStateCol = isLight ? "#7c3aed" : "#a855f7";
+        let activeCol = defaultActiveCol;
+        let stateCol = defaultStateCol;
         if (themeKey === "custom") {
-            activeCol = cfg && cfg.activeColor || (isLight ? "#0284c7" : "#38bdf8");
-            stateCol = cfg && cfg.activeStateColor || (isLight ? "#7c3aed" : "#a855f7");
+            activeCol = safeHex(cfg && cfg.activeColor, defaultActiveCol);
+            stateCol = safeHex(cfg && cfg.activeStateColor, defaultStateCol);
         } else if (THEME_PRESETS[themeKey]) {
-            activeCol = isLight && THEME_LIGHT_PRESETS[themeKey] ? THEME_LIGHT_PRESETS[themeKey].activeColor : THEME_PRESETS[themeKey].activeColor;
-            stateCol = isLight && THEME_LIGHT_PRESETS[themeKey] ? THEME_LIGHT_PRESETS[themeKey].activeStateColor : THEME_PRESETS[themeKey].activeStateColor;
+            activeCol = safeHex(isLight && THEME_LIGHT_PRESETS[themeKey] ? THEME_LIGHT_PRESETS[themeKey].activeColor : THEME_PRESETS[themeKey].activeColor, defaultActiveCol);
+            stateCol = safeHex(isLight && THEME_LIGHT_PRESETS[themeKey] ? THEME_LIGHT_PRESETS[themeKey].activeStateColor : THEME_PRESETS[themeKey].activeStateColor, defaultStateCol);
         }
         document.documentElement.setAttribute("data-theme-preset", themeKey);
         document.documentElement.dataset.themeInitDone = "true";
@@ -149,17 +152,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     async function getStoredConfig() {
         let cfg = {};
-        try {
-            if (typeof chrome !== "undefined" && chrome.storage) {
-                if (chrome.storage.sync) {
+        if (typeof chrome !== "undefined" && chrome.storage) {
+            if (chrome.storage.sync) {
+                try {
                     const syncData = await chrome.storage.sync.get("config");
                     if (syncData && syncData.config) {
                         cfg = {
                             ...syncData.config
                         };
                     }
-                }
-                if (chrome.storage.local) {
+                } catch (e) {}
+            }
+            if (chrome.storage.local) {
+                try {
                     const localData = await chrome.storage.local.get("config");
                     if (localData && localData.config) {
                         cfg = {
@@ -167,9 +172,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                             ...localData.config
                         };
                     }
-                }
+                } catch (e) {}
             }
-        } catch (e) {}
+        }
         return cfg;
     }
     async function _doSavePopupConfig(mutatorOrCfg) {
@@ -189,6 +194,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const clean = compactConfig(toSave);
         let saveSuccess = false;
         let savedToLocalFallback = false;
+        let savedDueToRateLimit = false;
         let saveError = null;
         try {
             if (typeof chrome !== "undefined" && chrome.storage) {
@@ -203,20 +209,21 @@ document.addEventListener("DOMContentLoaded", async () => {
                         });
                         saveSuccess = true;
                         if (chrome.storage.local) {
-                            chrome.storage.local.remove("config").catch(() => {});
+                            await chrome.storage.local.remove("config").catch(() => {});
                         }
                     } catch (syncErr) {
                         const errMsg = String(syncErr && syncErr.message || syncErr || "");
                         const isRateLimit = /MAX_WRITE_OPERATIONS/i.test(errMsg);
-                        const isQuota = syncErr && (syncErr.name === "QuotaExceededError" || /quota/i.test(errMsg));
-                        if (isQuota && chrome.storage.local) {
+                        const isQuota = !isRateLimit && syncErr && (syncErr.name === "QuotaExceededError" || /quota/i.test(errMsg));
+                        if ((isQuota || isRateLimit) && chrome.storage.local) {
                             await chrome.storage.local.set({
                                 config: clean
                             });
                             saveSuccess = true;
                             savedToLocalFallback = true;
-                            if (!isRateLimit && chrome.storage.sync) {
-                                chrome.storage.sync.remove("config").catch(() => {});
+                            savedDueToRateLimit = isRateLimit;
+                            if (isQuota && chrome.storage.sync) {
+                                await chrome.storage.sync.remove("config").catch(() => {});
                             }
                         } else {
                             throw syncErr;
@@ -229,7 +236,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     saveSuccess = true;
                     savedToLocalFallback = true;
                     if (chrome.storage.sync) {
-                        chrome.storage.sync.remove("config").catch(() => {});
+                        await chrome.storage.sync.remove("config").catch(() => {});
                     }
                 } else {
                     throw new Error("Storage quota exceeded");
@@ -242,7 +249,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (saveSuccess) {
             currentConfig = clean;
             if (savedToLocalFallback) {
-                showPopupToast("Sync quota exceeded. Saved locally.", true);
+                showPopupToast(savedDueToRateLimit ? "Too many rapid edits — saved locally." : "Sync quota exceeded. Saved locally.", true);
             }
             return true;
         } else {
@@ -469,14 +476,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (isActive && !isDisconnectedInactive) {
             siteToggleBtn.classList.add("is-active");
             siteToggleBtn.setAttribute("aria-checked", "true");
+            siteToggleBtn.setAttribute("aria-label", "Active — toggle extension on this tab");
             if (statusDot) statusDot.className = "status-dot";
             if (siteToggleText) siteToggleText.textContent = "Active";
         } else {
             siteToggleBtn.classList.remove("is-active");
             siteToggleBtn.setAttribute("aria-checked", "false");
+            const stateLabel = isExcluded ? "Excluded" : isDisconnectedInactive ? "Inactive" : "Paused";
+            siteToggleBtn.setAttribute("aria-label", isExcluded ? "Excluded — extension disabled on this site" : isDisconnectedInactive ? "Inactive — reload this tab to activate" : "Paused — toggle extension on this tab");
             if (statusDot) statusDot.className = "status-dot paused";
             if (siteToggleText) {
-                siteToggleText.textContent = isExcluded ? "Excluded" : isDisconnectedInactive ? "Inactive" : "Paused";
+                siteToggleText.textContent = stateLabel;
             }
             if (domainVideoSub) domainVideoSub.style.display = "none";
         }
@@ -494,6 +504,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (siteStatusBadge) {
                 siteStatusBadge.className = "site-status-badge is-excluded";
                 siteStatusBadge.title = "Remove this website from excluded sites";
+                siteStatusBadge.setAttribute("aria-label", "Unexclude this website");
             }
             if (siteStatusBadgeText) {
                 siteStatusBadgeText.textContent = "Unexclude";
@@ -502,6 +513,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (siteStatusBadge) {
                 siteStatusBadge.className = "site-status-badge is-not-excluded";
                 siteStatusBadge.title = "Exclude this website across all tabs";
+                siteStatusBadge.setAttribute("aria-label", "Exclude this website");
             }
             if (siteStatusBadgeText) {
                 siteStatusBadgeText.textContent = "Exclude";
@@ -681,6 +693,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             siteProgressBarBtn.classList.toggle("is-on", isProgressBarOn);
             siteProgressBarBtn.classList.toggle("is-off", !isProgressBarOn);
             siteProgressBarBtn.setAttribute("aria-pressed", isProgressBarOn ? "true" : "false");
+            siteProgressBarBtn.setAttribute("aria-label", isProgressBarOn ? "Enabled — toggle auto-enable floating video progress bar for this website" : "Default — toggle auto-enable floating video progress bar for this website");
             if (siteProgressBarText) siteProgressBarText.textContent = isProgressBarOn ? "Enabled" : "Default";
         }
         const hasAnyCustomRule = speedVal !== null || volumeVal !== null || isSiteMuted || loopVal !== null || playVal !== null || isProgressBarOn;
@@ -690,7 +703,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const initialExcluded = isDomainExcluded(currentConfig);
     updateExclusionUI(initialExcluded);
-    updateActiveToggleUI(!initialExcluded, false);
+    updateActiveToggleUI(!initialExcluded, false, initialExcluded);
     updateSiteCustomUI(true);
     requestAnimationFrame(() => {
         if (siteToggleBtn) siteToggleBtn.classList.remove("no-transition");
@@ -785,6 +798,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         const wasActive = !currentlyExcluded && !priorTabPaused;
         const willBeActive = !willBeExcluded && !isCurrentTabPaused;
+        const key = getDomainKey();
+        if (willBeExcluded && !key) {
+            return;
+        }
         updateExclusionUI(willBeExcluded);
         if (isTabContentDisconnected) {
             updateActiveToggleUI(false, false, willBeExcluded);
@@ -794,7 +811,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             updateReloadNoticeUI(!willBeActive && (wasActive || priorReloadNeeded));
         }
         const candidateSet = new Set(getDomainCandidates().map(c => c.toLowerCase()));
-        const key = getDomainKey();
         let finalList = [];
         const saveOk = await savePopupConfig(cfg => {
             let list = Array.from(cfg.excludedDomains || []);
@@ -968,7 +984,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         let speedHoldFlushTimer = null;
         let speedPromptActive = false;
         let isCommittingSpeed = false;
-        flushPendingSpeedWrite = () => {
+        flushPendingSpeedWrite = (syncOnly = false) => {
             const hadTimers = Boolean(speedDebounceTimer || speedHoldFlushTimer);
             if (speedDebounceTimer) {
                 clearTimeout(speedDebounceTimer);
@@ -978,17 +994,24 @@ document.addEventListener("DOMContentLoaded", async () => {
                 clearTimeout(speedHoldFlushTimer);
                 speedHoldFlushTimer = null;
             }
-            if (!currentHostname || speedPromptActive) return;
+            if (!currentHostname || speedPromptActive) return null;
             const raw = parseFloat(siteSpeedInput.value);
-            if (isNaN(raw) || raw <= 0) return;
+            if (isNaN(raw) || raw <= 0) return null;
             const rounded = Math.round(raw * 100) / 100;
             const maxSpd = getPopupMaxSpeed();
-            if (rounded > maxSpd) return;
+            if (rounded > maxSpd) return null;
             const speed = Math.max(.1, rounded);
             if (hadTimers || lastCommittedSpeed !== speed) {
                 lastCommittedSpeed = speed;
+                if (syncOnly) {
+                    dispatchLiveSpeed(speed);
+                    return {
+                        speed: speed
+                    };
+                }
                 saveSiteSpeed(speed, true);
             }
+            return null;
         };
         const dispatchLiveSpeed = speed => {
             if (tab && tab.id && currentHostname) {
@@ -1000,7 +1023,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 });
             }
         };
-        const handleSpeedDigitChange = () => {
+        const handleSpeedDigitChange = e => {
             if (!currentHostname) return;
             markSpeedInteracting();
             const raw = parseFloat(siteSpeedInput.value);
@@ -1011,7 +1034,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             const clampedRaw = parseFloat(siteSpeedInput.value);
             const speed = Math.max(.1, Math.min(16, Math.round(clampedRaw * 100) / 100));
             const maxSpd = getPopupMaxSpeed();
-            dispatchLiveSpeed(Math.min(maxSpd, speed));
+            const isTyping = !!(e && typeof e.inputType === "string" && (e.inputType.startsWith("insert") || e.inputType.startsWith("delete")));
+            if (!isTyping) {
+                dispatchLiveSpeed(Math.min(maxSpd, speed));
+            }
             if (siteSpeedSub) {
                 siteSpeedSub.textContent = speed > maxSpd ? `Custom: ${speed.toFixed(2)}x (Max ${maxSpd.toFixed(2)}x)` : `Custom: ${speed.toFixed(2)}x`;
             }
@@ -1027,43 +1053,37 @@ document.addEventListener("DOMContentLoaded", async () => {
                 return;
             }
             const tier = storageWriteLimiter.getTier();
-            if (tier === "guard-free") {
+            if (tier === "guard-free" || tier === "guardrail") {
                 if (speedDebounceTimer) {
                     clearTimeout(speedDebounceTimer);
-                    speedDebounceTimer = null;
                 }
                 if (speedHoldFlushTimer) {
                     clearTimeout(speedHoldFlushTimer);
                     speedHoldFlushTimer = null;
                 }
-                lastCommittedSpeed = speed;
-                saveSiteSpeed(speed);
-                return;
-            }
-            if (tier === "guardrail") {
-                if (speedDebounceTimer) {
-                    clearTimeout(speedDebounceTimer);
-                }
+                const waitMs = isTyping ? 400 : tier === "guardrail" ? 250 : 180;
                 speedDebounceTimer = setTimeout(() => {
                     speedDebounceTimer = null;
                     if (!currentHostname) return;
                     const currentRaw = parseFloat(siteSpeedInput.value);
                     if (isNaN(currentRaw) || currentRaw <= 0) return;
                     const currentSpeed = Math.max(.1, Math.min(getPopupMaxSpeed(), Math.round(currentRaw * 100) / 100));
+                    dispatchLiveSpeed(currentSpeed);
                     lastCommittedSpeed = currentSpeed;
                     saveSiteSpeed(currentSpeed);
-                }, 250);
+                }, waitMs);
                 return;
             }
             if (tier === "stopped") {
                 if (speedHoldFlushTimer) clearTimeout(speedHoldFlushTimer);
-                const delay = storageWriteLimiter.getNextAvailableSlotDelay();
+                const delay = Math.max(isTyping ? 400 : 0, storageWriteLimiter.getNextAvailableSlotDelay());
                 speedHoldFlushTimer = setTimeout(() => {
                     speedHoldFlushTimer = null;
                     if (!currentHostname) return;
                     const currentRaw = parseFloat(siteSpeedInput.value);
                     if (isNaN(currentRaw) || currentRaw <= 0) return;
                     const currentSpeed = Math.max(.1, Math.min(getPopupMaxSpeed(), Math.round(currentRaw * 100) / 100));
+                    dispatchLiveSpeed(currentSpeed);
                     lastCommittedSpeed = currentSpeed;
                     saveSiteSpeed(currentSpeed);
                 }, delay);
@@ -1105,11 +1125,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                         await saveSiteSpeed(speed, true, targetMax);
                         showPopupToast(`Maximum Speed raised to ${targetMax.toFixed(2)}x`);
                     } else {
-                        speed = maxSpd;
-                        siteSpeedInput.value = String(Number(maxSpd.toFixed(2)));
-                        lastCommittedSpeed = maxSpd;
-                        dispatchLiveSpeed(maxSpd);
-                        await saveSiteSpeed(maxSpd, true);
+                        const prevSiteSpeed = getSiteSpeedForHostname(currentConfig);
+                        const defSpd = currentConfig.defaultSpeed !== undefined && currentConfig.defaultSpeed !== null ? Number(currentConfig.defaultSpeed) : 1;
+                        const revertSpeed = prevSiteSpeed !== null ? Math.min(maxSpd, prevSiteSpeed) : Math.min(maxSpd, defSpd);
+                        siteSpeedInput.value = String(Number(revertSpeed.toFixed(2)));
+                        lastCommittedSpeed = Math.round(revertSpeed * 100) / 100;
+                        dispatchLiveSpeed(revertSpeed);
                     }
                     updateSiteCustomUI(true);
                     return;
@@ -1128,7 +1149,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         siteSpeedInput.addEventListener("blur", handleSpeedCommit);
         siteSpeedInput.addEventListener("change", handleSpeedCommit);
         siteSpeedInput.addEventListener("keydown", e => {
-            if (e.isComposing || e.keyCode === 229) return;
+            if (e.isComposing || e.key === "Process") return;
             if (e.key === "Enter") {
                 siteSpeedInput.blur();
             }
@@ -1149,10 +1170,19 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (msgEl && message) msgEl.textContent = message;
             confirmBtn.textContent = confirmLabel;
             const previousActiveElement = document.activeElement;
+            const bgSiblings = modal.parentElement ? Array.from(modal.parentElement.children).filter(el => el !== modal) : [];
+            bgSiblings.forEach(el => {
+                if ("inert" in el) el.inert = true;
+            });
+            modal.setAttribute("aria-hidden", "false");
             modal.style.display = "flex";
             cancelBtn.focus();
             const cleanup = result => {
                 modal.style.display = "none";
+                modal.setAttribute("aria-hidden", "true");
+                bgSiblings.forEach(el => {
+                    if ("inert" in el) el.inert = false;
+                });
                 confirmBtn.removeEventListener("click", onConfirm);
                 cancelBtn.removeEventListener("click", onCancel);
                 modal.removeEventListener("click", onBackdropClick);
@@ -1257,7 +1287,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         let promptActive = false;
         let volumeDebounceTimer = null;
         let volumeHoldFlushTimer = null;
-        flushPendingVolumeWrite = () => {
+        flushPendingVolumeWrite = (syncOnly = false) => {
             const hadTimers = Boolean(volumeDebounceTimer || volumeHoldFlushTimer);
             if (volumeDebounceTimer) {
                 clearTimeout(volumeDebounceTimer);
@@ -1267,18 +1297,25 @@ document.addEventListener("DOMContentLoaded", async () => {
                 clearTimeout(volumeHoldFlushTimer);
                 volumeHoldFlushTimer = null;
             }
-            if (!currentHostname || promptActive) return;
+            if (!currentHostname || promptActive) return null;
             const raw = parseFloat(siteVolumeInput.value);
-            if (isNaN(raw) || raw < 0) return;
+            if (isNaN(raw) || raw < 0) return null;
             const isBoost = currentConfig.volumeBoostEnabled === true;
             const pct = Math.round(raw);
-            if (pct > 100 && !isBoost) return;
+            if (pct > 100 && !isBoost) return null;
             const maxPct = isBoost ? 600 : 100;
             const currentPct = Math.max(0, Math.min(maxPct, pct));
             if (hadTimers || lastCommittedVolume !== currentPct) {
                 lastCommittedVolume = currentPct;
+                if (syncOnly) {
+                    dispatchLiveVolume(currentPct / 100);
+                    return {
+                        volume: currentPct / 100
+                    };
+                }
                 saveSiteVolume(currentPct / 100, false, true);
             }
+            return null;
         };
         const dispatchLiveVolume = fraction => {
             if (tab && tab.id && currentHostname) {
@@ -1290,7 +1327,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 });
             }
         };
-        const handleVolumeDigitChange = () => {
+        const handleVolumeDigitChange = e => {
             if (!currentHostname) return;
             markVolumeInteracting();
             const raw = parseFloat(siteVolumeInput.value);
@@ -1301,8 +1338,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             const clampedRaw = parseFloat(siteVolumeInput.value);
             const pct = Math.max(0, Math.min(600, Math.round(clampedRaw)));
             const isBoost = currentConfig.volumeBoostEnabled === true;
-            const liveFrac = isBoost ? pct / 100 : Math.min(1, pct / 100);
-            dispatchLiveVolume(liveFrac);
+            const isTyping = !!(e && typeof e.inputType === "string" && (e.inputType.startsWith("insert") || e.inputType.startsWith("delete")));
+            if (!isTyping) {
+                const liveFrac = isBoost ? pct / 100 : Math.min(1, pct / 100);
+                dispatchLiveVolume(liveFrac);
+            }
             if (siteVolumeSub) {
                 if (pct > 100 && !isBoost) {
                     siteVolumeSub.textContent = `Custom: ${pct}% (Boost required)`;
@@ -1321,45 +1361,38 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
                 return;
             }
-            const frac = pct / 100;
             const tier = storageWriteLimiter.getTier();
-            if (tier === "guard-free") {
+            if (tier === "guard-free" || tier === "guardrail") {
                 if (volumeDebounceTimer) {
                     clearTimeout(volumeDebounceTimer);
-                    volumeDebounceTimer = null;
                 }
                 if (volumeHoldFlushTimer) {
                     clearTimeout(volumeHoldFlushTimer);
                     volumeHoldFlushTimer = null;
                 }
-                lastCommittedVolume = pct;
-                saveSiteVolume(frac);
-                return;
-            }
-            if (tier === "guardrail") {
-                if (volumeDebounceTimer) {
-                    clearTimeout(volumeDebounceTimer);
-                }
+                const waitMs = isTyping ? 400 : tier === "guardrail" ? 250 : 180;
                 volumeDebounceTimer = setTimeout(() => {
                     volumeDebounceTimer = null;
                     if (!currentHostname) return;
                     const currentRaw = parseFloat(siteVolumeInput.value);
                     if (isNaN(currentRaw) || currentRaw < 0) return;
                     const currentPct = Math.max(0, Math.min(isBoost ? 600 : 100, Math.round(currentRaw)));
+                    dispatchLiveVolume(currentPct / 100);
                     lastCommittedVolume = currentPct;
                     saveSiteVolume(currentPct / 100);
-                }, 250);
+                }, waitMs);
                 return;
             }
             if (tier === "stopped") {
                 if (volumeHoldFlushTimer) clearTimeout(volumeHoldFlushTimer);
-                const delay = storageWriteLimiter.getNextAvailableSlotDelay();
+                const delay = Math.max(isTyping ? 400 : 0, storageWriteLimiter.getNextAvailableSlotDelay());
                 volumeHoldFlushTimer = setTimeout(() => {
                     volumeHoldFlushTimer = null;
                     if (!currentHostname) return;
                     const currentRaw = parseFloat(siteVolumeInput.value);
                     if (isNaN(currentRaw) || currentRaw < 0) return;
                     const currentPct = Math.max(0, Math.min(isBoost ? 600 : 100, Math.round(currentRaw)));
+                    dispatchLiveVolume(currentPct / 100);
                     lastCommittedVolume = currentPct;
                     saveSiteVolume(currentPct / 100);
                 }, delay);
@@ -1401,10 +1434,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                         await saveSiteVolume(pct / 100, true, true);
                         showPopupToast(`Volume Boost enabled (${pct}%)`);
                     } else {
-                        siteVolumeInput.value = 100;
-                        lastCommittedVolume = 100;
-                        dispatchLiveVolume(1);
-                        await saveSiteVolume(1, false, true);
+                        const prevSiteVol = getSiteVolumeForHostname(currentConfig);
+                        const prevMuteRule = getSiteMuteRuleForHostname(currentConfig);
+                        const wasMuted = prevSiteVol !== null && prevSiteVol === 0 || prevMuteRule === "mute" || prevMuteRule === "muted";
+                        const revertPct = wasMuted ? 0 : prevSiteVol !== null ? Math.min(100, Math.round(prevSiteVol * 100)) : Math.min(100, defPct);
+                        siteVolumeInput.value = String(revertPct);
+                        lastCommittedVolume = revertPct;
+                        dispatchLiveVolume(revertPct / 100);
                     }
                 } else {
                     const maxPct = isBoost ? 600 : 100;
@@ -1425,7 +1461,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         siteVolumeInput.addEventListener("blur", handleVolumeCommit);
         siteVolumeInput.addEventListener("change", handleVolumeCommit);
         siteVolumeInput.addEventListener("keydown", e => {
-            if (e.isComposing || e.keyCode === 229) return;
+            if (e.isComposing || e.key === "Process") return;
             if (e.key === "Enter") {
                 siteVolumeInput.blur();
             }
@@ -1631,24 +1667,38 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
     const flushPendingPopupWrites = () => {
-        if (typeof flushPendingSpeedWrite === "function") {
-            flushPendingSpeedWrite();
-        }
-        if (typeof flushPendingVolumeWrite === "function") {
-            flushPendingVolumeWrite();
+        const pendingSpeed = typeof flushPendingSpeedWrite === "function" ? flushPendingSpeedWrite(true) : null;
+        const pendingVolume = typeof flushPendingVolumeWrite === "function" ? flushPendingVolumeWrite(true) : null;
+        if ((pendingSpeed || pendingVolume) && typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
+            const key = getDomainKey();
+            if (key) {
+                try {
+                    chrome.runtime.sendMessage({
+                        type: "flushPopupSiteRules",
+                        key: key,
+                        candidates: getDomainCandidates(),
+                        speed: pendingSpeed ? pendingSpeed.speed : undefined,
+                        volume: pendingVolume ? pendingVolume.volume : undefined
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                } catch (_) {}
+            }
         }
     };
     window.addEventListener("pagehide", flushPendingPopupWrites);
-    window.addEventListener("beforeunload", flushPendingPopupWrites);
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "hidden") {
             flushPendingPopupWrites();
         }
     });
+    let popupStorageChangeSeq = 0;
     chrome.storage.onChanged.addListener(async (changes, area) => {
         if (area === "sync" || area === "local") {
             if (changes.config) {
+                const seq = ++popupStorageChangeSeq;
                 const freshConfig = await getStoredConfig();
+                if (seq !== popupStorageChangeSeq) return;
                 if (!freshConfig || Object.keys(freshConfig).length === 0) {
                     if (!changes.config.newValue) return;
                 }
@@ -1662,7 +1712,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 } else {
                     applyActiveTheme(currentConfig);
                 }
-                updateExclusionUI(isDomainExcluded(currentConfig));
+                const isNowExcluded = isDomainExcluded(currentConfig);
+                updateExclusionUI(isNowExcluded);
+                updateActiveToggleUI(!isNowExcluded && !isCurrentTabPaused && !isTabContentDisconnected, false, isNowExcluded);
                 updateSiteCustomUI(prevBoost !== newBoost);
             }
         }
@@ -1674,6 +1726,77 @@ document.addEventListener("DOMContentLoaded", async () => {
             versionTag.textContent = `v${manifest.version}`;
         }
         const checkUpdateBtn = document.getElementById("checkUpdateBtn");
+        const popupUpdateBanner = document.getElementById("popupUpdateBanner");
+        const popupUpdateVersion = document.getElementById("popupUpdateVersion");
+        const applyPopupUpdateBtn = document.getElementById("applyPopupUpdateBtn");
+        const dismissPopupUpdateBtn = document.getElementById("dismissPopupUpdateBtn");
+        let activePendingVersion = "";
+        if (popupUpdateVersion) {
+            let popupVerWaveTimer = null;
+            popupUpdateVersion.addEventListener("pointerenter", () => {
+                if (popupUpdateVersion.classList.contains("is-waving")) return;
+                popupUpdateVersion.classList.add("is-waving");
+                clearTimeout(popupVerWaveTimer);
+                popupVerWaveTimer = setTimeout(() => popupUpdateVersion.classList.remove("is-waving"), 980);
+            });
+        }
+        function showPopupUpdateBanner(ver) {
+            if (!popupUpdateBanner || !ver) return;
+            activePendingVersion = ver;
+            if (popupUpdateVersion) {
+                popupUpdateVersion.textContent = ver.startsWith("v") ? ver : `v${ver}`;
+            }
+            popupUpdateBanner.style.display = "flex";
+        }
+        if (applyPopupUpdateBtn) {
+            applyPopupUpdateBtn.addEventListener("click", () => {
+                applyPopupUpdateBtn.classList.remove("is-spinning-once");
+                void applyPopupUpdateBtn.offsetWidth;
+                applyPopupUpdateBtn.classList.add("is-spinning-once");
+                try {
+                    if (chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
+                        chrome.runtime.sendMessage({
+                            type: "applyPendingUpdate"
+                        }, () => {
+                            if (chrome.runtime && chrome.runtime.lastError) {
+                                try {
+                                    chrome.runtime.reload();
+                                } catch (_) {}
+                            }
+                        });
+                    } else if (chrome.runtime && typeof chrome.runtime.reload === "function") {
+                        chrome.runtime.reload();
+                    }
+                } catch (e) {}
+            });
+        }
+        if (dismissPopupUpdateBtn) {
+            dismissPopupUpdateBtn.addEventListener("click", () => {
+                if (popupUpdateBanner) popupUpdateBanner.style.display = "none";
+                try {
+                    if (chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
+                        chrome.runtime.sendMessage({
+                            type: "dismissPendingUpdate",
+                            version: activePendingVersion
+                        }, () => {
+                            if (chrome.runtime && chrome.runtime.lastError) {}
+                        });
+                    }
+                } catch (e) {}
+            });
+        }
+        try {
+            if (chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
+                chrome.runtime.sendMessage({
+                    type: "getPendingUpdate"
+                }, res => {
+                    if (chrome.runtime && chrome.runtime.lastError) return;
+                    if (res && res.version && res.version !== res.dismissedVersion) {
+                        showPopupUpdateBanner(res.version);
+                    }
+                });
+            }
+        } catch (e) {}
         function setupChromeUpdateCheck(btn) {
             const isUpdateSupported = typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.requestUpdateCheck === "function";
             if (!isUpdateSupported) {
@@ -1688,18 +1811,21 @@ document.addEventListener("DOMContentLoaded", async () => {
                     btn.classList.add("is-checking");
                     btn.title = "Checking for updates...";
                     chrome.runtime.requestUpdateCheck((status, details) => {
+                        const checkErr = chrome.runtime && chrome.runtime.lastError;
                         setTimeout(() => {
                             isChecking = false;
                             btn.classList.remove("is-checking");
+                            if (checkErr) {
+                                btn.title = "Check for updates";
+                                showPopupToast("Could not check for updates right now.", true);
+                                return;
+                            }
                             if (status === "update_available") {
-                                const newVer = details && details.version ? `v${details.version}` : "new version";
+                                const rawVer = details && details.version ? String(details.version) : "";
+                                const newVer = rawVer ? `v${rawVer}` : "new version";
                                 btn.title = `Update ${newVer} found!`;
-                                showPopupToast(`Update ${newVer} found! Downloading...`);
-                                setTimeout(() => {
-                                    if (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.reload === "function") {
-                                        chrome.runtime.reload();
-                                    }
-                                }, 1500);
+                                showPopupUpdateBanner(rawVer || "new");
+                                showPopupToast(`Update ${newVer} ready!`);
                             } else if (status === "no_update") {
                                 btn.title = "You're on the latest version";
                                 showPopupToast("You're on the latest version!");

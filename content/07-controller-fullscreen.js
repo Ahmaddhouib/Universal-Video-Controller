@@ -299,7 +299,8 @@
             _isControlElementRendered(el) {
                 if (!el || !el.isConnected) return false;
                 try {
-                    if (el.hasAttribute && el.hasAttribute("hidden")) return false;
+                    if (el.disabled) return false;
+                    if (el.hasAttribute && (el.hasAttribute("hidden") || el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true")) return false;
                     const style = window.getComputedStyle(el);
                     if (!style || style.display === "none" || style.visibility === "hidden") return false;
                     const rect = el.getBoundingClientRect();
@@ -322,14 +323,41 @@
                 const isTikTok = (window.location.hostname || "").includes("tiktok.com");
                 if (isTikTok) return null;
                 if (this._isInlinePreviewVideo()) return null;
-                const fsSelectors = '.ytp-fullscreen-button, button[data-title-no-tooltip="Full screen"], button[aria-label*="Fullscreen" i], button[aria-label*="Full screen" i], button[title*="Fullscreen" i], button[title*="Full screen" i], [data-testid*="fullscreen" i], button[name*="fullscreen" i], .vjs-fullscreen-control, .plyr__control--fullscreen, .jw-icon-fullscreen, shreddit-fullscreen-button, .xgplayer-fullscreen, xg-icon.xgplayer-fullscreen, [data-e2e*="fullscreen" i], [class*="xgplayer-fullscreen" i], [class*="fullscreenBtn" i], .xg-icon-fullscreen, div.xgplayer-icon-fullscreen, button[class*="fullscreen" i]';
-                const findVisibleIn = scope => {
-                    if (!scope || typeof scope.querySelectorAll !== "function") return null;
-                    const matches = scope.querySelectorAll(fsSelectors);
-                    for (let i = 0; i < matches.length; i++) {
-                        const btn = matches[i];
-                        if (btn && !btn.closest(".omni-shadow-host") && this._isControlElementRendered(btn)) {
-                            return btn;
+                const fsSelectors = '.ytp-fullscreen-button, button[data-title-no-tooltip="Full screen"], button[aria-label*="Fullscreen" i], button[aria-label*="Full screen" i], button[title*="Fullscreen" i], button[title*="Full screen" i], [data-testid*="fullscreen" i], button[name*="fullscreen" i], .vjs-fullscreen-control, .plyr__control--fullscreen, .jw-icon-fullscreen, shreddit-fullscreen-button, media-fullscreen-button, vds-fullscreen-button, .xgplayer-fullscreen, xg-icon.xgplayer-fullscreen, [data-e2e*="fullscreen" i], [class*="xgplayer-fullscreen" i], [class*="fullscreenBtn" i], .xg-icon-fullscreen, div.xgplayer-icon-fullscreen, button[class*="fullscreen" i]';
+                const findVisibleIn = (scope, depth = 0, visited = new Set) => {
+                    if (!scope || depth > 4 || visited.has(scope)) return null;
+                    visited.add(scope);
+                    if (scope.classList && scope.classList.contains("omni-shadow-host")) return null;
+                    if (typeof scope.querySelectorAll === "function") {
+                        const matches = scope.querySelectorAll(fsSelectors);
+                        for (let i = 0; i < matches.length; i++) {
+                            const btn = matches[i];
+                            if (btn && (!btn.closest || !btn.closest(".omni-shadow-host"))) {
+                                if (btn.shadowRoot) {
+                                    const innerBtn = findVisibleIn(btn.shadowRoot, depth + 1, visited);
+                                    if (innerBtn) return innerBtn;
+                                    const anyInnerBtn = btn.shadowRoot.querySelector("button");
+                                    if (anyInnerBtn && this._isControlElementRendered(anyInnerBtn)) return anyInnerBtn;
+                                }
+                                if (this._isControlElementRendered(btn)) {
+                                    return btn;
+                                }
+                            }
+                        }
+                    }
+                    if (scope.shadowRoot) {
+                        const fromOwnShadow = findVisibleIn(scope.shadowRoot, depth + 1, visited);
+                        if (fromOwnShadow) return fromOwnShadow;
+                    }
+                    if (typeof scope.querySelectorAll === "function") {
+                        const allEls = scope.querySelectorAll("*");
+                        const maxScan = Math.min(allEls.length, 1500);
+                        for (let i = 0; i < maxScan; i++) {
+                            const el = allEls[i];
+                            if (el && el.shadowRoot && (!el.classList || !el.classList.contains("omni-shadow-host"))) {
+                                const found = findVisibleIn(el.shadowRoot, depth + 1, visited);
+                                if (found) return found;
+                            }
                         }
                     }
                     return null;
@@ -409,7 +437,7 @@
                     return false;
                 }
             }
-            hasNativePlayerControls() {
+            hasNativePlayerControls(preFoundFsBtn) {
                 if (!this.video) return false;
                 if (window.__TEST_BENCH__ || window.location && (window.location.pathname.includes("test.html") || window.location.pathname.includes("settings.html"))) {
                     return false;
@@ -421,18 +449,18 @@
                 if (this._isInlinePreviewVideo()) {
                     return false;
                 }
-                const activeFsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                const activeFsEl = document.fullscreenElement || document.webkitFullscreenElement;
                 if (this._isPageFullscreen || activeFsEl === this.video) {
                     return Boolean(this.video.hasAttribute("controls") || this.video.controls === true);
                 }
                 try {
-                    const fsBtn = this.findNativeFullscreenButton();
+                    const fsBtn = preFoundFsBtn !== undefined ? preFoundFsBtn : this.findNativeFullscreenButton();
                     if (fsBtn && fsBtn.isConnected) {
                         return true;
                     }
                 } catch (e) {}
                 try {
-                    const player = this.video && typeof this.video.closest === "function" ? this.video.closest('.html5-video-player, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, [class*="player-container" i], [class*="video-player" i], .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]') : this.video ? this.video.parentElement : null;
+                    const player = this.video && typeof this.video.closest === "function" ? this.video.closest('.html5-video-player, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, shreddit-player-2, [class*="player-container" i], [class*="video-player" i], .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]') : this.video ? this.video.parentElement : null;
                     if (player && player !== document.body && player !== document.documentElement) {
                         if (player.classList && (player.classList.contains("video-card") || player.classList.contains("ytp-inline-preview-mode"))) {
                             return false;
@@ -464,28 +492,48 @@
                 } catch (e) {}
                 try {
                     const strictBarSelector = '.ytp-chrome-bottom, .ytp-progress-bar, .vjs-control-bar, .plyr__controls, .jw-controls, .jw-controlbar, .vp-controls, [class*="control-bar" i]:not([class*="omni-"]), [class*="controls-bar" i]:not([class*="omni-"]), [class*="player-controls" i]:not([class*="omni-"])';
-                    const strictSliderSelector = 'input[type="range"]:not([class*="omni-"]), [role="slider"]:not([class*="omni-"])';
-                    const hasStrictControlsIn = scope => {
-                        if (!scope || typeof scope.querySelectorAll !== "function") return false;
-                        const bars = scope.querySelectorAll(strictBarSelector);
-                        for (let i = 0; i < bars.length; i++) {
-                            if (!bars[i].closest(".omni-shadow-host") && this._isControlElementRendered(bars[i])) return true;
+                    const strictSliderSelector = 'input[type="range"]:not([class*="omni-"]), [role="slider"]:not([class*="omni-"]), media-time-range, vds-time-slider';
+                    const hasStrictControlsIn = (scope, depth = 0, visited = new Set) => {
+                        if (!scope || depth > 4 || visited.has(scope)) return false;
+                        visited.add(scope);
+                        if (scope.classList && scope.classList.contains("omni-shadow-host")) return false;
+                        if (typeof scope.querySelectorAll === "function") {
+                            const bars = scope.querySelectorAll(strictBarSelector);
+                            for (let i = 0; i < bars.length; i++) {
+                                if ((!bars[i].closest || !bars[i].closest(".omni-shadow-host")) && this._isControlElementRendered(bars[i])) return true;
+                            }
+                            const sliders = scope.querySelectorAll(strictSliderSelector);
+                            for (let i = 0; i < sliders.length; i++) {
+                                if ((!sliders[i].closest || !sliders[i].closest(".omni-shadow-host")) && this._isControlElementRendered(sliders[i])) return true;
+                            }
                         }
-                        const sliders = scope.querySelectorAll(strictSliderSelector);
-                        for (let i = 0; i < sliders.length; i++) {
-                            if (!sliders[i].closest(".omni-shadow-host") && this._isControlElementRendered(sliders[i])) return true;
+                        if (scope.shadowRoot && hasStrictControlsIn(scope.shadowRoot, depth + 1, visited)) return true;
+                        if (typeof scope.querySelectorAll === "function") {
+                            const allEls = scope.querySelectorAll("*");
+                            const maxScan = Math.min(allEls.length, 1500);
+                            for (let i = 0; i < maxScan; i++) {
+                                const el = allEls[i];
+                                if (el && el.shadowRoot && (!el.classList || !el.classList.contains("omni-shadow-host"))) {
+                                    if (hasStrictControlsIn(el.shadowRoot, depth + 1, visited)) return true;
+                                }
+                            }
                         }
                         return false;
                     };
+                    const strictVisited = new Set;
+                    const videoRoot = this.video && typeof this.video.getRootNode === "function" ? this.video.getRootNode() : null;
+                    if (videoRoot && videoRoot !== document && hasStrictControlsIn(videoRoot, 0, strictVisited)) {
+                        return true;
+                    }
                     if (activeFsEl && activeFsEl !== this.video && activeFsEl !== document.body && activeFsEl !== document.documentElement && isVideoInFullscreen(this.video, activeFsEl)) {
-                        if (hasStrictControlsIn(activeFsEl)) return true;
+                        if (hasStrictControlsIn(activeFsEl, 0, strictVisited)) return true;
                     }
                     const tightAncestors = this._getTightPlayerAncestors(5);
                     for (let i = 0; i < tightAncestors.length; i++) {
-                        if (hasStrictControlsIn(tightAncestors[i])) return true;
+                        if (hasStrictControlsIn(tightAncestors[i], 0, strictVisited)) return true;
                     }
                     if (this._isSingleVideoEmbedFrame()) {
-                        if (hasStrictControlsIn(document.body || document)) return true;
+                        if (hasStrictControlsIn(document.body || document, 0, strictVisited)) return true;
                     }
                 } catch (e) {}
                 if (this.video.hasAttribute("controls") || this.video.controls === true) {
@@ -844,7 +892,7 @@
                     if (rootNode && rootNode !== document) {
                         ensurePageFullscreenStyles(rootNode);
                     }
-                    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                     const isNestedFrameEarly = typeof window !== "undefined" && window !== window.top;
                     const isTopFrameFs = isNestedFrameEarly && typeof ctx.getTopFrameNativeFullscreen === "function" && ctx.getTopFrameNativeFullscreen();
                     if (isNestedFrameEarly && !fsEl && !this._isPageFullscreen && !(this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video")) && isTopFrameFs) {
@@ -865,10 +913,10 @@
                     const nativeFsBtn = this.findNativeFullscreenButton();
                     if (isFullscreen) {
                         this._stopCorruptionWatchdog();
-                        const activeFs = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                        const activeFs = document.fullscreenElement || document.webkitFullscreenElement;
                         if (activeFs) {
                             try {
-                                if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen(); else if (document.mozCancelFullScreen) await document.mozCancelFullScreen(); else if (document.msExitFullscreen) await document.msExitFullscreen();
+                                if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
                             } catch (e) {}
                         } else if (nativeFsBtn && typeof nativeFsBtn.click === "function") {
                             try {
@@ -924,7 +972,7 @@
                     }
                     this.savePreFullscreenControlsState();
                     const isNestedFrame = typeof window !== "undefined" && window !== window.top;
-                    const hasNativeControls = typeof this.hasNativePlayerControls === "function" && this.hasNativePlayerControls();
+                    const hasNativeControls = typeof this.hasNativePlayerControls === "function" && this.hasNativePlayerControls(nativeFsBtn);
                     if (hasNativeControls || isNestedFrame) {
                         if (nativeFsBtn && typeof nativeFsBtn.click === "function") {
                             try {
@@ -932,19 +980,17 @@
                                 this._startCorruptionWatchdog();
                                 ctx.activeHoveredCtrl = this;
                                 ctx.lastHoveredCtrl = this;
-                                if (!this._wasControlsForcedBeforeFs) {
+                                if (!this._wasControlsForcedBeforeFs && this.isControlsForced) {
                                     this.isControlsForced = false;
                                     if (this.controlsBar) {
                                         this.controlsBar.classList.add("hidden");
                                         this.controlsBar.classList.add("hover-hidden");
                                         this.updateControlsBarState();
                                     }
+                                    if (typeof this.updateProgressBarButtonState === "function") {
+                                        this.updateProgressBarButtonState();
+                                    }
                                 }
-                                if (typeof this.updateProgressBarButtonState === "function") {
-                                    this.updateProgressBarButtonState();
-                                }
-                                this.attachHost();
-                                this.updatePosition();
                                 setTimeout(() => {
                                     try {
                                         if (this.video) {
@@ -958,7 +1004,22 @@
                                 return;
                             } catch (e) {}
                         }
-                        const playerContainer = this.video && typeof this.video.closest === "function" ? this.video.closest('.html5-video-player, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]') : null;
+                        const playerContainerSelector = '.html5-video-player, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, shreddit-player-2, .xgplayer, .xgplayer-container, [class*="DivPlayerContainer"], [class*="DivVideoWrapper"], [class*="DivVideoContainer"], [data-e2e="browse-video"]';
+                        let playerContainer = this.video && typeof this.video.closest === "function" ? this.video.closest(playerContainerSelector) : null;
+                        if (!playerContainer && this.video && typeof this.video.getRootNode === "function") {
+                            let curNode = this.video;
+                            for (let hop = 0; hop < 4 && !playerContainer && curNode; hop++) {
+                                const root = curNode.getRootNode();
+                                const host = root && root.host ? root.host : null;
+                                if (!host) break;
+                                if (typeof host.matches === "function" && host.matches(playerContainerSelector)) {
+                                    playerContainer = host;
+                                } else if (typeof host.closest === "function") {
+                                    playerContainer = host.closest(playerContainerSelector);
+                                }
+                                curNode = host;
+                            }
+                        }
                         let targetFs = playerContainer;
                         if (!targetFs) {
                             const tightAncestors = this._getTightPlayerAncestors(5);
@@ -983,7 +1044,7 @@
                         if (!targetFs) targetFs = this.video;
                         const fsCandidates = targetFs && targetFs !== this.video ? [ targetFs, this.video ] : [ this.video ];
                         for (const fsCandidate of fsCandidates) {
-                            const req = fsCandidate ? fsCandidate.requestFullscreen || fsCandidate.webkitRequestFullscreen || fsCandidate.mozRequestFullScreen || fsCandidate.msRequestFullscreen : null;
+                            const req = fsCandidate ? fsCandidate.requestFullscreen || fsCandidate.webkitRequestFullscreen : null;
                             if (!req) continue;
                             try {
                                 await req.call(fsCandidate);
@@ -1007,17 +1068,18 @@
                             } catch (e) {}
                         }
                     }
-                    await this.enterForcedFullscreen();
+                    await this.enterForcedFullscreen(hasNativeControls);
                 } catch (err) {
                     console.warn("Force fullscreen error:", err);
                 }
             }
-            async enterForcedFullscreen() {
+            async enterForcedFullscreen(precomputedHasNativeControls) {
                 ensurePageFullscreenStyles(document);
                 const rootNode = this.video && typeof this.video.getRootNode === "function" ? this.video.getRootNode() : null;
                 if (rootNode && rootNode !== document) {
                     ensurePageFullscreenStyles(rootNode);
                 }
+                const enterSeq = this._fsEnterSeq = (this._fsEnterSeq || 0) + 1;
                 this._isPageFullscreen = true;
                 this.savePreFullscreenControlsState();
                 const savedScrollX = window.scrollX || window.pageXOffset || (document.documentElement ? document.documentElement.scrollLeft : 0) || (document.body ? document.body.scrollLeft : 0) || 0;
@@ -1075,7 +1137,13 @@
                     capture: true
                 });
                 try {
-                    document.querySelectorAll("video").forEach(v => {
+                    const allPageVideos = new Set(document.querySelectorAll("video"));
+                    if (activeControllers) {
+                        for (const v of activeControllers.keys()) {
+                            if (v) allPageVideos.add(v);
+                        }
+                    }
+                    allPageVideos.forEach(v => {
                         if (v && v !== this.video && !v.paused) {
                             try {
                                 v.pause();
@@ -1088,7 +1156,7 @@
                 }
                 this._fsOtherVideoBlocker = e => {
                     if (!this._isPageFullscreen) return;
-                    const t = e && e.target;
+                    const t = (e && typeof e.composedPath === "function" ? e.composedPath()[0] : null) || e && e.target;
                     if (t && t.tagName === "VIDEO" && t !== this.video) {
                         try {
                             t.pause();
@@ -1100,14 +1168,17 @@
                     this._fsOrigPause = this.video.pause;
                     const ctrl = this;
                     this.video.pause = function(...args) {
-                        const isUserGesture = Date.now() - ctx.lastUserInteractionTime < 450 || ctrl._userRequestedPause || ctrl._isScrubbing;
+                        const isPiP = document.pictureInPictureElement === this || this.webkitPresentationMode === "picture-in-picture";
+                        const isEnded = !!this.ended || this.duration > 0 && isFinite(this.duration) && this.currentTime >= this.duration;
+                        const isExplicitBypass = !!this.__gvc_bypass_pause || this.dataset && !!this.dataset.gvcBypassPause;
+                        const isUserGesture = Date.now() - ctx.lastUserInteractionTime < 1e3 || ctrl._userRequestedPause || ctrl._isScrubbing || isPiP || isEnded || isExplicitBypass;
                         if (ctrl._isPageFullscreen && !isUserGesture) {
                             return;
                         }
                         return ctrl._fsOrigPause.apply(this, args);
                     };
                 }
-                const hasNativeControls = typeof this.hasNativePlayerControls === "function" && this.hasNativePlayerControls();
+                const hasNativeControls = typeof precomputedHasNativeControls === "boolean" ? precomputedHasNativeControls : typeof this.hasNativePlayerControls === "function" && this.hasNativePlayerControls();
                 if (!hasNativeControls) {
                     this.isControlsForced = true;
                     if (this.controlsBar) {
@@ -1153,8 +1224,25 @@
                         }
                     });
                 }
+                let savedVideoMetrics = null;
+                if (this.video && this.video.parentNode) {
+                    try {
+                        const rect = this.video.getBoundingClientRect();
+                        const comp = window.getComputedStyle(this.video);
+                        savedVideoMetrics = {
+                            w: rect.width > 0 ? rect.width : this.video.clientWidth || 300,
+                            h: rect.height > 0 ? rect.height : this.video.clientHeight || 400,
+                            display: comp.display === "inline" || comp.display === "inline-block" ? "inline-block" : "block",
+                            maxWidth: comp.maxWidth,
+                            maxHeight: comp.maxHeight,
+                            margin: comp.margin || "0",
+                            boxSizing: comp.boxSizing || "border-box"
+                        };
+                    } catch (_) {}
+                }
                 this._fsResetAncestors = [];
                 this._fsResetInlineStyles = new Map;
+                const ancestorPlans = [];
                 let el = this.video;
                 while (el) {
                     const parent = el.parentElement || (el.getRootNode && el.getRootNode() !== document ? el.getRootNode().host : null) || el.parentNode;
@@ -1182,44 +1270,73 @@
                             marginTop: el.style.marginTop || "",
                             marginLeft: el.style.marginLeft || ""
                         };
-                        this._fsResetInlineStyles.set(el, prev);
-                        this._fsResetAncestors.push(el);
-                        el.classList.add("gvc-page-fullscreen-ancestor");
-                        el.style.setProperty("transform", "none", "important");
-                        el.style.setProperty("will-change", "none", "important");
-                        el.style.setProperty("contain", "none", "important");
-                        el.style.setProperty("perspective", "none", "important");
-                        el.style.setProperty("filter", "none", "important");
-                        el.style.setProperty("backdrop-filter", "none", "important");
-                        el.style.setProperty("clip-path", "none", "important");
-                        el.style.setProperty("clip", "auto", "important");
-                        el.style.setProperty("mask", "none", "important");
-                        el.style.setProperty("-webkit-mask", "none", "important");
                         const comp = window.getComputedStyle(el);
                         const isScrollable = el.scrollHeight > el.clientHeight && (comp.overflowY === "auto" || comp.overflowY === "scroll") || el.scrollWidth > el.clientWidth && (comp.overflowX === "auto" || comp.overflowX === "scroll") || el.scrollTop > 0 || el.scrollLeft > 0;
                         if (isScrollable) {
                             prev.savedScrollTop = el.scrollTop;
                             prev.savedScrollLeft = el.scrollLeft;
-                        } else {
-                            el.style.setProperty("overflow", "visible", "important");
-                            el.style.setProperty("overflow-x", "visible", "important");
-                            el.style.setProperty("overflow-y", "visible", "important");
                         }
-                        el.style.setProperty("content-visibility", "visible", "important");
-                        el.style.setProperty("z-index", "2147483640", "important");
-                        if (comp.position === "static") {
-                            el.style.setProperty("position", "relative", "important");
+                        ancestorPlans.push({
+                            el: el,
+                            prev: prev,
+                            isScrollable: isScrollable,
+                            isStatic: comp.position === "static",
+                            needsContainReset: Boolean(comp.contain && comp.contain !== "none" || prev.contain),
+                            needsContentVisReset: Boolean(comp.contentVisibility && comp.contentVisibility !== "visible" || prev.contentVisibility)
+                        });
+                    } catch (e) {}
+                }
+                for (let i = 0; i < ancestorPlans.length; i++) {
+                    const plan = ancestorPlans[i];
+                    const anc = plan.el;
+                    try {
+                        this._fsResetInlineStyles.set(anc, plan.prev);
+                        this._fsResetAncestors.push(anc);
+                        anc.classList.add("gvc-page-fullscreen-ancestor");
+                        anc.style.setProperty("transform", "none", "important");
+                        anc.style.setProperty("will-change", "none", "important");
+                        if (plan.needsContainReset) {
+                            anc.style.setProperty("contain", "none", "important");
+                        }
+                        anc.style.setProperty("perspective", "none", "important");
+                        anc.style.setProperty("filter", "none", "important");
+                        anc.style.setProperty("backdrop-filter", "none", "important");
+                        anc.style.setProperty("clip-path", "none", "important");
+                        anc.style.setProperty("clip", "auto", "important");
+                        anc.style.setProperty("mask", "none", "important");
+                        anc.style.setProperty("-webkit-mask", "none", "important");
+                        if (!plan.isScrollable) {
+                            anc.style.setProperty("overflow", "visible", "important");
+                            anc.style.setProperty("overflow-x", "visible", "important");
+                            anc.style.setProperty("overflow-y", "visible", "important");
+                        }
+                        if (plan.needsContentVisReset) {
+                            anc.style.setProperty("content-visibility", "visible", "important");
+                        }
+                        anc.style.setProperty("z-index", "2147483640", "important");
+                        if (plan.isStatic) {
+                            anc.style.setProperty("position", "relative", "important");
                         }
                     } catch (e) {}
                 }
                 this._fsSuppressedElements = [];
-                const suppressSelectors = [ "#masthead-container", "ytd-masthead", "#guide", "#guide-wrapper", "ytd-guide-renderer", "ytd-mini-guide-renderer", "tp-yt-app-drawer", "ytd-rich-grid-renderer > #header", "#chips-wrapper", "#chips", "ytd-feed-filter-chip-bar-renderer", "yt-related-chip-cloud-renderer", "header", "nav", "aside", '[role="banner"]', '[role="navigation"]', "reddit-header-large", "reddit-sidebar-nav", "#reddit-header", "ytd-video-preview #hover-overlays", "ytd-video-preview .ytp-inline-preview-scrim", "ytd-video-preview .ytp-inline-preview-ui", "ytd-video-preview .ytp-chrome-top", "ytd-video-preview .ytp-chrome-bottom", '[data-e2e*="side-nav" i]', '[data-e2e*="nav" i]', 'div[class*="DivSideNav" i]', 'div[class*="DivHeaderContainer" i]', 'div[class*="DivHeader" i]', 'header[class*="DivHeader" i]', 'div[class*="DivNavWrapper" i]', 'div[class*="DivProfileNav" i]', '[data-e2e="feed-action-item"]', '[class*="DivActionItemContainer" i]', '[class*="DivContentContainer" i]', '[class*="DivDescription" i]', '[class*="DivMusic" i]', '[data-e2e="browse-floting"]', '[class*="DivFloating" i]' ].join(", ");
+                const hostName = (window.location.hostname || "").toLowerCase();
+                const suppressList = [ "header", "nav", "aside", '[role="banner"]', '[role="navigation"]' ];
+                if (hostName.includes("youtube.com")) {
+                    suppressList.push("#masthead-container", "ytd-masthead", "#guide", "#guide-wrapper", "ytd-guide-renderer", "ytd-mini-guide-renderer", "tp-yt-app-drawer", "ytd-rich-grid-renderer > #header", "#chips-wrapper", "#chips", "ytd-feed-filter-chip-bar-renderer", "yt-related-chip-cloud-renderer", "ytd-video-preview #hover-overlays", "ytd-video-preview .ytp-inline-preview-scrim", "ytd-video-preview .ytp-inline-preview-ui", "ytd-video-preview .ytp-chrome-top", "ytd-video-preview .ytp-chrome-bottom");
+                } else if (hostName.includes("reddit.com")) {
+                    suppressList.push("reddit-header-large", "reddit-sidebar-nav", "#reddit-header");
+                } else if (hostName.includes("tiktok.com")) {
+                    suppressList.push('[data-e2e*="side-nav" i]', '[data-e2e*="nav" i]', 'div[class*="DivSideNav" i]', 'div[class*="DivHeaderContainer" i]', 'div[class*="DivHeader" i]', 'header[class*="DivHeader" i]', 'div[class*="DivNavWrapper" i]', 'div[class*="DivProfileNav" i]', '[data-e2e="feed-action-item"]', '[class*="DivActionItemContainer" i]', '[class*="DivContentContainer" i]', '[class*="DivDescription" i]', '[class*="DivMusic" i]', '[data-e2e="browse-floting"]', '[class*="DivFloating" i]');
+                }
+                const suppressSelectors = suppressList.join(", ");
                 const subPlayerRoot = findPlayerContainerForSubtitles(this.video);
                 const activeSubEls = subPlayerRoot ? findSubtitleContainersInRoot(subPlayerRoot, this.video) : [];
+                const ancestorSet = new Set(this._fsResetAncestors);
                 const fixedCandidates = document.querySelectorAll(suppressSelectors);
                 fixedCandidates.forEach(cand => {
-                    const touchesSub = activeSubEls.some(s => s === cand || cand.contains(s) || s.contains(cand));
-                    if (!touchesSub && !this._fsResetAncestors.includes(cand) && cand !== this.host && !cand.contains(this.video) && !this.video.contains(cand)) {
+                    const touchesSub = activeSubEls.length > 0 && activeSubEls.some(s => s === cand || cand.contains(s) || s.contains(cand));
+                    if (!touchesSub && !ancestorSet.has(cand) && cand !== this.host && !cand.contains(this.video) && !this.video.contains(cand)) {
                         try {
                             if (!cand.classList.contains("gvc-page-fullscreen-suppressed")) {
                                 cand._gvcPrevDisplay = cand.style.getPropertyValue("display");
@@ -1233,7 +1350,7 @@
                 });
                 if (document.documentElement) document.documentElement.classList.add("gvc-page-fullscreen-active");
                 if (document.body) document.body.classList.add("gvc-page-fullscreen-active");
-                if (this.video && this.video.parentNode) {
+                if (this.video && this.video.parentNode && savedVideoMetrics) {
                     try {
                         if (this._fsPlaceholder) {
                             try {
@@ -1241,27 +1358,24 @@
                             } catch (e) {}
                             this._fsPlaceholder = null;
                         }
-                        const rect = this.video.getBoundingClientRect();
-                        const comp = window.getComputedStyle(this.video);
                         const ph = document.createElement("div");
                         ph.id = "gvc-fs-placeholder";
                         ph.setAttribute("data-gvc-fs-placeholder", "true");
-                        const w = rect.width > 0 ? rect.width : this.video.clientWidth || 300;
-                        const h = rect.height > 0 ? rect.height : this.video.clientHeight || 400;
-                        ph.style.setProperty("display", comp.display === "inline" || comp.display === "inline-block" ? "inline-block" : "block", "important");
+                        const {w: w, h: h, display: display, maxWidth: maxWidth, maxHeight: maxHeight, margin: margin, boxSizing: boxSizing} = savedVideoMetrics;
+                        ph.style.setProperty("display", display, "important");
                         ph.style.setProperty("width", `${w}px`, "important");
                         ph.style.setProperty("height", `${h}px`, "important");
                         ph.style.setProperty("min-width", `${w}px`, "important");
                         ph.style.setProperty("min-height", `${h}px`, "important");
-                        ph.style.setProperty("max-width", comp.maxWidth !== "none" ? comp.maxWidth : `${w}px`, "important");
-                        ph.style.setProperty("max-height", comp.maxHeight !== "none" ? comp.maxHeight : `${h}px`, "important");
+                        ph.style.setProperty("max-width", maxWidth !== "none" ? maxWidth : `${w}px`, "important");
+                        ph.style.setProperty("max-height", maxHeight !== "none" ? maxHeight : `${h}px`, "important");
                         ph.style.setProperty("visibility", "hidden", "important");
                         ph.style.setProperty("pointer-events", "none", "important");
                         ph.style.setProperty("opacity", "0", "important");
-                        ph.style.setProperty("margin", comp.margin || "0", "important");
+                        ph.style.setProperty("margin", margin, "important");
                         ph.style.setProperty("padding", "0", "important");
                         ph.style.setProperty("border", "none", "important");
-                        ph.style.setProperty("box-sizing", comp.boxSizing || "border-box", "important");
+                        ph.style.setProperty("box-sizing", boxSizing, "important");
                         ph.style.setProperty("flex-shrink", "0", "important");
                         this.video.parentNode.insertBefore(ph, this.video);
                         this._fsPlaceholder = ph;
@@ -1338,7 +1452,12 @@
                 }
                 const isTikTok = (window.location.hostname || "").includes("tiktok.com");
                 const otherMediaSelector = isTikTok ? 'video, .xgplayer-dynamicbg, [class*="xgplayer-dynamicbg" i]' : "video";
-                const allOtherMedia = document.querySelectorAll(otherMediaSelector);
+                const allOtherMedia = new Set(document.querySelectorAll(otherMediaSelector));
+                if (activeControllers) {
+                    for (const v of activeControllers.keys()) {
+                        if (v) allOtherMedia.add(v);
+                    }
+                }
                 allOtherMedia.forEach(media => {
                     if (media !== this.video && !this.video.contains(media) && !media.contains(this.video)) {
                         try {
@@ -1389,11 +1508,23 @@
                     } catch (e) {}
                 }
                 const rootEl = document.documentElement;
-                const requestFs = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen || rootEl.mozRequestFullScreen || rootEl.msRequestFullscreen;
+                const requestFs = rootEl.requestFullscreen || rootEl.webkitRequestFullscreen;
                 if (requestFs && !document.fullscreenElement) {
                     try {
                         await requestFs.call(rootEl);
                     } catch (fsErr) {}
+                }
+                if (!this._isPageFullscreen || this._isDestroyed || !this.video || !this.video.isConnected || this._fsEnterSeq !== enterSeq) {
+                    if (document.fullscreenElement === rootEl) {
+                        try {
+                            const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+                            if (exitFs) {
+                                const p = exitFs.call(document);
+                                if (p && typeof p.catch === "function") p.catch(() => {});
+                            }
+                        } catch (_) {}
+                    }
+                    return;
                 }
                 this._enteredWithNativeFs = !!document.fullscreenElement;
                 if (this._fsSavedScroll) {
@@ -1465,6 +1596,7 @@
                 this._startCorruptionWatchdog();
             }
             async exitForcedFullscreen() {
+                this._fsEnterSeq = (this._fsEnterSeq || 0) + 1;
                 if (this._fsInertLinks && this._fsInertLinks.length > 0) {
                     this._fsInertLinks.forEach(a => {
                         try {
@@ -1655,17 +1787,13 @@
                         el.classList.remove("gvc-page-fullscreen-player");
                     });
                 } catch (e) {}
-                const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                 if (fsEl) {
                     try {
                         if (document.exitFullscreen) {
                             await document.exitFullscreen();
                         } else if (document.webkitExitFullscreen) {
                             await document.webkitExitFullscreen();
-                        } else if (document.mozCancelFullScreen) {
-                            await document.mozCancelFullScreen();
-                        } else if (document.msExitFullscreen) {
-                            await document.msExitFullscreen();
                         }
                     } catch (e) {}
                 }
@@ -1714,7 +1842,7 @@
                 return false;
             }
             handlePlaybackCorruption(reason = "unknown") {
-                const isCurrentlyFs = !!(this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video") || document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active") || document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+                const isCurrentlyFs = !!(this._isPageFullscreen || this.video && this.video.classList && this.video.classList.contains("gvc-page-fullscreen-video") || document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active") || document.fullscreenElement || document.webkitFullscreenElement);
                 if (!isCurrentlyFs) {
                     return;
                 }
@@ -1728,10 +1856,10 @@
                         this.exitForcedFullscreen();
                     } catch (err) {}
                 }
-                const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
                 if (fsEl) {
                     try {
-                        const exitRes = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen ? document.webkitExitFullscreen() : document.mozCancelFullScreen ? document.mozCancelFullScreen() : document.msExitFullscreen ? document.msExitFullscreen() : null;
+                        const exitRes = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen ? document.webkitExitFullscreen() : null;
                         if (exitRes && typeof exitRes.catch === "function") {
                             exitRes.catch(() => {});
                         }
@@ -1838,7 +1966,8 @@
                         const isFeedVideo = !!(this.video && typeof this.video.closest === "function" && this.video.closest('ytd-video-preview, ytd-rich-grid-media, ytd-rich-item-renderer, ytd-compact-video-renderer, shreddit-post, [data-testid*="tweet"], .video-card'));
                         const elapsed = Date.now() - (this._fsEnterTime || 0);
                         if (isFeedVideo && elapsed >= 450 && elapsed <= 3500) {
-                            if (this.video.paused && !this._fsEnteredWhilePaused && !this._userExplicitlyToggledPlay && !this._isScrubbing && !this.video.seeking) {
+                            const isRecentUserAction = Date.now() - (ctx.lastUserInteractionTime || 0) < 1500;
+                            if (this.video.paused && !this._fsEnteredWhilePaused && !this._userExplicitlyToggledPlay && !this._userRequestedPause && !isRecentUserAction && !this._isScrubbing && !this.video.seeking) {
                                 this.handlePlaybackCorruption("hover-to-play video quit playback");
                                 return;
                             }

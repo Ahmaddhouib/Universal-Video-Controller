@@ -23,6 +23,7 @@
             if (existing && existing.audioCtx && existing.audioCtx.state !== "closed") {
                 return existing;
             }
+            audioGraphMap.delete(video);
         }
         const audioCtx = getSharedAudioContext();
         if (!audioCtx) return null;
@@ -73,30 +74,52 @@
             } catch (e) {}
         });
     }
-    function closeSharedAudioContext() {
-        if (typeof activeControllers !== "undefined" && activeControllers && activeControllers.size > 0) {
+    function closeSharedAudioContext(forceClose = false) {
+        if (!forceClose && typeof activeControllers !== "undefined" && activeControllers && activeControllers.size > 0) {
             return;
         }
+        let hasBoundConnectedVideo = false;
+        let hasBoundPlayingVideo = false;
         try {
             if (typeof document !== "undefined" && document) {
                 const videos = document.querySelectorAll("video");
                 for (let i = 0; i < videos.length; i++) {
                     const v = videos[i];
-                    if (v && (v.isConnected || !v.paused || v.currentTime > 0)) {
-                        return;
+                    if (v && audioGraphMap.has(v)) {
+                        hasBoundConnectedVideo = true;
+                        if (forceClose) {
+                            const g = audioGraphMap.get(v);
+                            if (g && g.gainNode && g.gainNode.gain) {
+                                try {
+                                    g.gainNode.gain.value = 1;
+                                } catch (_) {}
+                            }
+                        }
+                        if (!v.paused && !v.ended) {
+                            hasBoundPlayingVideo = true;
+                        }
                     }
                 }
             }
         } catch (e) {}
+        if (!forceClose && hasBoundPlayingVideo) {
+            return;
+        }
         if (sharedAudioCtx && sharedAudioCtx.state !== "closed") {
             try {
-                const p = sharedAudioCtx.close();
-                if (p && typeof p.catch === "function") {
-                    p.catch(() => {});
+                if (forceClose && !hasBoundConnectedVideo) {
+                    const p = sharedAudioCtx.close();
+                    if (p && typeof p.catch === "function") p.catch(() => {});
+                    sharedAudioCtx = null;
+                } else if (!hasBoundPlayingVideo && sharedAudioCtx.state === "running" && typeof sharedAudioCtx.suspend === "function") {
+                    const p = sharedAudioCtx.suspend();
+                    if (p && typeof p.catch === "function") p.catch(() => {});
                 }
             } catch (e) {}
         }
-        sharedAudioCtx = null;
+        if (forceClose && !hasBoundConnectedVideo) {
+            sharedAudioCtx = null;
+        }
         pendingResumeGraphs.clear();
     }
     let pageHasUserGesture = false;
@@ -113,7 +136,7 @@
     }
     function onPageUserGesture() {
         pageHasUserGesture = true;
-        if (sharedAudioCtx && sharedAudioCtx.state === "suspended") {
+        if (sharedAudioCtx && (sharedAudioCtx.state === "suspended" || sharedAudioCtx.state === "interrupted")) {
             try {
                 const p = sharedAudioCtx.resume();
                 if (p && typeof p.catch === "function") {
@@ -123,7 +146,7 @@
         }
         if (pendingResumeGraphs.size > 0) {
             pendingResumeGraphs.forEach(graph => {
-                if (graph && graph.audioCtx && graph.audioCtx.state === "suspended") {
+                if (graph && graph.audioCtx && (graph.audioCtx.state === "suspended" || graph.audioCtx.state === "interrupted")) {
                     try {
                         const p = graph.audioCtx.resume();
                         if (p && typeof p.catch === "function") {
@@ -155,7 +178,7 @@
     } catch (e) {}
     function resumeAudioGraph(graph) {
         const ctx = graph && graph.audioCtx || sharedAudioCtx;
-        if (ctx && ctx.state === "suspended") {
+        if (ctx && (ctx.state === "suspended" || ctx.state === "interrupted")) {
             if (!hasUserGesture()) {
                 if (graph) pendingResumeGraphs.add(graph);
                 return;
@@ -243,7 +266,7 @@
             if (typeof prev.updateCinemaUI === "function") prev.updateCinemaUI();
         }
         activeCinemaCtrl = ctrl;
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         const isFs = !!(isVideoInFullscreen(ctrl.video, fsEl) || ctrl._isPageFullscreen || ctrl.video.classList && ctrl.video.classList.contains("gvc-page-fullscreen-video"));
         if (isFs) {
             if (cinemaBackdropHost) cinemaBackdropHost.style.display = "none";
@@ -294,9 +317,6 @@
     function getActiveCinemaCtrl() {
         return activeCinemaCtrl;
     }
-    function setActiveCinemaCtrl(ctrl) {
-        activeCinemaCtrl = ctrl;
-    }
     function destroyCinemaBackdrop() {
         activeCinemaCtrl = null;
         hideCinemaBackdrop();
@@ -308,21 +328,13 @@
     }
     Object.assign(GVC, {
         audioGraphMap: audioGraphMap,
-        getSharedAudioContext: getSharedAudioContext,
         getOrCreateAudioGraph: getOrCreateAudioGraph,
         cleanupAudioGraph: cleanupAudioGraph,
         closeSharedAudioContext: closeSharedAudioContext,
-        hasUserGesture: hasUserGesture,
         onPageUserGesture: onPageUserGesture,
         resumeAudioGraph: resumeAudioGraph,
-        ensureCinemaBackdrop: ensureCinemaBackdrop,
-        scheduleCinemaBackdropUpdate: scheduleCinemaBackdropUpdate,
-        attachCinemaTracking: attachCinemaTracking,
-        detachCinemaTracking: detachCinemaTracking,
-        hideCinemaBackdrop: hideCinemaBackdrop,
         destroyCinemaBackdrop: destroyCinemaBackdrop,
         updateCinemaBackdrop: updateCinemaBackdrop,
-        getActiveCinemaCtrl: getActiveCinemaCtrl,
-        setActiveCinemaCtrl: setActiveCinemaCtrl
+        getActiveCinemaCtrl: getActiveCinemaCtrl
     });
 })();

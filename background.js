@@ -4,7 +4,66 @@ if (typeof importScripts === "function") {
 
 const {DEFAULT_CONFIG: DEFAULT_CONFIG, LAYOUT_PRESETS: LAYOUT_PRESETS} = globalThis.__GVC_SHARED__;
 
+let pendingUpdateVersion = "";
+
+let dismissedUpdateVersion = "";
+
+function persistPendingUpdateState() {
+    return new Promise(resolve => {
+        try {
+            if (chrome.storage && chrome.storage.session) {
+                chrome.storage.session.set({
+                    gvcPendingUpdateVersion: pendingUpdateVersion || "",
+                    gvcDismissedUpdateVersion: dismissedUpdateVersion || ""
+                }, () => {
+                    if (chrome.runtime && chrome.runtime.lastError) {}
+                    resolve();
+                });
+                return;
+            }
+        } catch (e) {}
+        resolve();
+    });
+}
+
+function readPendingUpdateState() {
+    return new Promise(resolve => {
+        try {
+            if (chrome.storage && chrome.storage.session) {
+                chrome.storage.session.get([ "gvcPendingUpdateVersion", "gvcDismissedUpdateVersion" ], res => {
+                    if (!chrome.runtime.lastError && res) {
+                        if (!pendingUpdateVersion && typeof res.gvcPendingUpdateVersion === "string") {
+                            pendingUpdateVersion = res.gvcPendingUpdateVersion;
+                        }
+                        if (!dismissedUpdateVersion && typeof res.gvcDismissedUpdateVersion === "string") {
+                            dismissedUpdateVersion = res.gvcDismissedUpdateVersion;
+                        }
+                    }
+                    resolve();
+                });
+                return;
+            }
+        } catch (e) {}
+        resolve();
+    });
+}
+
+if (chrome.runtime && chrome.runtime.onUpdateAvailable) {
+    chrome.runtime.onUpdateAvailable.addListener(details => {
+        const ver = details && typeof details.version === "string" ? details.version.trim() : "";
+        if (!ver) return;
+        pendingUpdateVersion = ver;
+        if (dismissedUpdateVersion && dismissedUpdateVersion !== ver) {
+            dismissedUpdateVersion = "";
+        }
+        persistPendingUpdateState();
+    });
+}
+
 chrome.runtime.onInstalled.addListener(async details => {
+    pendingUpdateVersion = "";
+    dismissedUpdateVersion = "";
+    persistPendingUpdateState();
     try {
         let syncCfg = null;
         let localCfg = null;
@@ -125,22 +184,24 @@ chrome.runtime.onInstalled.addListener(async details => {
             const normDefVol = typeof merged.defaultVolume === "number" && !isNaN(merged.defaultVolume) ? merged.defaultVolume > 6 ? merged.defaultVolume / 100 : merged.defaultVolume : 1;
             merged.defaultVolumeEnabled = !!(merged.defaultMuted || merged.defaultAudioState === "mute" || Math.abs(normDefVol - 1) > .01);
         }
-        if (Array.isArray(merged.siteControlsRules) && merged.siteControlsRules.length === 1 && merged.siteControlsRules[0] === "instagram.com") {
+        if (!Array.isArray(merged.siteControlsRules)) {
             merged.siteControlsRules = [];
-        } else if (!Array.isArray(merged.siteControlsRules)) {
+        } else if (hasExistingConfig && !merged.siteControlsInstagramMigrated && merged.siteControlsRules.length === 1 && merged.siteControlsRules[0] === "instagram.com") {
             merged.siteControlsRules = [];
         }
+        merged.siteControlsInstagramMigrated = true;
         delete merged.showPlusMinusButtons;
         delete merged.tooltipsEnabled;
         delete merged.loopUnderWidget;
         delete merged.loopOverlayEnabled;
         const rawShortcuts = initCfg && initCfg.keyboardShortcuts || {};
-        merged.keyboardShortcuts = Object.assign({}, DEFAULT_CONFIG.keyboardShortcuts, rawShortcuts);
-        if (!merged.keyboardShortcuts.forceFullscreen) {
-            merged.keyboardShortcuts.forceFullscreen = "KeyF";
+        const baseLayoutShortcuts = merged.keyboardLayout && LAYOUT_PRESETS[merged.keyboardLayout] ? LAYOUT_PRESETS[merged.keyboardLayout] : DEFAULT_CONFIG.keyboardShortcuts;
+        merged.keyboardShortcuts = Object.assign({}, baseLayoutShortcuts, rawShortcuts);
+        if (rawShortcuts.forceFullscreen === undefined && !merged.keyboardShortcuts.forceFullscreen) {
+            merged.keyboardShortcuts.forceFullscreen = baseLayoutShortcuts.forceFullscreen || "KeyF";
         }
-        if (!merged.keyboardShortcuts.toggleVideoControls) {
-            merged.keyboardShortcuts.toggleVideoControls = "KeyO";
+        if (rawShortcuts.toggleVideoControls === undefined && !merged.keyboardShortcuts.toggleVideoControls) {
+            merged.keyboardShortcuts.toggleVideoControls = baseLayoutShortcuts.toggleVideoControls || "KeyO";
         }
         if (rawShortcuts.toggleCleanView === undefined && merged.keyboardLayout === "qwertz") {
             merged.keyboardShortcuts.toggleCleanView = "KeyZ";
@@ -249,40 +310,37 @@ const tabVideoCounts = new Map;
 
 const tabIconStates = new Map;
 
-const tabFrameSecrets = new Map;
+const pendingFrameBinds = new Map;
 
-function getOrCreateTabFrameSecrets(tabId) {
-    const numericTabId = Number(tabId);
-    if (tabFrameSecrets.has(numericTabId)) return tabFrameSecrets.get(numericTabId);
-    const makeRand = () => {
-        const buf = new Uint32Array(4);
-        crypto.getRandomValues(buf);
-        return Array.from(buf, n => n.toString(36)).join("-");
-    };
-    const secrets = {
-        c2p: makeRand(),
-        p2c: makeRand()
-    };
-    tabFrameSecrets.set(numericTabId, secrets);
-    persistTabFrameSecrets();
-    return secrets;
+const childToParentFrame = new Map;
+
+function clearTabFrameBinds(tabId) {
+    const prefix = `${Number(tabId)}:`;
+    for (const key of Array.from(pendingFrameBinds.keys())) {
+        if (key.startsWith(prefix)) pendingFrameBinds.delete(key);
+    }
+    let changed = false;
+    for (const key of Array.from(childToParentFrame.keys())) {
+        if (key.startsWith(prefix)) {
+            childToParentFrame.delete(key);
+            changed = true;
+        }
+    }
+    if (changed) {
+        persistChildToParentFrame();
+    }
 }
 
-function persistTabFrameSecrets() {
+function persistChildToParentFrame() {
     if (!storageSession) return;
     const doPersist = () => {
         try {
             const obj = {};
-            for (const [tid, sec] of tabFrameSecrets.entries()) {
-                if (sec && typeof sec.c2p === "string" && typeof sec.p2c === "string") {
-                    obj[String(tid)] = {
-                        c2p: sec.c2p,
-                        p2c: sec.p2c
-                    };
-                }
+            for (const [k, v] of childToParentFrame.entries()) {
+                if (typeof v === "number") obj[k] = v;
             }
             storageSession.set({
-                tabFrameSecrets: obj
+                childToParentFrame: obj
             }, () => {
                 if (chrome.runtime && chrome.runtime.lastError) {}
             });
@@ -295,6 +353,33 @@ function persistTabFrameSecrets() {
     }
 }
 
+function isFrameAncestor(tabId, possibleAncestorFrameId, frameId) {
+    const numericTabId = Number(tabId);
+    let cur = frameId;
+    for (let i = 0; i < 12; i++) {
+        const parent = childToParentFrame.get(`${numericTabId}:${cur}`);
+        if (parent === undefined) return false;
+        if (parent === possibleAncestorFrameId) return true;
+        if (parent === 0) return false;
+        cur = parent;
+    }
+    return false;
+}
+
+function getTopChildFrameId(tabId, startFrameId) {
+    const numericTabId = Number(tabId);
+    let cur = startFrameId;
+    const visited = new Set;
+    for (let i = 0; i < 32; i++) {
+        if (visited.has(cur)) break;
+        visited.add(cur);
+        const parent = childToParentFrame.get(`${numericTabId}:${cur}`);
+        if (parent === undefined || parent === 0) return cur;
+        cur = parent;
+    }
+    return cur;
+}
+
 const pausedTabDomains = new Map;
 
 let stateRestoredPromise = null;
@@ -302,6 +387,8 @@ let stateRestoredPromise = null;
 let isRestoring = true;
 
 const pendingDeletedTabs = new Set;
+
+const pendingReloadedTabs = new Set;
 
 const pendingUnpausedTabDomains = new Set;
 
@@ -355,13 +442,13 @@ function restoreTabVideoCounts() {
     }
     stateRestoredPromise = new Promise(resolve => {
         try {
-            storageSession.get([ "tabVideoCounts", "pausedTabDomains", "tabFrameSecrets" ], result => {
+            storageSession.get([ "tabVideoCounts", "pausedTabDomains", "childToParentFrame" ], result => {
                 if (!chrome.runtime.lastError && result && result.tabVideoCounts) {
                     const raw = result.tabVideoCounts;
                     for (const [tabIdStr, frames] of Object.entries(raw)) {
                         const numericTabId = Number(tabIdStr);
                         if (!numericTabId || isNaN(numericTabId)) continue;
-                        if (pendingDeletedTabs.has(numericTabId)) continue;
+                        if (pendingDeletedTabs.has(numericTabId) || pendingReloadedTabs.has(numericTabId)) continue;
                         let frameMap = tabVideoCounts.get(numericTabId);
                         if (!frameMap) {
                             frameMap = new Map;
@@ -392,26 +479,27 @@ function restoreTabVideoCounts() {
                         }
                     }
                 }
-                if (!chrome.runtime.lastError && result && result.tabFrameSecrets && typeof result.tabFrameSecrets === "object") {
-                    for (const [tabIdStr, sec] of Object.entries(result.tabFrameSecrets)) {
-                        const numericTabId = Number(tabIdStr);
-                        if (!numericTabId || isNaN(numericTabId) || pendingDeletedTabs.has(numericTabId)) continue;
-                        if (!tabFrameSecrets.has(numericTabId) && sec && typeof sec.c2p === "string" && typeof sec.p2c === "string") {
-                            tabFrameSecrets.set(numericTabId, {
-                                c2p: sec.c2p,
-                                p2c: sec.p2c
-                            });
+                if (!chrome.runtime.lastError && result && result.childToParentFrame && typeof result.childToParentFrame === "object") {
+                    for (const [k, parentFid] of Object.entries(result.childToParentFrame)) {
+                        const sep = k.indexOf(":");
+                        if (sep <= 0) continue;
+                        const numericTabId = Number(k.slice(0, sep));
+                        if (!numericTabId || isNaN(numericTabId) || pendingDeletedTabs.has(numericTabId) || pendingReloadedTabs.has(numericTabId)) continue;
+                        if (!childToParentFrame.has(k) && typeof parentFid === "number" && Number.isInteger(parentFid) && parentFid >= 0) {
+                            childToParentFrame.set(k, parentFid);
                         }
                     }
                 }
                 isRestoring = false;
                 pendingDeletedTabs.clear();
+                pendingReloadedTabs.clear();
                 pendingUnpausedTabDomains.clear();
                 resolve();
             });
         } catch (e) {
             isRestoring = false;
             pendingDeletedTabs.clear();
+            pendingReloadedTabs.clear();
             pendingUnpausedTabDomains.clear();
             resolve();
         }
@@ -471,15 +559,17 @@ restoreTabVideoCounts().then(() => {
                 if (pausedChanged) {
                     persistPausedTabDomains();
                 }
-                let secretsChanged = false;
-                for (const tabId of Array.from(tabFrameSecrets.keys())) {
-                    if (!activeIds.has(tabId)) {
-                        tabFrameSecrets.delete(tabId);
-                        secretsChanged = true;
+                let bindsChanged = false;
+                for (const k of Array.from(childToParentFrame.keys())) {
+                    const sep = k.indexOf(":");
+                    const tid = sep > 0 ? Number(k.slice(0, sep)) : NaN;
+                    if (!activeIds.has(tid)) {
+                        childToParentFrame.delete(k);
+                        bindsChanged = true;
                     }
                 }
-                if (secretsChanged) {
-                    persistTabFrameSecrets();
+                if (bindsChanged) {
+                    persistChildToParentFrame();
                 }
             }
         });
@@ -511,9 +601,6 @@ function setTabVideoIcon(tabId, hasVideo, force = false) {
 function updateTabVideoPresence(tabId, frameId, videoCount) {
     const numericTabId = Number(tabId);
     if (!numericTabId || isNaN(numericTabId)) return;
-    if (isRestoring) {
-        pendingDeletedTabs.delete(numericTabId);
-    }
     let frameMap = tabVideoCounts.get(numericTabId);
     if (!frameMap) {
         frameMap = new Map;
@@ -535,34 +622,35 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
             if (!numericTabId || isNaN(numericTabId)) return;
             if (changeInfo.status === "loading") {
                 if (isRestoring) {
-                    pendingDeletedTabs.add(numericTabId);
+                    pendingReloadedTabs.add(numericTabId);
                 }
                 tabVideoCounts.delete(numericTabId);
-                tabFrameSecrets.delete(numericTabId);
+                clearTabFrameBinds(numericTabId);
                 tabIconStates.delete(numericTabId);
                 setTabVideoIcon(numericTabId, false, true);
                 persistTabVideoCounts();
-                persistTabFrameSecrets();
             } else if (changeInfo.status === "complete") {
-                const frameMap = tabVideoCounts.get(numericTabId);
-                let totalVideos = 0;
-                if (frameMap) {
-                    for (const count of frameMap.values()) totalVideos += count;
-                }
-                if (totalVideos > 0) {
-                    setTabVideoIcon(numericTabId, true, true);
-                } else {
-                    try {
-                        chrome.tabs.sendMessage(numericTabId, {
-                            type: "queryVideoPresence"
-                        }, res => {
-                            if (chrome.runtime && chrome.runtime.lastError) return;
-                            if (res && res.videoCount !== undefined && res.isTopFrame !== false) {
-                                updateTabVideoPresence(numericTabId, 0, res.videoCount);
-                            }
-                        });
-                    } catch (e) {}
-                }
+                restoreTabVideoCounts().then(() => {
+                    const frameMap = tabVideoCounts.get(numericTabId);
+                    let totalVideos = 0;
+                    if (frameMap) {
+                        for (const count of frameMap.values()) totalVideos += count;
+                    }
+                    if (totalVideos > 0) {
+                        setTabVideoIcon(numericTabId, true, true);
+                    } else {
+                        try {
+                            chrome.tabs.sendMessage(numericTabId, {
+                                type: "queryVideoPresence"
+                            }, res => {
+                                if (chrome.runtime && chrome.runtime.lastError) return;
+                                if (res && res.videoCount !== undefined && res.isTopFrame !== false) {
+                                    updateTabVideoPresence(numericTabId, 0, res.videoCount);
+                                }
+                            });
+                        } catch (e) {}
+                    }
+                });
             }
         });
     }
@@ -604,12 +692,11 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
                 pendingDeletedTabs.add(numericTabId);
             }
             tabVideoCounts.delete(numericTabId);
-            tabFrameSecrets.delete(numericTabId);
+            clearTabFrameBinds(numericTabId);
             tabIconStates.delete(numericTabId);
             pausedTabDomains.delete(numericTabId);
             persistTabVideoCounts();
             persistPausedTabDomains();
-            persistTabFrameSecrets();
         });
     }
 }
@@ -781,10 +868,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
 
       case "getTopFrameUrl":
-        sendResponse({
-            url: sender && sender.tab && sender.tab.url ? sender.tab.url : ""
-        });
-        break;
+        {
+            let safeUrl = "";
+            if (sender && sender.tab && sender.tab.url) {
+                try {
+                    const parsed = new URL(sender.tab.url);
+                    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+                        safeUrl = parsed.origin + parsed.pathname;
+                    } else if (parsed.protocol === "file:") {
+                        safeUrl = "file://" + parsed.pathname;
+                    }
+                } catch (_) {}
+            }
+            sendResponse({
+                url: safeUrl
+            });
+            break;
+        }
 
       case "setTabPauseState":
         {
@@ -822,12 +922,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                             pausedTabDomains.delete(targetTabId);
                         }
                     }
-                    const frameMap = tabVideoCounts.get(targetTabId);
-                    let totalVideos = 0;
-                    if (frameMap) {
-                        for (const c of frameMap.values()) totalVideos += c;
-                    }
-                    setTabVideoIcon(targetTabId, totalVideos > 0);
+                    restoreTabVideoCounts().then(() => {
+                        const frameMap = tabVideoCounts.get(targetTabId);
+                        let totalVideos = 0;
+                        if (frameMap) {
+                            for (const c of frameMap.values()) totalVideos += c;
+                        }
+                        setTabVideoIcon(targetTabId, totalVideos > 0, true);
+                    });
                 }
                 persistPausedTabDomains();
                 if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.sendMessage) {
@@ -926,37 +1028,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             break;
         }
 
-      case "getTabFrameSecrets":
-        {
-            const isOwnContentScript = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && typeof sender.tab.id === "number");
-            if (!isOwnContentScript) {
-                try {
-                    sendResponse({
-                        ok: false
-                    });
-                } catch (_) {}
-                return false;
-            }
-            const targetTabId = sender.tab.id;
-            restoreTabVideoCounts().then(() => {
-                try {
-                    const secrets = getOrCreateTabFrameSecrets(targetTabId);
-                    sendResponse({
-                        ok: true,
-                        c2p: secrets.c2p,
-                        p2c: secrets.p2c
-                    });
-                } catch (_) {
-                    try {
-                        sendResponse({
-                            ok: false
-                        });
-                    } catch (_2) {}
-                }
-            });
-            return true;
-        }
-
       case "pauseAllTabsVideos":
       case "muteAllTabsVideos":
         {
@@ -1011,6 +1082,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "getTabVideoPresence":
         {
             const numericTabId = Number(message.tabId);
+            const isPrivileged = isPrivilegedExtensionSender(sender);
+            const isOwnTab = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && sender.tab.id === numericTabId);
+            if (!isPrivileged && !isOwnTab) {
+                try {
+                    sendResponse({
+                        totalVideos: 0,
+                        error: "Unauthorized sender"
+                    });
+                } catch (_) {}
+                return false;
+            }
             (async () => {
                 if (stateRestoredPromise) {
                     try {
@@ -1072,23 +1154,236 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return true;
         }
 
+      case "registerChildFrameBind":
+        {
+            const isOwnChild = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && typeof sender.tab.id === "number" && typeof sender.frameId === "number" && sender.frameId > 0);
+            const nonce = typeof message.nonce === "string" ? message.nonce : "";
+            if (!isOwnChild || nonce.length < 8 || nonce.length > 128) {
+                try {
+                    sendResponse({
+                        ok: false
+                    });
+                } catch (_) {}
+                return false;
+            }
+            const now = Date.now();
+            if (pendingFrameBinds.size > 200) {
+                for (const [k, v] of pendingFrameBinds.entries()) {
+                    if (!v || now - v.createdAt > 3e4) pendingFrameBinds.delete(k);
+                }
+            }
+            pendingFrameBinds.set(`${sender.tab.id}:${nonce}`, {
+                childFrameId: sender.frameId,
+                hasVideo: !!message.hasVideo,
+                isHover: !!message.isHover,
+                createdAt: now
+            });
+            try {
+                sendResponse({
+                    ok: true
+                });
+            } catch (_) {}
+            return false;
+        }
+
+      case "resolveChildFrameBind":
+        {
+            const isOwnFrame = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && typeof sender.tab.id === "number" && typeof sender.frameId === "number");
+            const nonce = typeof message.nonce === "string" ? message.nonce : "";
+            if (!isOwnFrame || nonce.length < 8 || nonce.length > 128) {
+                try {
+                    sendResponse({
+                        ok: false
+                    });
+                } catch (_) {}
+                return false;
+            }
+            const key = `${sender.tab.id}:${nonce}`;
+            const entry = pendingFrameBinds.get(key);
+            if (!entry || entry.childFrameId === sender.frameId || isFrameAncestor(sender.tab.id, entry.childFrameId, sender.frameId) || Date.now() - entry.createdAt > 3e4) {
+                if (entry) pendingFrameBinds.delete(key);
+                try {
+                    sendResponse({
+                        ok: false
+                    });
+                } catch (_) {}
+                return false;
+            }
+            pendingFrameBinds.delete(key);
+            childToParentFrame.set(`${sender.tab.id}:${entry.childFrameId}`, sender.frameId);
+            persistChildToParentFrame();
+            try {
+                sendResponse({
+                    ok: true,
+                    frameId: entry.childFrameId,
+                    hasVideo: !!entry.hasVideo,
+                    isHover: !!entry.isHover
+                });
+            } catch (_) {}
+            return false;
+        }
+
+      case "relayChildPresence":
+        {
+            const isOwnChild = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && typeof sender.tab.id === "number" && typeof sender.frameId === "number" && sender.frameId > 0);
+            if (!isOwnChild) {
+                try {
+                    sendResponse({
+                        ok: false,
+                        bound: false
+                    });
+                } catch (_) {}
+                return false;
+            }
+            const doRelayPresence = () => {
+                const parentFrameId = childToParentFrame.get(`${sender.tab.id}:${sender.frameId}`);
+                if (parentFrameId === undefined) {
+                    try {
+                        sendResponse({
+                            ok: false,
+                            bound: false
+                        });
+                    } catch (_) {}
+                    return;
+                }
+                try {
+                    chrome.tabs.sendMessage(sender.tab.id, {
+                        type: "gvc_child_presence_ipc",
+                        childFrameId: sender.frameId,
+                        hasVideo: !!message.hasVideo
+                    }, {
+                        frameId: parentFrameId
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                } catch (_) {}
+                try {
+                    sendResponse({
+                        ok: true,
+                        bound: true
+                    });
+                } catch (_) {}
+            };
+            if (isRestoring) {
+                restoreTabVideoCounts().then(doRelayPresence);
+                return true;
+            }
+            doRelayPresence();
+            return false;
+        }
+
+      case "relayChildHover":
+        {
+            const isOwnChild = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && typeof sender.tab.id === "number" && typeof sender.frameId === "number" && sender.frameId > 0);
+            if (!isOwnChild) {
+                try {
+                    sendResponse({
+                        ok: false,
+                        bound: false
+                    });
+                } catch (_) {}
+                return false;
+            }
+            const doRelayHover = () => {
+                const parentFrameId = childToParentFrame.get(`${sender.tab.id}:${sender.frameId}`);
+                if (parentFrameId === undefined) {
+                    try {
+                        sendResponse({
+                            ok: false,
+                            bound: false
+                        });
+                    } catch (_) {}
+                    return;
+                }
+                try {
+                    chrome.tabs.sendMessage(sender.tab.id, {
+                        type: "gvc_child_hover_ipc",
+                        childFrameId: sender.frameId
+                    }, {
+                        frameId: parentFrameId
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                } catch (_) {}
+                try {
+                    sendResponse({
+                        ok: true,
+                        bound: true
+                    });
+                } catch (_) {}
+            };
+            if (isRestoring) {
+                restoreTabVideoCounts().then(doRelayHover);
+                return true;
+            }
+            doRelayHover();
+            return false;
+        }
+
+      case "relayForwardShortcut":
+        {
+            const isOwnFrame = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && typeof sender.tab.id === "number" && typeof sender.frameId === "number");
+            const targetFrameId = Number(message.targetFrameId);
+            if (!isOwnFrame || !Number.isInteger(targetFrameId) || targetFrameId <= 0 || targetFrameId === sender.frameId) {
+                return false;
+            }
+            const doForwardShortcut = () => {
+                const expectedParent = childToParentFrame.get(`${sender.tab.id}:${targetFrameId}`);
+                if (expectedParent !== sender.frameId) return;
+                const isKeyUp = !!message.isKeyUp;
+                const payload = isKeyUp ? {
+                    type: "gvc_forward_shortcut_keyup_ipc",
+                    code: typeof message.code === "string" ? message.code : "",
+                    releaseAll: !!message.releaseAll
+                } : {
+                    type: "gvc_forward_shortcut_ipc",
+                    action: typeof message.action === "string" ? message.action : "",
+                    code: typeof message.code === "string" ? message.code : "",
+                    repeat: !!message.repeat
+                };
+                try {
+                    chrome.tabs.sendMessage(sender.tab.id, payload, {
+                        frameId: targetFrameId
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                } catch (_) {}
+            };
+            if (isRestoring) {
+                restoreTabVideoCounts().then(doForwardShortcut);
+            } else {
+                doForwardShortcut();
+            }
+            return false;
+        }
+
       case "relayChildHudOsd":
         {
             const isOwnChildFrame = Boolean(sender && chrome.runtime && sender.id === chrome.runtime.id && sender.tab && sender.tab.id && typeof sender.frameId === "number" && sender.frameId > 0);
             if (isOwnChildFrame && typeof message.text === "string" && message.text.length <= 64 && typeof message.token === "string" && message.token) {
-                try {
-                    chrome.tabs.sendMessage(sender.tab.id, {
-                        type: "gvc_child_hud_osd",
-                        text: message.text,
-                        isReverse: !!message.isReverse,
-                        stopSpin: !!message.stopSpin,
-                        token: message.token
-                    }, {
-                        frameId: 0
-                    }, () => {
-                        if (chrome.runtime && chrome.runtime.lastError) {}
-                    });
-                } catch (e) {}
+                const doRelayHud = () => {
+                    const topChildFrameId = getTopChildFrameId(sender.tab.id, sender.frameId);
+                    try {
+                        chrome.tabs.sendMessage(sender.tab.id, {
+                            type: "gvc_child_hud_osd",
+                            text: message.text,
+                            isReverse: !!message.isReverse,
+                            stopSpin: !!message.stopSpin,
+                            token: message.token,
+                            childFrameId: sender.frameId,
+                            topChildFrameId: topChildFrameId
+                        }, {
+                            frameId: 0
+                        }, () => {
+                            if (chrome.runtime && chrome.runtime.lastError) {}
+                        });
+                    } catch (e) {}
+                };
+                if (isRestoring) {
+                    restoreTabVideoCounts().then(doRelayHud);
+                } else {
+                    doRelayHud();
+                }
             }
             return false;
         }
@@ -1126,7 +1421,72 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return false;
         }
 
-      case "openOptionsPage":
+      case "getPendingUpdate":
+        {
+            if (!isPrivilegedExtensionSender(sender)) {
+                try {
+                    sendResponse({
+                        version: "",
+                        dismissedVersion: ""
+                    });
+                } catch (_) {}
+                return false;
+            }
+            readPendingUpdateState().then(() => {
+                const curVer = chrome.runtime && typeof chrome.runtime.getManifest === "function" ? chrome.runtime.getManifest().version || "" : "";
+                if (pendingUpdateVersion && curVer && pendingUpdateVersion === curVer) {
+                    pendingUpdateVersion = "";
+                    dismissedUpdateVersion = "";
+                    persistPendingUpdateState();
+                }
+                try {
+                    sendResponse({
+                        version: pendingUpdateVersion || "",
+                        dismissedVersion: dismissedUpdateVersion || ""
+                    });
+                } catch (_) {}
+            });
+            return true;
+        }
+
+      case "dismissPendingUpdate":
+        {
+            if (!isPrivilegedExtensionSender(sender)) return false;
+            readPendingUpdateState().then(() => {
+                const ver = typeof message.version === "string" && message.version.trim() ? message.version.trim() : pendingUpdateVersion;
+                if (ver) {
+                    dismissedUpdateVersion = ver;
+                    persistPendingUpdateState();
+                }
+                try {
+                    sendResponse({
+                        ok: true
+                    });
+                } catch (_) {}
+            });
+            return true;
+        }
+
+      case "applyPendingUpdate":
+        {
+            if (!isPrivilegedExtensionSender(sender)) return false;
+            pendingUpdateVersion = "";
+            dismissedUpdateVersion = "";
+            persistPendingUpdateState().then(() => {
+                try {
+                    sendResponse({
+                        ok: true
+                    });
+                } catch (_) {}
+                try {
+                    if (chrome.runtime && typeof chrome.runtime.reload === "function") {
+                        chrome.runtime.reload();
+                    }
+                } catch (e) {}
+            });
+            return true;
+        }
+
       case "openSettingsPage":
         {
             const isPrivileged = isPrivilegedExtensionSender(sender);
@@ -1156,15 +1516,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 }
                 lastContentSettingsOpenAt = now;
             }
-            if (message.type === "openOptionsPage" && typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.openOptionsPage) {
-                chrome.runtime.openOptionsPage(() => {
-                    if (chrome.runtime.lastError) {
-                        openOrFocusPage("settings");
-                    }
-                });
-            } else {
-                openOrFocusPage("settings");
-            }
+            openOrFocusPage("settings");
             try {
                 if (typeof sendResponse === "function") {
                     sendResponse({
@@ -1233,6 +1585,94 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             status: "ok"
         });
         break;
+
+      case "flushPopupSiteRules":
+        {
+            if (!isPrivilegedExtensionSender(sender)) {
+                try {
+                    if (typeof sendResponse === "function") {
+                        sendResponse({
+                            status: "error",
+                            error: "Unauthorized sender"
+                        });
+                    }
+                } catch (e) {}
+                return false;
+            }
+            const domainKey = typeof message.key === "string" ? message.key.trim() : "";
+            const hasSpeed = typeof message.speed === "number" && isFinite(message.speed) && message.speed > 0;
+            const hasVolume = typeof message.volume === "number" && isFinite(message.volume) && message.volume >= 0;
+            if (!domainKey || !hasSpeed && !hasVolume) {
+                try {
+                    if (typeof sendResponse === "function") sendResponse({
+                        status: "noop"
+                    });
+                } catch (_) {}
+                return false;
+            }
+            const candidates = Array.isArray(message.candidates) ? message.candidates.filter(c => typeof c === "string" && c.trim()) : [ domainKey ];
+            (async () => {
+                try {
+                    if (typeof chrome === "undefined" || !chrome.storage) return;
+                    const [syncRes, localRes] = await Promise.all([ chrome.storage.sync ? chrome.storage.sync.get([ "config" ]).catch(() => ({})) : Promise.resolve({}), chrome.storage.local ? chrome.storage.local.get([ "config" ]).catch(() => ({})) : Promise.resolve({}) ]);
+                    const baseRaw = localRes && localRes.config ? localRes.config : syncRes && syncRes.config ? syncRes.config : {};
+                    const cfg = Object.assign({}, DEFAULT_CONFIG, baseRaw);
+                    if (hasSpeed) {
+                        const maxSpd = Math.max(2, Math.min(16, Number(cfg.maxSpeed) || 4));
+                        cfg.siteSpeeds = Object.assign({}, cfg.siteSpeeds || {});
+                        cfg.siteSpeeds[domainKey] = Math.max(.1, Math.min(maxSpd, Math.round(message.speed * 100) / 100));
+                    }
+                    if (hasVolume) {
+                        const maxFrac = cfg.volumeBoostEnabled === true ? 6 : 1;
+                        const clamped = Math.max(0, Math.min(maxFrac, message.volume));
+                        cfg.siteVolumes = Object.assign({}, cfg.siteVolumes || {});
+                        cfg.siteVolumes[domainKey] = clamped;
+                        cfg.siteMuteRules = Object.assign({}, cfg.siteMuteRules || {});
+                        if (clamped === 0) {
+                            cfg.siteMuteRules[domainKey] = "mute";
+                        } else {
+                            for (const c of candidates) {
+                                delete cfg.siteMuteRules[c];
+                                delete cfg.siteMuteRules["www." + c];
+                            }
+                        }
+                    }
+                    const clean = typeof compactConfig === "function" ? compactConfig(cfg) : cfg;
+                    const byteLen = (new TextEncoder).encode(JSON.stringify({
+                        config: clean
+                    })).length;
+                    if (byteLen <= 8100 && chrome.storage.sync) {
+                        try {
+                            await chrome.storage.sync.set({
+                                config: clean
+                            });
+                            if (chrome.storage.local) {
+                                await chrome.storage.local.remove("config").catch(() => {});
+                            }
+                        } catch (_) {
+                            if (chrome.storage.local) {
+                                await chrome.storage.local.set({
+                                    config: clean
+                                });
+                            }
+                        }
+                    } else if (chrome.storage.local) {
+                        await chrome.storage.local.set({
+                            config: clean
+                        });
+                        if (chrome.storage.sync) {
+                            await chrome.storage.sync.remove("config").catch(() => {});
+                        }
+                    }
+                } catch (e) {}
+            })();
+            try {
+                if (typeof sendResponse === "function") sendResponse({
+                    status: "ok"
+                });
+            } catch (_) {}
+            return false;
+        }
 
       default:
         break;

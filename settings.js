@@ -24,16 +24,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     function applyActiveTheme(themeKey) {
         const isLight = document.documentElement.getAttribute("data-theme") === "light";
-        let activeCol = isLight ? "#0284c7" : "#38bdf8";
-        let stateCol = isLight ? "#7c3aed" : "#a855f7";
+        const safeHex = (val, fallback) => typeof val === "string" && /^#[0-9a-f]{3,8}$/i.test(val.trim()) ? val.trim() : fallback;
+        const defaultActiveCol = isLight ? "#0284c7" : "#38bdf8";
+        const defaultStateCol = isLight ? "#7c3aed" : "#a855f7";
+        let activeCol = defaultActiveCol;
+        let stateCol = defaultStateCol;
         if (themeKey === "custom") {
             const colInput = document.getElementById("activeColor");
             const stInput = document.getElementById("activeStateColor");
-            activeCol = colInput && colInput.value || typeof currentConfig !== "undefined" && currentConfig && currentConfig.activeColor || (isLight ? "#0284c7" : "#38bdf8");
-            stateCol = stInput && stInput.value || typeof currentConfig !== "undefined" && currentConfig && currentConfig.activeStateColor || (isLight ? "#7c3aed" : "#a855f7");
+            activeCol = safeHex(colInput && colInput.value || typeof currentConfig !== "undefined" && currentConfig && currentConfig.activeColor, defaultActiveCol);
+            stateCol = safeHex(stInput && stInput.value || typeof currentConfig !== "undefined" && currentConfig && currentConfig.activeStateColor, defaultStateCol);
         } else if (THEME_PRESETS[themeKey]) {
-            activeCol = isLight && THEME_LIGHT_PRESETS[themeKey] ? THEME_LIGHT_PRESETS[themeKey].activeColor : THEME_PRESETS[themeKey].activeColor;
-            stateCol = isLight && THEME_LIGHT_PRESETS[themeKey] ? THEME_LIGHT_PRESETS[themeKey].activeStateColor : THEME_PRESETS[themeKey].activeStateColor;
+            activeCol = safeHex(isLight && THEME_LIGHT_PRESETS[themeKey] ? THEME_LIGHT_PRESETS[themeKey].activeColor : THEME_PRESETS[themeKey].activeColor, defaultActiveCol);
+            stateCol = safeHex(isLight && THEME_LIGHT_PRESETS[themeKey] ? THEME_LIGHT_PRESETS[themeKey].activeStateColor : THEME_PRESETS[themeKey].activeStateColor, defaultStateCol);
         }
         document.documentElement.setAttribute("data-theme-preset", themeKey);
         document.documentElement.dataset.themeInitDone = "true";
@@ -73,7 +76,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const ACTIONS = [ {
         id: "togglePlay",
         title: "Play / Pause",
-        desc: "Toggle video playback or hold Space for speed boost"
+        desc: "Toggle video playback or hold Space for hold speed"
     }, {
         id: "pauseAllVideos",
         title: "Pause All",
@@ -107,13 +110,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         title: "Mute All",
         desc: "Mute every unmuted video across active tabs (ignored on excluded sites)"
     }, {
-        id: "toggleSuperSpeed",
-        title: "Toggle Super Speed",
-        desc: "Jump to super speed"
-    }, {
         id: "toggleFavoriteSpeed",
-        title: "Toggle Favorite Speed",
-        desc: "Jump to favorite speed"
+        title: "Toggle Speed Preset 1",
+        desc: "Jump to speed preset 1"
+    }, {
+        id: "toggleSuperSpeed",
+        title: "Toggle Speed Preset 2",
+        desc: "Jump to speed preset 2"
     }, {
         id: "toggleRepeat",
         title: "Toggle Loop",
@@ -787,7 +790,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     });
     document.addEventListener("keydown", e => {
-        if (!e.isComposing && e.keyCode !== 229 && (e.key === "Enter" || e.code === "Enter") && e.target && e.target.matches && e.target.matches('input[type="checkbox"][role="switch"]')) {
+        if (!e.isComposing && e.key !== "Process" && (e.key === "Enter" || e.code === "Enter") && e.target && e.target.matches && e.target.matches('input[type="checkbox"][role="switch"]')) {
             e.preventDefault();
             e.target.click();
         }
@@ -858,6 +861,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     function updateHoldSpaceSpeedState(skipSave = false) {
         const isEnabled = holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true;
+        const resetLabels = [];
         if (holdSpaceSpeedRow) {
             holdSpaceSpeedRow.style.display = "";
             holdSpaceSpeedRow.classList.toggle("is-disabled", !isEnabled);
@@ -874,8 +878,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             if (!isEnabled && holdClickActionSelect.value === "boost") {
                 holdClickActionSelect.value = "default";
+                resetLabels.push("Hold Click");
                 if (!skipSave) {
-                    triggerAutoSave("Hold Click Action set to: Default (Speed Boost disabled)");
+                    triggerAutoSave("Hold Click Action set to: Default (Hold Speed disabled)");
                 }
             }
         }
@@ -888,11 +893,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             if (!isEnabled && doubleTapPlayPauseActionSelect.value === "boost") {
                 doubleTapPlayPauseActionSelect.value = "default";
+                resetLabels.push("Double-Press");
                 if (!skipSave) {
-                    triggerAutoSave("Double-Press Action set to: Default (Speed Boost disabled)");
+                    triggerAutoSave("Double-Press Action set to: Default (Hold Speed disabled)");
                 }
             }
         }
+        return resetLabels;
     }
     const volumeBoostSwitch = document.getElementById("volumeBoostEnabled");
     const defaultVideoStateSelect = document.getElementById("defaultVideoState");
@@ -1050,6 +1057,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                             await chrome.storage.sync.set({
                                 config: currentConfig
                             });
+                            if (chrome.storage.local) {
+                                await chrome.storage.local.remove("config").catch(() => {});
+                            }
                         } catch (err) {
                             if (chrome.storage.local) {
                                 try {
@@ -1064,6 +1074,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                             await chrome.storage.local.set({
                                 config: currentConfig
                             });
+                            if (chrome.storage.sync) {
+                                await chrome.storage.sync.remove("config").catch(() => {});
+                            }
                         } catch (err) {}
                     }
                 }
@@ -1112,6 +1125,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                             await chrome.storage.sync.set({
                                 config: currentConfig
                             });
+                            if (chrome.storage.local) {
+                                await chrome.storage.local.remove("config").catch(() => {});
+                            }
                         } catch (err) {
                             if (chrome.storage.local) {
                                 try {
@@ -1126,6 +1142,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                             await chrome.storage.local.set({
                                 config: currentConfig
                             });
+                            if (chrome.storage.sync) {
+                                await chrome.storage.sync.remove("config").catch(() => {});
+                            }
                         } catch (err) {}
                     }
                 }
@@ -1212,6 +1231,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (recordingModal) {
         recordingModal.setAttribute("aria-hidden", "true");
         if ("inert" in recordingModal) recordingModal.inert = true;
+    }
+    function syncSettingsBackgroundInert() {
+        const tipEl = document.getElementById("tipModal");
+        const recEl = document.getElementById("recordingModal");
+        const anyOpen = !!(tipEl && tipEl.classList.contains("active") || recEl && recEl.classList.contains("active"));
+        document.querySelectorAll("body > header.app-header, body > main.main-layout, body > footer.app-footer").forEach(el => {
+            if ("inert" in el) el.inert = anyOpen;
+        });
     }
     const modalTitle = document.getElementById("modalTitle");
     const modalDesc = document.getElementById("modalDesc");
@@ -1311,7 +1338,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                     }
                 };
                 readInitial(async res => {
-                    if (chrome.runtime.lastError) {
+                    const syncReadFailed = Boolean(chrome.runtime && chrome.runtime.lastError);
+                    if (syncReadFailed) {
                         console.warn("Failed to retrieve sync storage config on load:", chrome.runtime.lastError);
                     }
                     let loaded = res && res.config ? {
@@ -1331,24 +1359,44 @@ document.addEventListener("DOMContentLoaded", async () => {
                         }
                     }
                     currentConfig = loaded;
-                    if (!currentConfig.layoutDetected) {
+                    if (!currentConfig.layoutDetected && !syncReadFailed) {
                         try {
                             const detected = await detectLayout();
                             currentConfig.keyboardLayout = detected;
                             currentConfig.keyboardShortcuts = Object.assign({}, LAYOUT_PRESETS[detected] || LAYOUT_PRESETS.qwerty);
                             currentConfig.layoutDetected = true;
-                            if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
-                                await new Promise((resolveSet, rejectSet) => {
-                                    chrome.storage.sync.set({
-                                        config: currentConfig
-                                    }, () => {
-                                        if (chrome.runtime.lastError) {
-                                            rejectSet(chrome.runtime.lastError);
-                                        } else {
-                                            resolveSet();
+                            const cleanInit = typeof compactConfig === "function" ? compactConfig(currentConfig) : currentConfig;
+                            currentConfig = cleanInit;
+                            lastSavedConfigSnapshot = JSON.stringify(cleanInit);
+                            if (typeof chrome !== "undefined" && chrome.storage) {
+                                const byteLen = typeof getConfigByteLength === "function" ? getConfigByteLength({
+                                    config: cleanInit
+                                }) : (new TextEncoder).encode(JSON.stringify({
+                                    config: cleanInit
+                                })).length;
+                                if (byteLen <= 8100 && chrome.storage.sync) {
+                                    try {
+                                        await chrome.storage.sync.set({
+                                            config: cleanInit
+                                        });
+                                        if (chrome.storage.local) {
+                                            await chrome.storage.local.remove("config").catch(() => {});
                                         }
+                                    } catch (syncErr) {
+                                        if (chrome.storage.local) {
+                                            await chrome.storage.local.set({
+                                                config: cleanInit
+                                            });
+                                        }
+                                    }
+                                } else if (chrome.storage.local) {
+                                    await chrome.storage.local.set({
+                                        config: cleanInit
                                     });
-                                });
+                                    if (chrome.storage.sync) {
+                                        await chrome.storage.sync.remove("config").catch(() => {});
+                                    }
+                                }
                             }
                         } catch (e) {
                             console.warn("Failed to persist detected keyboard layout on startup:", e);
@@ -1406,7 +1454,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             doubleTapPlayPauseActionSelect.value = dtAction;
         }
         if (shouldUpdate(holdSpaceSpeedInput)) {
-            holdSpaceSpeedInput.value = clampNumber(cfg.holdSpaceSpeed, 1, 16, 2);
+            holdSpaceSpeedInput.value = clampNumber(cfg.holdSpaceSpeed, .1, 16, 2);
         }
         updateHoldSpaceSpeedState(true);
         if (shouldUpdate(persistentSpeedBoostHUDSwitch)) {
@@ -1795,6 +1843,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         pop.id = "gvcColorPickerPopover";
         pop.setAttribute("role", "dialog");
         pop.setAttribute("aria-label", "Color picker");
+        pop.setAttribute("aria-hidden", "true");
+        pop.inert = true;
         const svBox = document.createElement("div");
         svBox.className = "gvc-cp-sv";
         const svThumb = document.createElement("div");
@@ -1924,6 +1974,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             activeTile = null;
             activeInput = null;
             pop.classList.remove("is-open");
+            pop.setAttribute("aria-hidden", "true");
+            pop.inert = true;
         };
         const openPicker = tile => {
             const targetId = tile.getAttribute("data-color-target");
@@ -1940,6 +1992,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             state = hexToHsv(inp.value || "#38bdf8");
             renderPicker(false, false);
             positionPopover(tile);
+            pop.inert = false;
+            pop.setAttribute("aria-hidden", "false");
             pop.classList.add("is-open");
         };
         tiles.forEach(tile => {
@@ -2136,38 +2190,53 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
     if (controlsFadeInDelayInput) {
+        let focusVal = null;
+        controlsFadeInDelayInput.addEventListener("focus", () => {
+            focusVal = controlsFadeInDelayInput.value;
+        });
         controlsFadeInDelayInput.addEventListener("input", () => scheduleAutoSave(400));
         const handleControlsFadeInCommit = () => {
             const clamped = clampNumber(controlsFadeInDelayInput.value, 0, 2, .2);
-            controlsFadeInDelayInput.value = clamped;
+            const nextStr = String(clamped);
+            controlsFadeInDelayInput.value = nextStr;
+            if (focusVal !== null && nextStr === focusVal) return;
+            focusVal = nextStr;
             scheduleAutoSave(400, `Controls Fade-In Delay set to: ${clamped}s`);
         };
         controlsFadeInDelayInput.addEventListener("change", handleControlsFadeInCommit);
         controlsFadeInDelayInput.addEventListener("blur", handleControlsFadeInCommit);
         controlsFadeInDelayInput.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") controlsFadeInDelayInput.blur();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") controlsFadeInDelayInput.blur();
         });
     }
     if (hideControlsDurationInput) {
+        let focusVal = null;
+        hideControlsDurationInput.addEventListener("focus", () => {
+            focusVal = hideControlsDurationInput.value;
+        });
         hideControlsDurationInput.addEventListener("input", () => scheduleAutoSave(400));
         const handleHideControlsCommit = () => {
             const clamped = clampNumber(hideControlsDurationInput.value, 0, 60, 0);
-            hideControlsDurationInput.value = clamped;
+            const nextStr = String(clamped);
+            hideControlsDurationInput.value = nextStr;
+            if (focusVal !== null && nextStr === focusVal) return;
+            focusVal = nextStr;
             scheduleAutoSave(400, `Hide Controls Duration set to: ${clamped}s`);
         };
         hideControlsDurationInput.addEventListener("change", handleHideControlsCommit);
         hideControlsDurationInput.addEventListener("blur", handleHideControlsCommit);
         hideControlsDurationInput.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") hideControlsDurationInput.blur();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") hideControlsDurationInput.blur();
         });
     }
     if (holdSpaceSpeedSwitch) {
         holdSpaceSpeedSwitch.addEventListener("change", () => {
-            updateHoldSpaceSpeedState();
+            const resetLabels = updateHoldSpaceSpeedState(true);
             updatePersistentSpeedBoostHUDState();
             const playKey = formatActionKeysForDesc("togglePlay", currentLayout);
             const keyLabel = playKey && playKey !== "None" ? playKey : "Space";
-            triggerAutoSave(holdSpaceSpeedSwitch.checked ? `Hold ${keyLabel} for Speed Boost enabled` : `Hold ${keyLabel} for Speed Boost disabled`);
+            const suffix = resetLabels.length > 0 ? ` (${resetLabels.join(" & ")} reset to Default)` : "";
+            triggerAutoSave(holdSpaceSpeedSwitch.checked ? `Hold ${keyLabel} for Hold Speed enabled` : `Hold ${keyLabel} for Hold Speed disabled${suffix}`);
         });
     }
     if (doubleTapPlayPauseActionSelect) {
@@ -2175,7 +2244,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             const labelMap = {
                 default: "Default",
                 fullscreen: "Fullscreen",
-                boost: "Speed Boost"
+                boost: "Hold Speed"
             };
             const label = labelMap[doubleTapPlayPauseActionSelect.value] || "Default";
             triggerAutoSave(`Double-Press Action set to ${label}`);
@@ -2206,16 +2275,23 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
     if (hideCursorTimeoutInput) {
+        let focusVal = null;
+        hideCursorTimeoutInput.addEventListener("focus", () => {
+            focusVal = hideCursorTimeoutInput.value;
+        });
         hideCursorTimeoutInput.addEventListener("input", () => scheduleAutoSave(400));
         const handleHideCursorCommit = () => {
             const clamped = clampNumber(hideCursorTimeoutInput.value, .5, 30, 2.5);
-            hideCursorTimeoutInput.value = clamped;
+            const nextStr = String(clamped);
+            hideCursorTimeoutInput.value = nextStr;
+            if (focusVal !== null && nextStr === focusVal) return;
+            focusVal = nextStr;
             scheduleAutoSave(400, `Cursor Inactivity Delay set to: ${clamped}s`);
         };
         hideCursorTimeoutInput.addEventListener("change", handleHideCursorCommit);
         hideCursorTimeoutInput.addEventListener("blur", handleHideCursorCommit);
         hideCursorTimeoutInput.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") hideCursorTimeoutInput.blur();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") hideCursorTimeoutInput.blur();
         });
     }
     if (volumeBoostSwitch) {
@@ -2320,7 +2396,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
         newControlsDomainInput.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addControlsDomainBtn.click();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") addControlsDomainBtn.click();
         });
     }
     function renderExcludedDomains() {
@@ -2368,7 +2444,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
         newDomainInput.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addDomainBtn.click();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") addDomainBtn.click();
         });
     }
     function reconcileFullControlsOrder(activeList, storedFullList) {
@@ -2797,12 +2873,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (newSiteSpeedDomain && addSiteSpeedBtn) {
         newSiteSpeedDomain.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteSpeedBtn.click();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") addSiteSpeedBtn.click();
         });
     }
     if (newSiteSpeedValue && addSiteSpeedBtn) {
         newSiteSpeedValue.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteSpeedBtn.click();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") addSiteSpeedBtn.click();
         });
     }
     function renderSiteVolumes() {
@@ -2910,7 +2986,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (newSiteVolumeDomain) {
         newSiteVolumeDomain.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteVolumeBtn.click();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") addSiteVolumeBtn.click();
         });
     }
     if (newSiteVolumeValue) {
@@ -2929,7 +3005,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
         newSiteVolumeValue.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteVolumeBtn.click();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") addSiteVolumeBtn.click();
         });
     }
     function renderSiteLoopRules() {
@@ -2990,7 +3066,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (newSiteLoopDomain) {
         newSiteLoopDomain.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSiteLoopBtn.click();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") addSiteLoopBtn.click();
         });
     }
     function renderSitePlayRules() {
@@ -3052,7 +3128,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (newSitePlayDomain) {
         newSitePlayDomain.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addSitePlayBtn.click();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") addSitePlayBtn.click();
         });
     }
     function renderAutoScrollCustomList() {
@@ -3098,7 +3174,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         });
         newAutoScrollPattern.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addAutoScrollBtn.click();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") addAutoScrollBtn.click();
         });
     }
     if (autoScrollCustomListEl) {
@@ -3160,7 +3236,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 int: true
             },
             holdSpaceSpeed: {
-                min: 1,
+                min: .1,
                 max: 16,
                 def: 2,
                 int: false
@@ -3341,7 +3417,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             superSpeed: superSpeedInput ? clampNumber(superSpeedInput.value, .1, 16, 2.5) : clampNumber(latestConfig.superSpeed, .1, 16, 2.5),
             holdSpaceSpeedEnabled: holdSpaceSpeedSwitch ? holdSpaceSpeedSwitch.checked : true,
             doubleTapPlayPauseAction: doubleTapPlayPauseActionSelect ? doubleTapPlayPauseActionSelect.value : "default",
-            holdSpaceSpeed: holdSpaceSpeedInput ? clampNumber(holdSpaceSpeedInput.value, 1, 16, 2) : clampNumber(latestConfig.holdSpaceSpeed, 1, 16, 2),
+            holdSpaceSpeed: holdSpaceSpeedInput ? clampNumber(holdSpaceSpeedInput.value, .1, 16, 2) : clampNumber(latestConfig.holdSpaceSpeed, .1, 16, 2),
             persistentSpeedBoostHUD: persistentSpeedBoostHUDSwitch ? persistentSpeedBoostHUDSwitch.checked : true,
             shortSkipDuration: shortSkipInput ? clampNumber(shortSkipInput.value, 1, 60, 5, true) : clampNumber(latestConfig.shortSkipDuration, 1, 60, 5, true),
             longSkipDuration: longSkipInput ? clampNumber(longSkipInput.value, 5, 300, 10, true) : clampNumber(latestConfig.longSkipDuration, 5, 300, 10, true),
@@ -3430,9 +3506,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         isSavingInProgress = true;
         let latestConfig = currentConfig || {};
-        try {
-            if (typeof chrome !== "undefined" && chrome.storage) {
-                if (chrome.storage.sync) {
+        if (typeof chrome !== "undefined" && chrome.storage) {
+            if (chrome.storage.sync) {
+                try {
                     const stored = await chrome.storage.sync.get("config");
                     if (stored && stored.config) {
                         latestConfig = {
@@ -3440,8 +3516,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                             ...stored.config
                         };
                     }
-                }
-                if (chrome.storage.local) {
+                } catch (e) {}
+            }
+            if (chrome.storage.local) {
+                try {
                     const storedLocal = await chrome.storage.local.get("config");
                     if (storedLocal && storedLocal.config) {
                         latestConfig = {
@@ -3449,9 +3527,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                             ...storedLocal.config
                         };
                     }
-                }
+                } catch (e) {}
             }
-        } catch (e) {}
+        }
         const updated = buildConfigFromUI(latestConfig);
         const cleanUpdated = compactConfig(updated);
         lastSavedConfigSnapshot = JSON.stringify(cleanUpdated);
@@ -3476,12 +3554,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                         saveSuccess = true;
                         storageWriteLimiter.recordWrite();
                         if (chrome.storage.local) {
-                            chrome.storage.local.remove("config").catch(() => {});
+                            await chrome.storage.local.remove("config").catch(() => {});
                         }
                     } catch (syncErr) {
                         const syncErrMsg = syncErr && (syncErr.message || (typeof syncErr === "string" ? syncErr : "")) || "";
                         const syncErrName = syncErr && syncErr.name || "";
-                        const isRateLimit = /MAX_WRITE_OPERATIONS|rate/i.test(syncErrMsg);
+                        const isRateLimit = /MAX_WRITE_OPERATIONS/i.test(syncErrMsg);
                         const isQuota = isRateLimit || syncErrName === "QuotaExceededError" || /quota/i.test(syncErrMsg);
                         if (isRateLimit) {
                             while (storageWriteLimiter.writeTimestamps.length < 100) {
@@ -3564,26 +3642,70 @@ document.addEventListener("DOMContentLoaded", async () => {
         } else {
             const saveErrMsg = saveError && (saveError.message || (typeof saveError === "string" ? saveError : "")) || "";
             const saveErrName = saveError && saveError.name || "";
-            const isRateLimit = /MAX_WRITE_OPERATIONS|rate/i.test(saveErrMsg);
+            const isRateLimit = /MAX_WRITE_OPERATIONS/i.test(saveErrMsg);
             const isQuota = saveErrName === "QuotaExceededError" || /quota/i.test(saveErrMsg);
             const errorMsg = isRateLimit ? "Sync write rate limit reached. Retrying automatically..." : isQuota ? "Failed to save: Chrome sync storage quota exceeded!" : "Failed to save settings to storage!";
             showToast(errorMsg, true);
         }
     }
-    window.addEventListener("beforeunload", () => {
+    const flushPendingSettingsSave = () => {
+        if (isSavingInProgress) return;
         if (autoSaveTimer || pendingSaveRequest || rateLimitQueueTimer) {
-            if (autoSaveTimer) clearTimeout(autoSaveTimer);
-            if (rateLimitQueueTimer) clearTimeout(rateLimitQueueTimer);
+            if (autoSaveTimer) {
+                clearTimeout(autoSaveTimer);
+                autoSaveTimer = null;
+            }
+            if (rateLimitQueueTimer) {
+                clearTimeout(rateLimitQueueTimer);
+                rateLimitQueueTimer = null;
+            }
+            pendingSaveRequest = null;
             try {
-                if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
-                    const quickConfig = buildConfigFromUI(currentConfig);
-                    chrome.storage.local.set({
-                        config: compactConfig(quickConfig)
-                    });
+                if (typeof chrome !== "undefined" && chrome.storage) {
+                    const quickConfig = compactConfig(buildConfigFromUI(currentConfig));
+                    currentConfig = quickConfig;
+                    lastSavedConfigSnapshot = JSON.stringify(quickConfig);
+                    const byteLen = typeof getConfigByteLength === "function" ? getConfigByteLength({
+                        config: quickConfig
+                    }) : (new TextEncoder).encode(JSON.stringify({
+                        config: quickConfig
+                    })).length;
+                    const isRateLimited = typeof storageWriteLimiter !== "undefined" && storageWriteLimiter && storageWriteLimiter.getTier() === "stopped";
+                    if (!isRateLimited && byteLen <= 8100 && chrome.storage.sync) {
+                        if (typeof storageWriteLimiter !== "undefined" && storageWriteLimiter) {
+                            storageWriteLimiter.recordWrite();
+                        }
+                        chrome.storage.sync.set({
+                            config: quickConfig
+                        }, () => {
+                            if (chrome.runtime && chrome.runtime.lastError) {
+                                if (chrome.storage.local) {
+                                    chrome.storage.local.set({
+                                        config: quickConfig
+                                    });
+                                }
+                            } else if (chrome.storage.local) {
+                                chrome.storage.local.remove("config");
+                            }
+                        });
+                    } else if (chrome.storage.local) {
+                        chrome.storage.local.set({
+                            config: quickConfig
+                        });
+                        if (byteLen > 8100 && chrome.storage.sync) {
+                            chrome.storage.sync.remove("config");
+                        }
+                    }
                 }
             } catch (e) {
-                console.error("Failed to save pending changes during beforeunload:", e);
+                console.error("Failed to save pending changes during pagehide:", e);
             }
+        }
+    };
+    window.addEventListener("pagehide", flushPendingSettingsSave);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+            flushPendingSettingsSave();
         }
     });
     function updateDefaultSpeedOverrideState() {
@@ -3621,11 +3743,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (isNaN(raw) || raw <= 0) return 5;
         return Math.max(2, Math.min(16, raw));
     }
+    let isPromptingMaxSpeed = false;
     function ensureMaxSpeedForValue(val, label) {
         const curMax = committedMaxSpeed;
         if (val <= curMax) return true;
         const targetMax = Math.max(2, Math.min(16, Math.round(val * 100) / 100));
+        isPromptingMaxSpeed = true;
         const proceed = confirm(`Setting ${label} to ${val.toFixed(2)}x exceeds your Maximum Speed (${curMax.toFixed(2)}x). Raise Maximum Speed to ${targetMax.toFixed(2)}x?`);
+        isPromptingMaxSpeed = false;
         if (proceed) {
             if (maxSpeedInput) maxSpeedInput.value = String(targetMax);
             committedMaxSpeed = targetMax;
@@ -3634,33 +3759,47 @@ document.addEventListener("DOMContentLoaded", async () => {
         return false;
     }
     if (defaultSpeedInput) {
+        let focusVal = null;
+        defaultSpeedInput.addEventListener("focus", () => {
+            focusVal = defaultSpeedInput.value;
+        });
         defaultSpeedInput.addEventListener("input", () => {
             const raw = parseFloat(defaultSpeedInput.value);
             if (!isNaN(raw) && raw > getEffectiveMaxSpeed()) return;
             scheduleAutoSave(400);
         });
         const handleDefaultSpeedCommit = () => {
+            if (isPromptingMaxSpeed) return;
             let val = parseFloat(defaultSpeedInput.value);
             if (isNaN(val) || val < .1) val = 1; else if (val > 16) val = 16;
             val = Math.round(val * 100) / 100;
             if (val > getEffectiveMaxSpeed()) {
                 if (!ensureMaxSpeedForValue(val, "Default Speed")) {
-                    val = getEffectiveMaxSpeed();
+                    const revertStr = focusVal !== null ? focusVal : String(Number((currentConfig.defaultSpeed || 1).toFixed(2)));
+                    defaultSpeedInput.value = revertStr;
+                    return;
                 }
             }
-            defaultSpeedInput.value = String(Number(val.toFixed(2)));
+            const nextStr = String(Number(val.toFixed(2)));
+            defaultSpeedInput.value = nextStr;
+            if (focusVal !== null && nextStr === focusVal) return;
+            focusVal = nextStr;
             scheduleAutoSave(200, `Default Video Speed set to ${val.toFixed(2)}x`);
         };
         defaultSpeedInput.addEventListener("blur", handleDefaultSpeedCommit);
         defaultSpeedInput.addEventListener("change", handleDefaultSpeedCommit);
         defaultSpeedInput.addEventListener("keydown", e => {
-            if (e.isComposing || e.keyCode === 229) return;
+            if (e.isComposing || e.key === "Process") return;
             if (e.key === "Enter") {
                 defaultSpeedInput.blur();
             }
         });
     }
     if (defaultVolumeInput) {
+        let focusVal = null;
+        defaultVolumeInput.addEventListener("focus", () => {
+            focusVal = defaultVolumeInput.value;
+        });
         defaultVolumeInput.addEventListener("input", () => {
             const raw = parseFloat(defaultVolumeInput.value);
             const isBoost = volumeBoostSwitch && volumeBoostSwitch.checked;
@@ -3694,19 +3833,25 @@ document.addEventListener("DOMContentLoaded", async () => {
                         syncSwitchAria(volumeBoostSwitch);
                     }
                     defaultVolumeInput.max = "600";
+                    focusVal = defaultVolumeInput.value;
                     triggerAutoSave("Volume Boost enabled (up to 600%)");
                     return;
                 } else {
-                    defaultVolumeInput.value = "100";
+                    const revertStr = focusVal !== null ? focusVal : String(Math.round((currentConfig.defaultVolume ?? 1) * 100));
+                    defaultVolumeInput.value = revertStr;
                     defaultVolumeInput.max = "600";
+                    return;
                 }
             }
-            scheduleAutoSave(400, `Default Volume set to ${defaultVolumeInput.value}%`);
+            const nextStr = defaultVolumeInput.value;
+            if (focusVal !== null && nextStr === focusVal) return;
+            focusVal = nextStr;
+            scheduleAutoSave(400, `Default Volume set to ${nextStr}%`);
         };
         defaultVolumeInput.addEventListener("blur", handleDefaultVolumeCommit);
         defaultVolumeInput.addEventListener("change", handleDefaultVolumeCommit);
         defaultVolumeInput.addEventListener("keydown", e => {
-            if (e.isComposing || e.keyCode === 229) return;
+            if (e.isComposing || e.key === "Process") return;
             if (e.key === "Enter") {
                 defaultVolumeInput.blur();
             }
@@ -3788,10 +3933,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     }
     if (autoReactivateDelayInput) {
+        let focusVal = null;
+        autoReactivateDelayInput.addEventListener("focus", () => {
+            focusVal = autoReactivateDelayInput.value;
+        });
         const onAutoReactivateChange = (shouldCommit = false) => {
             const clamped = clampNumber(autoReactivateDelayInput.value, 0, 60, 0);
+            const nextStr = String(clamped);
             if (shouldCommit) {
-                autoReactivateDelayInput.value = clamped;
+                autoReactivateDelayInput.value = nextStr;
+                if (focusVal !== null && nextStr === focusVal) return;
+                focusVal = nextStr;
             }
             syncReactivateInputsState("auto");
             scheduleAutoSave(400, clamped > 0 ? `Auto-reactivate timer set to ${clamped}s` : "Auto-reactivate timer turned off");
@@ -3800,14 +3952,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         autoReactivateDelayInput.addEventListener("change", () => onAutoReactivateChange(true));
         autoReactivateDelayInput.addEventListener("blur", () => onAutoReactivateChange(true));
         autoReactivateDelayInput.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") autoReactivateDelayInput.blur();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") autoReactivateDelayInput.blur();
         });
     }
     if (holdToReactivateDelayInput) {
+        let focusVal = null;
+        holdToReactivateDelayInput.addEventListener("focus", () => {
+            focusVal = holdToReactivateDelayInput.value;
+        });
         const onHoldReactivateChange = (shouldCommit = false) => {
             const clamped = clampNumber(holdToReactivateDelayInput.value, 0, 60, 0);
+            const nextStr = String(clamped);
             if (shouldCommit) {
-                holdToReactivateDelayInput.value = clamped;
+                holdToReactivateDelayInput.value = nextStr;
+                if (focusVal !== null && nextStr === focusVal) return;
+                focusVal = nextStr;
             }
             syncReactivateInputsState("hold");
             scheduleAutoSave(400, clamped > 0 ? `Hold to reactivate timer set to ${clamped}s` : "Hold to reactivate timer turned off");
@@ -3816,7 +3975,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         holdToReactivateDelayInput.addEventListener("change", () => onHoldReactivateChange(true));
         holdToReactivateDelayInput.addEventListener("blur", () => onHoldReactivateChange(true));
         holdToReactivateDelayInput.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") holdToReactivateDelayInput.blur();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") holdToReactivateDelayInput.blur();
         });
     }
     if (speedJumpSelect) {
@@ -3869,7 +4028,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         maxSpeedInput.addEventListener("change", handleMaxSpeedCommit);
         maxSpeedInput.addEventListener("blur", handleMaxSpeedCommit);
         maxSpeedInput.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") maxSpeedInput.blur();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") maxSpeedInput.blur();
         });
     }
     const speedAndSkipInputs = [ {
@@ -3886,25 +4045,25 @@ document.addEventListener("DOMContentLoaded", async () => {
         int: true
     }, {
         el: holdSpaceSpeedInput,
-        min: 1,
+        min: .1,
         max: 16,
         def: 2,
         int: false,
-        speedLabel: "Speed Boost"
+        speedLabel: "Hold Speed"
     }, {
         el: favoriteSpeedInput,
         min: .1,
         max: 16,
         def: 1.5,
         int: false,
-        speedLabel: "Favorite Speed"
+        speedLabel: "Speed Preset 1"
     }, {
         el: superSpeedInput,
         min: .1,
         max: 16,
         def: 2.5,
         int: false,
-        speedLabel: "Super Speed"
+        speedLabel: "Speed Preset 2"
     }, {
         el: autoMinimizeTimeoutInput,
         min: .5,
@@ -3920,6 +4079,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     } ];
     speedAndSkipInputs.forEach(({el: el, min: min, max: max, def: def, int: int, speedLabel: speedLabel}) => {
         if (!el) return;
+        let focusVal = null;
+        el.addEventListener("focus", () => {
+            focusVal = el.value;
+        });
         el.addEventListener("input", () => {
             if (speedLabel) {
                 const raw = parseFloat(el.value);
@@ -3928,19 +4091,24 @@ document.addEventListener("DOMContentLoaded", async () => {
             scheduleAutoSave(400);
         });
         const handleCommit = () => {
+            if (isPromptingMaxSpeed) return;
             let clamped = clampNumber(el.value, min, max, def, int);
             if (speedLabel && clamped > getEffectiveMaxSpeed()) {
                 if (!ensureMaxSpeedForValue(clamped, speedLabel)) {
-                    clamped = getEffectiveMaxSpeed();
+                    el.value = focusVal !== null ? focusVal : String(def);
+                    return;
                 }
             }
-            el.value = clamped;
+            const nextStr = String(clamped);
+            el.value = nextStr;
+            if (focusVal !== null && nextStr === focusVal) return;
+            focusVal = nextStr;
             scheduleAutoSave(200);
         };
         el.addEventListener("change", handleCommit);
         el.addEventListener("blur", handleCommit);
         el.addEventListener("keydown", e => {
-            if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") el.blur();
+            if (!e.isComposing && e.key !== "Process" && e.key === "Enter") el.blur();
         });
     });
     if (showHotkeyHUDSwitch) {
@@ -4058,6 +4226,16 @@ document.addEventListener("DOMContentLoaded", async () => {
                             shortcutsDefaultsUpdatedV4: true
                         };
                         const cleanCfg = compactConfig(cfg);
+                        if (autoSaveTimer) {
+                            clearTimeout(autoSaveTimer);
+                            autoSaveTimer = null;
+                        }
+                        if (rateLimitQueueTimer) {
+                            clearTimeout(rateLimitQueueTimer);
+                            rateLimitQueueTimer = null;
+                        }
+                        pendingSaveRequest = null;
+                        lastSavedConfigSnapshot = JSON.stringify(cleanCfg);
                         if (typeof chrome !== "undefined" && chrome.storage) {
                             let syncedOk = false;
                             if (chrome.storage.sync) {
@@ -4100,7 +4278,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                             }
                         }
                         currentConfig = cleanCfg;
-                        lastSavedConfigSnapshot = JSON.stringify(cleanCfg);
                         syncedDomainRules = {
                             siteSpeeds: Object.create(null),
                             siteVolumes: Object.create(null),
@@ -4259,7 +4436,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
             } catch (e) {}
             if (ARABIC_KEY_LABELS[code]) return ARABIC_KEY_LABELS[code];
-        } else {
+        } else if (l !== "qwerty") {
             try {
                 if (hardwareLayoutMap && typeof hardwareLayoutMap.get === "function") {
                     const mapped = hardwareLayoutMap.get(code);
@@ -4349,9 +4526,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (longFwdEl) longFwdEl.textContent = formatActionKeysForDesc("longSkipForward", currentLayout);
         const longBwdEl = document.getElementById("longSkipBwdKeyDesc");
         if (longBwdEl) longBwdEl.textContent = formatActionKeysForDesc("longSkipBackward", currentLayout);
-        const displayLoopKey = formatActionKeysForDesc("toggleRepeat", currentLayout);
-        const descLoopEl = document.getElementById("autoScrollLoopKeyDesc");
-        if (descLoopEl) descLoopEl.textContent = displayLoopKey;
     }
     function renderKeyboardMap() {
         const board = document.getElementById("keyboardMapBoard");
@@ -4487,7 +4661,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (keys.length > 0) {
                 playKeyLabel = keys.map(k => formatKeyCode(k, currentLayout)).join(" / ");
             }
-            const actDesc = act.id === "togglePlay" ? `Toggle video playback or hold ${playKeyLabel} for speed boost` : act.desc;
+            const actDesc = act.id === "togglePlay" ? `Toggle video playback or hold ${playKeyLabel} for hold speed` : act.desc;
             const row = document.createElement("div");
             row.className = "shortcut-row";
             row.dataset.actionId = act.id;
@@ -4687,6 +4861,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 recordingModal.classList.add("active");
                 recordingModal.setAttribute("aria-hidden", "false");
                 if ("inert" in recordingModal) recordingModal.inert = false;
+                syncSettingsBackgroundInert();
                 if (typeof recordingModal.focus === "function") {
                     recordingModal.focus();
                 }
@@ -4951,6 +5126,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             recordingModal.classList.remove("active");
             recordingModal.setAttribute("aria-hidden", "true");
             if ("inert" in recordingModal) recordingModal.inert = true;
+            syncSettingsBackgroundInert();
         }
         if (keyPreview) keyPreview.classList.remove("conflict");
         window.removeEventListener("keydown", onKeyDownCapture, true);
@@ -5005,7 +5181,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!currentSrc || !currentSrc.endsWith(target)) {
             previewVideo.src = target;
         }
-        previewVideo.play().catch(() => {});
+        const prefersReducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+        if (!prefersReducedMotion) {
+            previewVideo.play().catch(() => {});
+        }
         function updateTime() {
             if (!previewVideo) return;
             const cur = previewVideo.currentTime || 0;
@@ -5081,10 +5260,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const cryptoCollapsibleWrapper = document.getElementById("cryptoCollapsibleWrapper");
     const cryptoListContainer = document.getElementById("cryptoListContainer");
     if (cryptoCollapseToggle && cryptoCollapsibleWrapper && cryptoListContainer) {
+        cryptoListContainer.inert = !cryptoCollapsibleWrapper.classList.contains("expanded");
         cryptoCollapseToggle.addEventListener("click", () => {
             const isExpanded = cryptoCollapsibleWrapper.classList.toggle("expanded");
             cryptoCollapseToggle.setAttribute("aria-expanded", isExpanded ? "true" : "false");
             cryptoListContainer.setAttribute("aria-hidden", isExpanded ? "false" : "true");
+            cryptoListContainer.inert = !isExpanded;
             if (isExpanded) {
                 cryptoListContainer.style.maxHeight = Math.max(cryptoListContainer.scrollHeight + 50, 600) + "px";
                 cryptoListContainer.style.opacity = "1";
@@ -5182,7 +5363,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         tipModal.classList.add("active");
         tipModal.setAttribute("aria-hidden", "false");
         if ("inert" in tipModal) tipModal.inert = false;
+        syncSettingsBackgroundInert();
+        const beforeClientW = document.documentElement ? document.documentElement.clientWidth : 0;
+        if (document.documentElement) document.documentElement.style.overflow = "hidden";
         document.body.style.overflow = "hidden";
+        const widthDelta = document.documentElement ? document.documentElement.clientWidth - beforeClientW : 0;
+        document.body.style.paddingRight = widthDelta > 0 ? `${widthDelta}px` : "";
         if (document.documentElement) {
             document.documentElement.classList.add("gvc-support-active");
         }
@@ -5229,7 +5415,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         tipModal.classList.remove("active");
         tipModal.setAttribute("aria-hidden", "true");
         if ("inert" in tipModal) tipModal.inert = true;
+        syncSettingsBackgroundInert();
+        if (document.documentElement) document.documentElement.style.overflow = "";
         document.body.style.overflow = "";
+        document.body.style.paddingRight = "";
         if (document.documentElement) {
             document.documentElement.classList.remove("gvc-support-active");
         }
@@ -5296,6 +5485,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             if (!message) return;
             if (message.type === "openTipModal") {
+                if (!sender || !chrome.runtime || sender.id !== chrome.runtime.id || sender.tab) {
+                    return;
+                }
                 openTipModal();
                 if (typeof sendResponse === "function") {
                     sendResponse({
@@ -5374,19 +5566,23 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     try {
         if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.onChanged) {
+            let settingsStorageChangeSeq = 0;
             chrome.storage.onChanged.addListener(async (changes, area) => {
                 if ((area === "sync" || area === "local") && changes.config) {
+                    const seq = ++settingsStorageChangeSeq;
                     let merged = {};
-                    try {
-                        if (chrome.storage.sync) {
+                    if (chrome.storage.sync) {
+                        try {
                             const syncData = await chrome.storage.sync.get("config");
                             if (syncData && syncData.config) {
                                 merged = {
                                     ...syncData.config
                                 };
                             }
-                        }
-                        if (chrome.storage.local) {
+                        } catch (e) {}
+                    }
+                    if (chrome.storage.local) {
+                        try {
                             const localData = await chrome.storage.local.get("config");
                             if (localData && localData.config) {
                                 merged = {
@@ -5394,8 +5590,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                                     ...localData.config
                                 };
                             }
-                        }
-                    } catch (e) {}
+                        } catch (e) {}
+                    }
+                    if (seq !== settingsStorageChangeSeq) return;
                     if (!merged || Object.keys(merged).length === 0) {
                         if (!changes.config.newValue) return;
                         merged = changes.config.newValue;
@@ -5407,6 +5604,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                     currentConfig = {
                         ...merged
                     };
+                    if (autoSaveTimer || pendingSaveRequest || rateLimitQueueTimer) {
+                        return;
+                    }
                     if (currentConfig.uiTheme !== undefined) {
                         applyUITheme(currentConfig.uiTheme);
                     }
@@ -6514,18 +6714,22 @@ document.addEventListener("DOMContentLoaded", async () => {
                 let merged = Object.assign({}, currentConfig || {});
                 if (typeof chrome !== "undefined" && chrome.storage) {
                     if (chrome.storage.sync) {
-                        const syncRes = await chrome.storage.sync.get("config");
-                        if (syncRes && syncRes.config) merged = {
-                            ...merged,
-                            ...syncRes.config
-                        };
+                        try {
+                            const syncRes = await chrome.storage.sync.get("config");
+                            if (syncRes && syncRes.config) merged = {
+                                ...merged,
+                                ...syncRes.config
+                            };
+                        } catch (e) {}
                     }
                     if (chrome.storage.local) {
-                        const localRes = await chrome.storage.local.get("config");
-                        if (localRes && localRes.config) merged = {
-                            ...merged,
-                            ...localRes.config
-                        };
+                        try {
+                            const localRes = await chrome.storage.local.get("config");
+                            if (localRes && localRes.config) merged = {
+                                ...merged,
+                                ...localRes.config
+                            };
+                        } catch (e) {}
                     }
                 }
                 const liveCfg = typeof buildConfigFromUI === "function" ? buildConfigFromUI(merged) : merged;
@@ -6626,10 +6830,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                     defaultVolume: [ 0, 6, 1 ],
                     defaultSpeed: [ .1, 16, 1 ],
                     maxSpeed: [ 2, 16, 4 ],
-                    shortSkip: [ 1, 300, 5 ],
-                    longSkip: [ 1, 600, 10 ],
+                    shortSkipDuration: [ 1, 300, 5 ],
+                    longSkipDuration: [ 1, 600, 10 ],
                     speedJump: [ .05, 4, .25 ],
-                    volumeStep: [ .01, 1, .05 ]
+                    volumeJump: [ .01, 1, .05 ]
                 };
                 for (const [k, [minV, maxV, defV]] of Object.entries(numBounds)) {
                     if (Object.prototype.hasOwnProperty.call(sanitizedImported, k)) {
@@ -6646,7 +6850,19 @@ document.addEventListener("DOMContentLoaded", async () => {
                         }
                     }
                 });
+                if (sanitizedImported.layoutDetected === undefined) {
+                    sanitizedImported.layoutDetected = true;
+                }
                 const cleanImported = typeof compactConfig === "function" ? compactConfig(sanitizedImported) : sanitizedImported;
+                if (autoSaveTimer) {
+                    clearTimeout(autoSaveTimer);
+                    autoSaveTimer = null;
+                }
+                if (rateLimitQueueTimer) {
+                    clearTimeout(rateLimitQueueTimer);
+                    rateLimitQueueTimer = null;
+                }
+                pendingSaveRequest = null;
                 lastSavedConfigSnapshot = JSON.stringify(cleanImported);
                 if (typeof chrome !== "undefined" && chrome.storage) {
                     const byteLen = typeof getConfigByteLength === "function" ? getConfigByteLength({
@@ -6658,7 +6874,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                                 config: cleanImported
                             });
                             if (chrome.storage.local) {
-                                chrome.storage.local.remove("config").catch(() => {});
+                                await chrome.storage.local.remove("config").catch(() => {});
                             }
                         } catch (syncErr) {
                             if (chrome.storage.local) {
@@ -6667,7 +6883,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                                 });
                                 const errMsg = String(syncErr && syncErr.message || syncErr || "");
                                 if (/QUOTA_BYTES/i.test(errMsg)) {
-                                    chrome.storage.sync.remove("config").catch(() => {});
+                                    await chrome.storage.sync.remove("config").catch(() => {});
                                 }
                             }
                         }
@@ -6676,7 +6892,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             config: cleanImported
                         });
                         if (chrome.storage.sync) {
-                            chrome.storage.sync.remove("config").catch(() => {});
+                            await chrome.storage.sync.remove("config").catch(() => {});
                         }
                     }
                 }
@@ -7070,7 +7286,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                 const origTop = startRect.top;
                 let resizeRaf = 0;
                 stickyPreviewCard.classList.add("is-dragging", "is-resizing");
-                const onResizeMove = ev => {
+                let pendingEv = null;
+                const applyResizeFrame = () => {
+                    resizeRaf = 0;
+                    if (!pendingEv) return;
+                    const ev = pendingEv;
+                    pendingEv = null;
                     const dx = ev.clientX - startX;
                     const dy = ev.clientY - startY;
                     const deltaX = isLeft ? -dx : dx;
@@ -7086,11 +7307,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const clamped = clampFloatingPosition(nextLeft, nextTop);
                     stickyPreviewCard.style.left = `${Math.round(clamped.x)}px`;
                     stickyPreviewCard.style.top = `${Math.round(clamped.y)}px`;
+                    window.dispatchEvent(new Event("scroll"));
+                };
+                const onResizeMove = ev => {
+                    pendingEv = ev;
                     if (!resizeRaf) {
-                        resizeRaf = requestAnimationFrame(() => {
-                            resizeRaf = 0;
-                            window.dispatchEvent(new Event("scroll"));
-                        });
+                        resizeRaf = requestAnimationFrame(applyResizeFrame);
                     }
                 };
                 const onResizeEnd = () => {
@@ -7174,6 +7396,67 @@ document.addEventListener("DOMContentLoaded", async () => {
         requestAnimationFrame(() => {
             brandTitleEl.classList.add("is-wave-active");
         });
+    }
+    const settingsUpdateBanner = document.getElementById("settingsUpdateBanner");
+    const settingsUpdateVersion = document.getElementById("settingsUpdateVersion");
+    const applySettingsUpdateBtn = document.getElementById("applySettingsUpdateBtn");
+    const dismissSettingsUpdateBtn = document.getElementById("dismissSettingsUpdateBtn");
+    let settingsPendingVersion = "";
+    if (settingsUpdateVersion) {
+        let settingsVerWaveTimer = null;
+        settingsUpdateVersion.addEventListener("pointerenter", () => {
+            if (settingsUpdateVersion.classList.contains("is-waving")) return;
+            settingsUpdateVersion.classList.add("is-waving");
+            clearTimeout(settingsVerWaveTimer);
+            settingsVerWaveTimer = setTimeout(() => settingsUpdateVersion.classList.remove("is-waving"), 980);
+        });
+    }
+    if (settingsUpdateBanner && typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.sendMessage === "function") {
+        try {
+            chrome.runtime.sendMessage({
+                type: "getPendingUpdate"
+            }, res => {
+                if (chrome.runtime && chrome.runtime.lastError) return;
+                if (res && res.version && res.version !== res.dismissedVersion) {
+                    settingsPendingVersion = res.version;
+                    if (settingsUpdateVersion) {
+                        settingsUpdateVersion.textContent = res.version.startsWith("v") ? res.version : `v${res.version}`;
+                    }
+                    settingsUpdateBanner.style.display = "flex";
+                }
+            });
+        } catch (e) {}
+        if (applySettingsUpdateBtn) {
+            applySettingsUpdateBtn.addEventListener("click", () => {
+                applySettingsUpdateBtn.classList.remove("is-spinning-once");
+                void applySettingsUpdateBtn.offsetWidth;
+                applySettingsUpdateBtn.classList.add("is-spinning-once");
+                try {
+                    chrome.runtime.sendMessage({
+                        type: "applyPendingUpdate"
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {
+                            try {
+                                chrome.runtime.reload();
+                            } catch (_) {}
+                        }
+                    });
+                } catch (e) {}
+            });
+        }
+        if (dismissSettingsUpdateBtn) {
+            dismissSettingsUpdateBtn.addEventListener("click", () => {
+                settingsUpdateBanner.style.display = "none";
+                try {
+                    chrome.runtime.sendMessage({
+                        type: "dismissPendingUpdate",
+                        version: settingsPendingVersion
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {}
+                    });
+                } catch (e) {}
+            });
+        }
     }
     syncAllSwitchesAria();
 });

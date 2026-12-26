@@ -39,11 +39,14 @@
         svg.appendChild(path);
         return svg;
     }
+    let selectUidCounter = 0;
     function closeOpenMenu(returnFocus = false) {
         if (!openMenuState) return;
         const st = openMenuState;
         openMenuState = null;
         st.trigger.setAttribute("aria-expanded", "false");
+        st.trigger.removeAttribute("aria-controls");
+        st.trigger.removeAttribute("aria-activedescendant");
         st.wrap.classList.remove("is-open");
         st.menu.classList.remove("is-open");
         const menuToRemove = st.menu;
@@ -73,10 +76,18 @@
         const trigger = document.createElement("button");
         trigger.type = "button";
         trigger.className = "gvc-select-trigger";
+        trigger.setAttribute("role", "combobox");
         trigger.setAttribute("aria-haspopup", "listbox");
         trigger.setAttribute("aria-expanded", "false");
         const ariaLabel = selectEl.getAttribute("aria-label");
         if (ariaLabel) trigger.setAttribute("aria-label", ariaLabel);
+        if (selectEl.id) {
+            trigger.id = `${selectEl.id}-trigger`;
+            const associatedLabels = selectEl.labels && selectEl.labels.length ? Array.from(selectEl.labels) : Array.from(document.querySelectorAll("label[for]")).filter(l => l.htmlFor === selectEl.id);
+            associatedLabels.forEach(lbl => {
+                lbl.htmlFor = trigger.id;
+            });
+        }
         const labelSpan = document.createElement("span");
         labelSpan.className = "gvc-select-label";
         const chevronSpan = document.createElement("span");
@@ -147,10 +158,13 @@
                 return;
             }
             closeOpenMenu(false);
+            const listboxId = `gvc-listbox-${++selectUidCounter}`;
             const menu = document.createElement("div");
+            menu.id = listboxId;
             menu.className = "gvc-select-menu" + (isPopupSelect ? " gvc-select-menu-compact" : "");
             menu.setAttribute("role", "listbox");
             if (ariaLabel) menu.setAttribute("aria-label", ariaLabel);
+            trigger.setAttribute("aria-controls", listboxId);
             const optionButtons = [];
             let activeIdx = 0;
             for (let i = 0; i < selectEl.options.length; i++) {
@@ -158,6 +172,8 @@
                 if (!opt || opt.hidden) continue;
                 const btn = document.createElement("button");
                 btn.type = "button";
+                btn.tabIndex = -1;
+                btn.id = `${listboxId}-opt-${optionButtons.length}`;
                 btn.className = "gvc-select-option";
                 btn.setAttribute("role", "option");
                 btn.dataset.value = opt.value;
@@ -178,6 +194,9 @@
                 checkWrap.className = "gvc-select-check";
                 if (isSelected) checkWrap.appendChild(makeCheckSvg());
                 btn.append(textEl, checkWrap);
+                btn.addEventListener("mousedown", e => {
+                    e.preventDefault();
+                });
                 btn.addEventListener("click", e => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -199,11 +218,16 @@
                     optionButtons.forEach(b => b.classList.remove("is-focused"));
                     btn.classList.add("is-focused");
                     activeIdx = optionButtons.indexOf(btn);
+                    if (btn.id) trigger.setAttribute("aria-activedescendant", btn.id);
                 });
                 menu.appendChild(btn);
                 optionButtons.push(btn);
             }
             if (optionButtons.length === 0) return;
+            const activeOpt = optionButtons[activeIdx];
+            if (activeOpt && activeOpt.id) {
+                trigger.setAttribute("aria-activedescendant", activeOpt.id);
+            }
             document.body.appendChild(menu);
             const rect = trigger.getBoundingClientRect();
             const vw = window.innerWidth;
@@ -280,16 +304,17 @@
             e.preventDefault();
             e.stopPropagation();
             closeOpenMenu(true);
-        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
             e.preventDefault();
             e.stopPropagation();
             const curBtn = st.optionButtons[st.activeIdx];
             let pos = btns.indexOf(curBtn);
-            pos = e.key === "ArrowDown" ? (pos + 1) % btns.length : (pos - 1 + btns.length) % btns.length;
+            if (e.key === "Home") pos = 0; else if (e.key === "End") pos = btns.length - 1; else pos = e.key === "ArrowDown" ? (pos + 1) % btns.length : (pos - 1 + btns.length) % btns.length;
             st.optionButtons.forEach(b => b.classList.remove("is-focused"));
             const nextBtn = btns[pos];
             nextBtn.classList.add("is-focused");
             st.activeIdx = st.optionButtons.indexOf(nextBtn);
+            if (nextBtn.id) st.trigger.setAttribute("aria-activedescendant", nextBtn.id);
             nextBtn.scrollIntoView({
                 block: "nearest"
             });

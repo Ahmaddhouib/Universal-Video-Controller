@@ -5,7 +5,7 @@
     GVC.createFeedNav = function createFeedNav(ctx) {
         const {showGlobalActionHUD: showGlobalActionHUD, isAutoScrollShortsActiveForCurrentPage: isAutoScrollShortsActiveForCurrentPage, findAllVideos: findAllVideos} = ctx;
         function getFullscreenEl() {
-            return document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || null;
+            return document.fullscreenElement || document.webkitFullscreenElement || null;
         }
         function getActiveForcedFsCtrl(ctrl) {
             if (ctrl && ctrl._isPageFullscreen) return ctrl;
@@ -52,7 +52,7 @@
                 return;
             }
             try {
-                const exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen;
+                const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
                 const p = exitFn ? exitFn.call(document) : null;
                 if (p && typeof p.then === "function") {
                     p.then(finish, finish);
@@ -137,14 +137,14 @@
         function triggerUniversalNextVideo(currentVideo, ctrl) {
             const host = (window.location.hostname || "").toLowerCase();
             const path = (window.location.pathname || "").toLowerCase();
-            const isYouTube = host.includes("youtube.com");
+            const isYouTube = host === "youtube.com" || host.endsWith(".youtube.com");
             if (isShortFormPlatform(currentVideo) || isAutoScrollShortsActiveForCurrentPage(ctrl)) {
                 triggerUniversalShortFormNav("down", currentVideo, ctrl);
                 return;
             }
             if (isYouTube && (path.startsWith("/watch") || document.querySelector("#movie_player"))) {
                 const ytNextBtn = document.querySelector(".ytp-next-button") || document.querySelector("a.ytp-next-button");
-                if (ytNextBtn && ytNextBtn.getAttribute("aria-disabled") !== "true") {
+                if (ytNextBtn && !ytNextBtn.disabled && !(ytNextBtn.hasAttribute && ytNextBtn.hasAttribute("disabled")) && ytNextBtn.getAttribute("aria-disabled") !== "true") {
                     ytNextBtn.click();
                     showGlobalActionHUD("Next Video", ctrl, {
                         spin: true
@@ -530,14 +530,14 @@
         function triggerUniversalPrevVideo(currentVideo, ctrl) {
             const host = (window.location.hostname || "").toLowerCase();
             const path = (window.location.pathname || "").toLowerCase();
-            const isYouTube = host.includes("youtube.com");
+            const isYouTube = host === "youtube.com" || host.endsWith(".youtube.com");
             if (isShortFormPlatform(currentVideo) || isAutoScrollShortsActiveForCurrentPage(ctrl)) {
                 triggerUniversalShortFormNav("up", currentVideo, ctrl);
                 return;
             }
             if (isYouTube && (path.startsWith("/watch") || document.querySelector("#movie_player"))) {
                 const ytPrevBtn = document.querySelector(".ytp-prev-button") || document.querySelector("a.ytp-prev-button");
-                if (ytPrevBtn && ytPrevBtn.getAttribute("aria-disabled") !== "true") {
+                if (ytPrevBtn && !ytPrevBtn.disabled && !(ytPrevBtn.hasAttribute && ytPrevBtn.hasAttribute("disabled")) && ytPrevBtn.getAttribute("aria-disabled") !== "true") {
                     ytPrevBtn.click();
                     showGlobalActionHUD("Previous Video", ctrl, {
                         spin: true,
@@ -673,11 +673,9 @@
         }
         return {
             triggerUniversalShortFormNav: triggerUniversalShortFormNav,
-            isNavigableFeedVideo: isNavigableFeedVideo,
             triggerUniversalNextVideo: triggerUniversalNextVideo,
             triggerUniversalPrevVideo: triggerUniversalPrevVideo,
-            cancelActiveFeedScroll: cancelActiveFeedScroll,
-            startFeedVideoScroll: startFeedVideoScroll
+            cancelActiveFeedScroll: cancelActiveFeedScroll
         };
     };
 })();

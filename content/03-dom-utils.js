@@ -69,7 +69,7 @@
                         raw.push(el);
                     });
                     const all = node.querySelectorAll("*");
-                    for (let i = 0; i < all.length && i < 200; i++) {
+                    for (let i = 0; i < all.length && i < 500; i++) {
                         if (all[i] && all[i].shadowRoot) collect(all[i].shadowRoot, depth + 1);
                     }
                 }
@@ -104,7 +104,7 @@
     function isVideoInFullscreen(video, fsEl) {
         if (!video) return false;
         if (!fsEl) {
-            fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         }
         if (fsEl) {
             if (fsEl === video) return true;
@@ -125,17 +125,34 @@
                 }
                 if (fsEl.contains && fsEl.contains(curr)) return true;
             }
-            try {
-                const vRect = getUntransformedVideoRect(video);
-                const winW = window.innerWidth;
-                const winH = window.innerHeight;
-                if (vRect && vRect.width >= winW * .45 && vRect.height >= winH * .45) {
-                    return true;
-                }
-            } catch (e) {}
+            if (fsEl === document.documentElement || fsEl === document.body) {
+                try {
+                    const vRect = getUntransformedVideoRect(video);
+                    const winW = window.innerWidth;
+                    const winH = window.innerHeight;
+                    if (vRect && vRect.width >= winW * .45 && vRect.height >= winH * .45) {
+                        return true;
+                    }
+                } catch (e) {}
+            }
         }
         if (video.classList && video.classList.contains("gvc-page-fullscreen-video")) return true;
-        const player = typeof video.closest === "function" ? video.closest('.html5-video-player, ytd-video-preview, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, [class*="player" i]') : null;
+        const fsPlayerSelector = '.html5-video-player, ytd-video-preview, [data-player], .player-container, .video-js, .jwplayer, .plyr, .vimeo-player, shreddit-player, shreddit-player-2, [class*="player" i]';
+        let player = typeof video.closest === "function" ? video.closest(fsPlayerSelector) : null;
+        if (!player && typeof video.getRootNode === "function") {
+            let curNode = video;
+            for (let hop = 0; hop < 4 && !player && curNode; hop++) {
+                const root = curNode.getRootNode();
+                const host = root && root.host ? root.host : null;
+                if (!host) break;
+                if (typeof host.matches === "function" && host.matches(fsPlayerSelector)) {
+                    player = host;
+                } else if (typeof host.closest === "function") {
+                    player = host.closest(fsPlayerSelector);
+                }
+                curNode = host;
+            }
+        }
         if (player && player.classList && (player.classList.contains("ytp-fullscreen") || player.classList.contains("vjs-fullscreen") || player.classList.contains("jw-flag-fullscreen") || player.classList.contains("plyr--fullscreen-active") || player.classList.contains("is-fullscreen") || player.classList.contains("fullscreen"))) {
             return true;
         }
@@ -144,9 +161,10 @@
             let isIframeFullscreen = false;
             if (!isTopWin) {
                 try {
-                    const dmFs = typeof window.matchMedia === "function" && window.matchMedia("(display-mode: fullscreen)").matches;
-                    const screenFs = typeof screen !== "undefined" && screen.width > 0 && screen.height > 0 && window.innerWidth >= screen.width - 14 && window.innerHeight >= screen.height - 14;
-                    isIframeFullscreen = !!(dmFs || screenFs);
+                    const hasScreen = typeof screen !== "undefined" && screen.width > 0 && screen.height > 0;
+                    const screenFs = hasScreen && window.innerWidth >= screen.width - 24 && window.innerHeight >= screen.height - 24;
+                    const dmFs = hasScreen && typeof window.matchMedia === "function" && window.matchMedia("(display-mode: fullscreen)").matches && window.innerWidth >= screen.width * .9 && window.innerHeight >= screen.height * .9;
+                    isIframeFullscreen = !!(screenFs || dmFs);
                 } catch (e) {}
             }
             if (isTopWin || isIframeFullscreen) {
@@ -202,7 +220,7 @@
         if (!video || !video.isConnected) return null;
         const raw = getUntransformedVideoRect(video);
         if (!raw || raw.width < 20 || raw.height < 20) return null;
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         const isFullscreen = !!(isVideoInFullscreen(video, fsEl) || video && video.classList && video.classList.contains("gvc-page-fullscreen-video"));
         if (isFullscreen) {
             const contW = fsEl && fsEl.clientWidth || window.innerWidth;
@@ -233,14 +251,44 @@
                 const canClip = disp !== "inline" && disp !== "contents";
                 const ox = style.overflowX;
                 const oy = style.overflowY;
-                const isClipping = canClip && (ox !== "visible" && ox !== "" || oy !== "visible" && oy !== "" || style.contain === "paint" || style.contain === "strict");
+                const hasContainPaint = /\b(paint|strict|content)\b/.test(style.contain || "");
+                const isClipping = canClip && (ox !== "visible" && ox !== "" || oy !== "visible" && oy !== "" || hasContainPaint);
+                let pRect = null;
                 if (isClipping) {
-                    const pRect = el.getBoundingClientRect();
+                    pRect = el.getBoundingClientRect();
                     if (pRect.width > 0 && pRect.height > 0) {
                         left = Math.max(left, pRect.left);
                         top = Math.max(top, pRect.top);
                         right = Math.min(right, pRect.right);
                         bottom = Math.min(bottom, pRect.bottom);
+                    } else if (style.position !== "static" && (pRect.width === 0 || pRect.height === 0)) {
+                        right = left;
+                        bottom = top;
+                    }
+                }
+                const clipPath = style.clipPath;
+                if (clipPath && clipPath !== "none" && clipPath.startsWith("inset(")) {
+                    if (!pRect) pRect = el.getBoundingClientRect();
+                    if (pRect.width > 0 && pRect.height > 0) {
+                        const closeIdx = clipPath.lastIndexOf(")");
+                        const inner = (closeIdx > 6 ? clipPath.slice(6, closeIdx) : "").split(/\s+round\b/i)[0].trim();
+                        const tokens = inner ? inner.split(/\s+/) : [];
+                        const parseInset = (tok, dim) => {
+                            if (!tok) return 0;
+                            const num = parseFloat(tok);
+                            if (!Number.isFinite(num)) return 0;
+                            return tok.endsWith("%") ? num / 100 * dim : num;
+                        };
+                        if (tokens.length >= 1 && tokens.length <= 4) {
+                            const tTok = tokens[0];
+                            const rTok = tokens[1] !== undefined ? tokens[1] : tTok;
+                            const bTok = tokens[2] !== undefined ? tokens[2] : tTok;
+                            const lTok = tokens[3] !== undefined ? tokens[3] : rTok;
+                            left = Math.max(left, pRect.left + Math.max(0, parseInset(lTok, pRect.width)));
+                            top = Math.max(top, pRect.top + Math.max(0, parseInset(tTok, pRect.height)));
+                            right = Math.min(right, pRect.right - Math.max(0, parseInset(rTok, pRect.width)));
+                            bottom = Math.min(bottom, pRect.bottom - Math.max(0, parseInset(bTok, pRect.height)));
+                        }
                     }
                 }
                 const tag = el.tagName ? el.tagName.toLowerCase() : "";
@@ -272,8 +320,8 @@
     }
     function isAmbientOrDecorativeVideo(video) {
         if (!video) return false;
-        const hostname = window.location.hostname || "";
-        if (!hostname.includes("tiktok.com")) return false;
+        const hostname = (window.location.hostname || "").toLowerCase();
+        if (hostname !== "tiktok.com" && !hostname.endsWith(".tiktok.com")) return false;
         try {
             if (video.classList && video.classList.contains("xgplayer-dynamicbg")) return true;
             if (video.closest && video.closest(".xgplayer-dynamicbg")) return true;
@@ -330,8 +378,26 @@
     }
     function isInteractiveInputElement(e) {
         const target = e.target;
+        if (target && target.classList && target.classList.contains("omni-shadow-host") && activeControllers) {
+            for (const ctrl of activeControllers.values()) {
+                if (ctrl && ctrl.host === target && ctrl.shadow && ctrl.shadow.activeElement) {
+                    const inner = ctrl.shadow.activeElement;
+                    const innerTag = inner.tagName;
+                    if (innerTag === "INPUT" || innerTag === "TEXTAREA" || innerTag === "SELECT" || inner.isContentEditable) {
+                        if (innerTag === "INPUT") {
+                            const t = (inner.type || "text").toLowerCase();
+                            if (t === "range" || t === "checkbox" || t === "radio" || t === "button" || t === "submit") {
+                                return false;
+                            }
+                        }
+                        return true;
+                    }
+                    break;
+                }
+            }
+        }
         if (target) {
-            const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
             const isForcedFs = document.documentElement && document.documentElement.classList.contains("gvc-page-fullscreen-active") || document.body && document.body.classList.contains("gvc-page-fullscreen-active");
             if (fsEl || isForcedFs) {
                 if (target.tagName === "BUTTON" || target.getAttribute && target.getAttribute("role") === "button") {
@@ -402,6 +468,25 @@
                 }
             }
             if (tag === "SELECT") return true;
+            const hasEditableAriaRole = el => {
+                if (!el || typeof el.getAttribute !== "function") return false;
+                const rawRole = el.getAttribute("role");
+                if (!rawRole) return false;
+                const tokens = rawRole.trim().toLowerCase().split(/\s+/);
+                for (let i = 0; i < tokens.length; i++) {
+                    const r = tokens[i];
+                    if (r === "textbox" || r === "searchbox" || r === "spinbutton" || r === "combobox") return true;
+                }
+                return false;
+            };
+            const isInsideEditableAriaRole = node => {
+                let cur = node;
+                while (cur && cur.nodeType === 1) {
+                    if (hasEditableAriaRole(cur)) return true;
+                    cur = cur.parentElement;
+                }
+                return false;
+            };
             if (typeof target.closest === "function") {
                 if (target.closest("video, .html5-video-player, #movie_player, .vp-video-wrapper, [data-player], .video-card")) {
                     if (tag === "INPUT") {
@@ -409,9 +494,10 @@
                         const textTypes = [ "text", "search", "password", "email", "url", "tel", "number" ];
                         return textTypes.includes(type);
                     }
+                    if (isInsideEditableAriaRole(target)) return true;
                     return false;
                 }
-                if (target.closest('textarea, select, [contenteditable="true"], [contenteditable=""], [role="textbox"], [role="searchbox"]')) {
+                if (target.closest('textarea, select, [contenteditable="true"], [contenteditable=""]') || isInsideEditableAriaRole(target)) {
                     return true;
                 }
                 const closestInput = target.closest("input");
@@ -435,12 +521,15 @@
                         const nonTextTypes = [ "range", "button", "checkbox", "radio", "submit", "reset", "file", "image", "color" ];
                         if (!nonTextTypes.includes(type)) return true;
                     }
-                    const role = el.getAttribute ? el.getAttribute("role") : null;
-                    if (role === "textbox" || role === "searchbox") {
-                        if (el.closest && el.closest("video, .html5-video-player, #movie_player, .vp-video-wrapper, [data-player], .video-card")) {
-                            continue;
+                    const rawRole = el.getAttribute ? el.getAttribute("role") : null;
+                    if (rawRole) {
+                        const tokens = rawRole.trim().toLowerCase().split(/\s+/);
+                        for (let j = 0; j < tokens.length; j++) {
+                            const r = tokens[j];
+                            if (r === "textbox" || r === "searchbox" || r === "spinbutton" || r === "combobox") {
+                                return true;
+                            }
                         }
-                        return true;
                     }
                 }
             }
@@ -465,16 +554,22 @@
     }
     function findScrollableAncestor(el) {
         if (!el) return null;
-        let curr = el.parentElement;
+        const getParentOrHost = node => {
+            if (!node) return null;
+            if (node.parentElement) return node.parentElement;
+            const root = typeof node.getRootNode === "function" ? node.getRootNode() : null;
+            return root && root !== document && root.host ? root.host : null;
+        };
+        let curr = getParentOrHost(el);
         while (curr && curr !== document.body && curr !== document.documentElement) {
             try {
                 const style = window.getComputedStyle(curr);
                 const overflowY = style.overflowY || "";
-                if ((overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden") && curr.scrollHeight > curr.clientHeight && curr.clientHeight > 150) {
+                if ((overflowY === "auto" || overflowY === "scroll") && curr.scrollHeight > curr.clientHeight && curr.clientHeight > 150) {
                     return curr;
                 }
             } catch (e) {}
-            curr = curr.parentElement;
+            curr = getParentOrHost(curr);
         }
         return null;
     }
@@ -516,7 +611,7 @@
     }
     function tryClickPlatformNavButton(direction, currentVideo, host) {
         const isNext = direction === "next";
-        const isHost = d => host === d || host.endsWith("." + d) || host.includes(d);
+        const isHost = d => host === d || host.endsWith("." + d);
         const clickFromRoot = (root, selectors, wordRegex) => {
             if (!root || typeof root.querySelectorAll !== "function") return false;
             for (const sel of selectors) {
@@ -548,7 +643,7 @@
             next: [ '[data-uia="next-episode-seamless-button"]', '[data-uia="control-next"]' ],
             prev: [ '[data-uia="control-prev"]' ]
         }, {
-            match: () => isHost("primevideo.com") || host.includes("amazon."),
+            match: () => isHost("primevideo.com") || /(?:^|\.)amazon\.[a-z.]{2,}$/.test(host),
             next: [ ".atvwebplayersdk-nexttitle-button", '[class*="nextUpCard" i] button', 'button[aria-label*="Next Episode" i]' ],
             prev: [ 'button[aria-label*="Previous Episode" i]' ]
         }, {
@@ -628,7 +723,7 @@
     }
     function isSpaceKey(code, e) {
         if (code === "Space" || code === "Spacebar") return true;
-        if (e && (e.key === " " || e.key === "Spacebar" || e.keyCode === 32 || e.which === 32)) return true;
+        if (e && (e.key === " " || e.key === "Spacebar")) return true;
         return false;
     }
     Object.assign(GVC, {
