@@ -3,7 +3,7 @@
     const GVC = globalThis.__GVC__ = globalThis.__GVC__ || {};
     const {isVideoInFullscreen: isVideoInFullscreen, getVisibleVideoRect: getVisibleVideoRect, cleanupAudioGraph: cleanupAudioGraph, updateCinemaBackdrop: updateCinemaBackdrop, getActiveCinemaCtrl: getActiveCinemaCtrl} = GVC;
     GVC.installControllerHud = function installControllerHud(VideoController, ctx) {
-        const {cancelFollowVideo: cancelFollowVideo, frameSessionToken: frameSessionToken, isHoldReversed: isHoldReversed, isAnyHoldActive: isAnyHoldActive, isSpeedBoostHoldActive: isSpeedBoostHoldActive, showGlobalActionHUD: showGlobalActionHUD} = ctx;
+        const {cancelFollowVideo: cancelFollowVideo, frameSessionToken: frameSessionToken, isHoldReversed: isHoldReversed, isAnyHoldActive: isAnyHoldActive, showGlobalActionHUD: showGlobalActionHUD} = ctx;
         class _Methods {
             updateHUDPosition(precomputedRect = null, precomputedFsRect = null) {
                 const hudActive = !!(this.hud && this.hud.classList.contains("active"));

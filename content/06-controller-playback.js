@@ -3,7 +3,7 @@
     const GVC = globalThis.__GVC__ = globalThis.__GVC__ || {};
     const {DEFAULT_CONFIG: DEFAULT_CONFIG, ICONS: ICONS, setSvgIcon: setSvgIcon, formatSpeedHUD: formatSpeedHUD, getUntransformedVideoRect: getUntransformedVideoRect, getVisibleVideoRect: getVisibleVideoRect, isNodeInsideOurOverlay: isNodeInsideOurOverlay, isShortFormPlatform: isShortFormPlatform, audioGraphMap: audioGraphMap, getOrCreateAudioGraph: getOrCreateAudioGraph, resumeAudioGraph: resumeAudioGraph, updateCinemaBackdrop: updateCinemaBackdrop, getActiveCinemaCtrl: getActiveCinemaCtrl} = GVC;
     GVC.installControllerPlayback = function installControllerPlayback(VideoController, ctx) {
-        const {notifyBackgroundPlayGesture: notifyBackgroundPlayGesture, dismissYouTubeSpeedmaster: dismissYouTubeSpeedmaster, isNativePlayerControlOrInteractive: isNativePlayerControlOrInteractive, setupPendingUnmuteOnUserInteraction: setupPendingUnmuteOnUserInteraction, getSavedAudibleVolume: getSavedAudibleVolume, getDomainSpeed: getDomainSpeed, getDomainVolume: getDomainVolume, getEffectiveMutePreference: getEffectiveMutePreference, getDomainPlayRule: getDomainPlayRule, getEffectiveLoopPreference: getEffectiveLoopPreference, isVideoLoopingActive: isVideoLoopingActive, isAutoScrollShortsActiveForCurrentPage: isAutoScrollShortsActiveForCurrentPage, formatShortcutHint: formatShortcutHint} = ctx;
+        const {notifyBackgroundPlayGesture: notifyBackgroundPlayGesture, dismissYouTubeSpeedmaster: dismissYouTubeSpeedmaster, isNativePlayerControlOrInteractive: isNativePlayerControlOrInteractive, setupPendingUnmuteOnUserInteraction: setupPendingUnmuteOnUserInteraction, getSavedAudibleVolume: getSavedAudibleVolume, getDomainSpeed: getDomainSpeed, getDomainVolume: getDomainVolume, getEffectiveMutePreference: getEffectiveMutePreference, getDomainPlayRule: getDomainPlayRule, getDomainLoopRule: getDomainLoopRule, getEffectiveLoopPreference: getEffectiveLoopPreference, isVideoLoopingActive: isVideoLoopingActive, isAutoScrollShortsActiveForCurrentPage: isAutoScrollShortsActiveForCurrentPage, formatShortcutHint: formatShortcutHint} = ctx;
         class _Methods {
             setEffectiveVolume(targetVol, isManual = true, isReverse = false) {
                 if (this._applyingVolumeTimeout) {
@@ -687,6 +687,7 @@
             initLoopObserver() {
                 if (this.loopAttributeObserver) return;
                 this.loopAttributeObserver = new MutationObserver(() => {
+                    if (ctx.isGloballyPaused || typeof ctx.isDomainExcluded === "function" && ctx.isDomainExcluded()) return;
                     if (this.loopEnabled && !this.isLooping && !isAutoScrollShortsActiveForCurrentPage(this)) {
                         if (!this.video.loop || !this.video.hasAttribute("loop")) {
                             this.video.loop = true;
@@ -695,7 +696,9 @@
                         return;
                     }
                     if (!this.isPlatformDefaultLoop()) {
-                        const explicitUnloop = !getEffectiveLoopPreference(this) || this.userExplicitlyToggledLoop || isAutoScrollShortsActiveForCurrentPage(this);
+                        const siteRule = typeof getDomainLoopRule === "function" ? getDomainLoopRule() : null;
+                        const isExplicitUnloopRule = siteRule === "unloop" || !siteRule && ctx.currentConfig && ctx.currentConfig.defaultLoopState === "unloop";
+                        const explicitUnloop = isExplicitUnloopRule || this.userExplicitlyToggledLoop || isAutoScrollShortsActiveForCurrentPage(this);
                         if (explicitUnloop && !this.isLoopActive() && (this.video.loop || this.video.hasAttribute("loop"))) {
                             this.video.loop = false;
                             this.video.removeAttribute("loop");
@@ -1911,7 +1914,6 @@
                         this.subButtons["loop"].classList.remove("is-looping");
                         this.triggerSubBtnPulse(this.subButtons["loop"]);
                     }
-                    const isAutoScroll = isAutoScrollShortsActiveForCurrentPage(this);
                     this.showHUD("Loop: OFF", true);
                 }
                 this.updateState();
@@ -2009,25 +2011,21 @@
                 if (!this.video) return;
                 if (typeof seconds !== "number" || !Number.isFinite(seconds)) return;
                 const duration = this.video.duration;
-                let maxDuration = Infinity;
+                let minTime = 0;
+                let maxDuration = NaN;
                 if (typeof duration === "number" && Number.isFinite(duration) && duration > 0) {
                     maxDuration = duration;
-                } else if (duration === Infinity) {
-                    maxDuration = Infinity;
-                    if (this.video.seekable && this.video.seekable.length > 0) {
-                        try {
-                            maxDuration = this.video.seekable.end(this.video.seekable.length - 1);
-                        } catch (e) {}
-                    }
                 } else if (this.video.seekable && this.video.seekable.length > 0) {
                     try {
-                        maxDuration = this.video.seekable.end(this.video.seekable.length - 1);
+                        const sStart = this.video.seekable.start(0);
+                        const sEnd = this.video.seekable.end(this.video.seekable.length - 1);
+                        if (Number.isFinite(sStart) && sStart > 0) minTime = sStart;
+                        if (Number.isFinite(sEnd) && sEnd > minTime) maxDuration = sEnd;
                     } catch (e) {}
-                } else {
-                    return;
                 }
-                const curTime = typeof this.video.currentTime === "number" && Number.isFinite(this.video.currentTime) ? this.video.currentTime : 0;
-                const targetTime = Math.max(0, Math.min(maxDuration, curTime + seconds));
+                if (!Number.isFinite(maxDuration) || maxDuration <= minTime) return;
+                const curTime = typeof this.video.currentTime === "number" && Number.isFinite(this.video.currentTime) ? this.video.currentTime : minTime;
+                const targetTime = Math.max(minTime, Math.min(maxDuration, curTime + seconds));
                 if (!Number.isFinite(targetTime) || isNaN(targetTime)) return;
                 this._lastSeekTime = Date.now();
                 try {
@@ -2073,23 +2071,19 @@
                 if (!this.video) return;
                 if (typeof frames !== "number" || !Number.isFinite(frames) || frames === 0) return;
                 const duration = this.video.duration;
-                let maxDuration = Infinity;
+                let minTime = 0;
+                let maxDuration = NaN;
                 if (typeof duration === "number" && Number.isFinite(duration) && duration > 0) {
                     maxDuration = duration;
-                } else if (duration === Infinity) {
-                    maxDuration = Infinity;
-                    if (this.video.seekable && this.video.seekable.length > 0) {
-                        try {
-                            maxDuration = this.video.seekable.end(this.video.seekable.length - 1);
-                        } catch (e) {}
-                    }
                 } else if (this.video.seekable && this.video.seekable.length > 0) {
                     try {
-                        maxDuration = this.video.seekable.end(this.video.seekable.length - 1);
+                        const sStart = this.video.seekable.start(0);
+                        const sEnd = this.video.seekable.end(this.video.seekable.length - 1);
+                        if (Number.isFinite(sStart) && sStart > 0) minTime = sStart;
+                        if (Number.isFinite(sEnd) && sEnd > minTime) maxDuration = sEnd;
                     } catch (e) {}
-                } else {
-                    return;
                 }
+                if (!Number.isFinite(maxDuration) || maxDuration <= minTime) return;
                 try {
                     if (!this.video.paused) {
                         notifyBackgroundPlayGesture();
@@ -2110,8 +2104,8 @@
                     }
                 } catch (e) {}
                 const frameDelta = 1 / 30 * frames;
-                const curTime = typeof this.video.currentTime === "number" && Number.isFinite(this.video.currentTime) ? this.video.currentTime : 0;
-                const targetTime = Math.max(0, Math.min(maxDuration, curTime + frameDelta));
+                const curTime = typeof this.video.currentTime === "number" && Number.isFinite(this.video.currentTime) ? this.video.currentTime : minTime;
+                const targetTime = Math.max(minTime, Math.min(maxDuration, curTime + frameDelta));
                 if (!Number.isFinite(targetTime) || isNaN(targetTime)) return;
                 try {
                     this.video.currentTime = targetTime;
@@ -2276,6 +2270,8 @@
                             if (!isPip && this._isPageFullscreen && typeof this.exitForcedFullscreen === "function") {
                                 this.exitForcedFullscreen().catch(() => {});
                             }
+                        } else if (typeof this.showHUD === "function") {
+                            this.showHUD("PiP not supported", false, "pip");
                         }
                     }
                 } catch (err) {

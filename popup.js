@@ -109,9 +109,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         clearTimeout(popupToastTimeout);
         popupToastTimeout = setTimeout(() => {
             popupToast.classList.remove("show");
-            popupToast.classList.remove("is-error");
-            popupToast.style.background = "";
-            popupToast.style.color = "";
         }, 2800);
     }
     function compactConfig(cfg) {
@@ -215,14 +212,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                         const errMsg = String(syncErr && syncErr.message || syncErr || "");
                         const isRateLimit = /MAX_WRITE_OPERATIONS/i.test(errMsg);
                         const isQuota = !isRateLimit && syncErr && (syncErr.name === "QuotaExceededError" || /quota/i.test(errMsg));
-                        if ((isQuota || isRateLimit) && chrome.storage.local) {
+                        if (chrome.storage.local) {
                             await chrome.storage.local.set({
                                 config: clean
                             });
                             saveSuccess = true;
                             savedToLocalFallback = true;
                             savedDueToRateLimit = isRateLimit;
-                            if (isQuota && chrome.storage.sync) {
+                            if (!isRateLimit && chrome.storage.sync) {
                                 await chrome.storage.sync.remove("config").catch(() => {});
                             }
                         } else {
@@ -789,30 +786,36 @@ document.addEventListener("DOMContentLoaded", async () => {
     async function toggleSiteExclusion(options) {
         if (!currentHostname && !currentHost) return;
         const clearTabPause = Boolean(options && options.clearTabPause);
-        const currentlyExcluded = isDomainExcluded(currentConfig);
-        const willBeExcluded = !currentlyExcluded;
-        const priorTabPaused = isCurrentTabPaused;
-        const priorReloadNeeded = Boolean(domainReloadSub && domainReloadSub.style.display !== "none");
-        if (!willBeExcluded && clearTabPause) {
-            isCurrentTabPaused = false;
-        }
-        const wasActive = !currentlyExcluded && !priorTabPaused;
-        const willBeActive = !willBeExcluded && !isCurrentTabPaused;
         const key = getDomainKey();
-        if (willBeExcluded && !key) {
-            return;
-        }
-        updateExclusionUI(willBeExcluded);
-        if (isTabContentDisconnected) {
-            updateActiveToggleUI(false, false, willBeExcluded);
-            updateReloadNoticeUI(!willBeExcluded, !willBeExcluded);
-        } else {
-            updateActiveToggleUI(willBeActive, true, willBeExcluded);
-            updateReloadNoticeUI(!willBeActive && (wasActive || priorReloadNeeded));
-        }
         const candidateSet = new Set(getDomainCandidates().map(c => c.toLowerCase()));
+        let currentlyExcluded = false;
+        let willBeExcluded = false;
+        let priorTabPaused = isCurrentTabPaused;
+        let priorReloadNeeded = false;
+        let aborted = false;
         let finalList = [];
         const saveOk = await savePopupConfig(cfg => {
+            currentlyExcluded = isDomainExcluded(cfg);
+            willBeExcluded = !currentlyExcluded;
+            if (willBeExcluded && !key) {
+                aborted = true;
+                return cfg;
+            }
+            priorTabPaused = isCurrentTabPaused;
+            priorReloadNeeded = Boolean(domainReloadSub && domainReloadSub.style.display !== "none");
+            if (!willBeExcluded && clearTabPause) {
+                isCurrentTabPaused = false;
+            }
+            const wasActive = !currentlyExcluded && !priorTabPaused;
+            const willBeActive = !willBeExcluded && !isCurrentTabPaused;
+            updateExclusionUI(willBeExcluded);
+            if (isTabContentDisconnected) {
+                updateActiveToggleUI(false, false, willBeExcluded);
+                updateReloadNoticeUI(!willBeExcluded, !willBeExcluded);
+            } else {
+                updateActiveToggleUI(willBeActive, true, willBeExcluded);
+                updateReloadNoticeUI(!willBeActive && (wasActive || priorReloadNeeded));
+            }
             let list = Array.from(cfg.excludedDomains || []);
             if (!willBeExcluded) {
                 list = list.filter(d => {
@@ -832,6 +835,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             finalList = cfg.excludedDomains;
             return cfg;
         });
+        if (aborted) return;
         if (!saveOk) {
             isCurrentTabPaused = priorTabPaused;
             updateExclusionUI(currentlyExcluded);
@@ -877,6 +881,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         showPopupToast(willBeExcluded ? `Excluded ${currentHostname || key}` : `Unexcluded ${currentHostname || key}`);
     }
+    let activeToggleSeq = 0;
+    let activeToggleStatusTimer = null;
     async function toggleActiveState() {
         if (!tab || !tab.id) return;
         if (isDomainExcluded(currentConfig)) {
@@ -887,6 +893,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         if (isTabContentDisconnected) {
             return;
+        }
+        const seq = ++activeToggleSeq;
+        if (activeToggleStatusTimer) {
+            clearTimeout(activeToggleStatusTimer);
+            activeToggleStatusTimer = null;
         }
         const currentlyActive = siteToggleBtn && siteToggleBtn.classList.contains("is-active");
         const willBeActive = !currentlyActive;
@@ -900,13 +911,17 @@ document.addEventListener("DOMContentLoaded", async () => {
             paused: !willBeActive
         }, () => {
             if (chrome.runtime && chrome.runtime.lastError) {}
-            setTimeout(() => {
+            if (seq !== activeToggleSeq) return;
+            activeToggleStatusTimer = setTimeout(() => {
+                activeToggleStatusTimer = null;
+                if (seq !== activeToggleSeq) return;
                 chrome.tabs.sendMessage(tab.id, {
                     type: "getDomainStatus",
                     targetDomain: currentHostname
                 }, {
                     frameId: 0
                 }, res => {
+                    if (seq !== activeToggleSeq) return;
                     if (chrome.runtime.lastError || !res) return;
                     if (res.isTabPaused !== undefined) {
                         isCurrentTabPaused = !!res.isTabPaused;
@@ -1517,8 +1532,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             const key = getDomainKey();
             const candidates = getDomainCandidates();
             const candidateSet = new Set(candidates.map(c => c.toLowerCase()));
-            const currentlyOn = isDomainProgressBarForced(currentConfig);
             const saveOk = await savePopupConfig(cfg => {
+                const currentlyOn = isDomainProgressBarForced(cfg);
                 const list = Array.isArray(cfg.siteControlsRules) ? cfg.siteControlsRules.slice() : [];
                 if (currentlyOn) {
                     cfg.siteControlsRules = list.filter(d => {

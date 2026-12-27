@@ -198,7 +198,7 @@ chrome.runtime.onInstalled.addListener(async details => {
         const baseLayoutShortcuts = merged.keyboardLayout && LAYOUT_PRESETS[merged.keyboardLayout] ? LAYOUT_PRESETS[merged.keyboardLayout] : DEFAULT_CONFIG.keyboardShortcuts;
         merged.keyboardShortcuts = Object.assign({}, baseLayoutShortcuts, rawShortcuts);
         if (rawShortcuts.forceFullscreen === undefined && !merged.keyboardShortcuts.forceFullscreen) {
-            merged.keyboardShortcuts.forceFullscreen = baseLayoutShortcuts.forceFullscreen || "KeyF";
+            merged.keyboardShortcuts.forceFullscreen = baseLayoutShortcuts.forceFullscreen || "Shift+KeyF";
         }
         if (rawShortcuts.toggleVideoControls === undefined && !merged.keyboardShortcuts.toggleVideoControls) {
             merged.keyboardShortcuts.toggleVideoControls = baseLayoutShortcuts.toggleVideoControls || "KeyO";
@@ -216,6 +216,15 @@ chrome.runtime.onInstalled.addListener(async details => {
                 }
             }
             merged.shortcutsDefaultsUpdatedV2 = true;
+        }
+        if (hasExistingConfig && !merged.shortcutsDefaultsUpdatedV5) {
+            if (merged.keyboardLayout !== "custom") {
+                const sc = merged.keyboardShortcuts;
+                if (sc && (sc.forceFullscreen === "KeyF" || Array.isArray(sc.forceFullscreen) && sc.forceFullscreen.length === 1 && sc.forceFullscreen[0] === "KeyF")) {
+                    sc.forceFullscreen = "Shift+KeyF";
+                }
+            }
+            merged.shortcutsDefaultsUpdatedV5 = true;
         }
         if (hasExistingConfig && !merged.shortcutsDefaultsUpdatedV3) {
             if (merged.keyboardLayout !== "custom") {
@@ -644,8 +653,14 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
                                 type: "queryVideoPresence"
                             }, res => {
                                 if (chrome.runtime && chrome.runtime.lastError) return;
-                                if (res && res.videoCount !== undefined && res.isTopFrame !== false) {
-                                    updateTabVideoPresence(numericTabId, 0, res.videoCount);
+                                if (res && res.videoCount !== undefined) {
+                                    if (res.isTopFrame !== false) {
+                                        updateTabVideoPresence(numericTabId, 0, res.videoCount);
+                                    }
+                                    const total = Number(res.totalCount !== undefined ? res.totalCount : res.videoCount) || 0;
+                                    if (total > 0) {
+                                        setTabVideoIcon(numericTabId, true, true);
+                                    }
                                 }
                             });
                         } catch (e) {}
@@ -671,8 +686,14 @@ if (typeof chrome !== "undefined" && chrome.tabs) {
                             type: "queryVideoPresence"
                         }, res => {
                             if (chrome.runtime && chrome.runtime.lastError) return;
-                            if (res && res.videoCount !== undefined && res.isTopFrame !== false) {
-                                updateTabVideoPresence(tabId, 0, res.videoCount);
+                            if (res && res.videoCount !== undefined) {
+                                if (res.isTopFrame !== false) {
+                                    updateTabVideoPresence(tabId, 0, res.videoCount);
+                                }
+                                const total = Number(res.totalCount !== undefined ? res.totalCount : res.videoCount) || 0;
+                                if (total > 0) {
+                                    setTabVideoIcon(tabId, true, true);
+                                }
                             }
                         });
                     } catch (e) {}
@@ -720,8 +741,14 @@ try {
                             type: "queryVideoPresence"
                         }, res => {
                             if (chrome.runtime && chrome.runtime.lastError) return;
-                            if (res && res.videoCount !== undefined && res.isTopFrame !== false) {
-                                updateTabVideoPresence(activeTabId, 0, res.videoCount);
+                            if (res && res.videoCount !== undefined) {
+                                if (res.isTopFrame !== false) {
+                                    updateTabVideoPresence(activeTabId, 0, res.videoCount);
+                                }
+                                const total = Number(res.totalCount !== undefined ? res.totalCount : res.videoCount) || 0;
+                                if (total > 0) {
+                                    setTabVideoIcon(activeTabId, true, true);
+                                }
                             }
                         });
                     }
@@ -1003,24 +1030,38 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 } catch (e) {}
                 return false;
             }
-            if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.query && chrome.tabs.sendMessage) {
-                try {
-                    chrome.tabs.query({}, tabs => {
-                        if (chrome.runtime && chrome.runtime.lastError) return;
-                        if (!Array.isArray(tabs)) return;
-                        for (const t of tabs) {
-                            if (t && t.id && t.id !== senderTabId && isInjectableTab(t)) {
-                                try {
-                                    chrome.tabs.sendMessage(t.id, {
-                                        type: "pauseAllVideosInFrame"
-                                    }, () => {
-                                        if (chrome.runtime && chrome.runtime.lastError) {}
-                                    });
-                                } catch (e) {}
+            const excludeFrameToken = typeof message.excludeFrameToken === "string" ? message.excludeFrameToken : "";
+            const sameTabOnly = message.scope === "samePage";
+            if (typeof chrome !== "undefined" && chrome.tabs && chrome.tabs.sendMessage) {
+                if (excludeFrameToken) {
+                    try {
+                        chrome.tabs.sendMessage(senderTabId, {
+                            type: "pauseAllVideosInFrame",
+                            excludeFrameToken: excludeFrameToken
+                        }, () => {
+                            if (chrome.runtime && chrome.runtime.lastError) {}
+                        });
+                    } catch (e) {}
+                }
+                if (!sameTabOnly && chrome.tabs.query) {
+                    try {
+                        chrome.tabs.query({}, tabs => {
+                            if (chrome.runtime && chrome.runtime.lastError) return;
+                            if (!Array.isArray(tabs)) return;
+                            for (const t of tabs) {
+                                if (t && t.id && t.id !== senderTabId && isInjectableTab(t)) {
+                                    try {
+                                        chrome.tabs.sendMessage(t.id, {
+                                            type: "pauseAllVideosInFrame"
+                                        }, () => {
+                                            if (chrome.runtime && chrome.runtime.lastError) {}
+                                        });
+                                    } catch (e) {}
+                                }
                             }
-                        }
-                    });
-                } catch (e) {}
+                        });
+                    } catch (e) {}
+                }
             }
             sendResponse({
                 status: "ok"
@@ -1121,8 +1162,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         }, res => {
                             if (!chrome.runtime.lastError && res && res.videoCount !== undefined) {
                                 const liveCount = Number(res.videoCount) || 0;
+                                const liveTotal = Number(res.totalCount !== undefined ? res.totalCount : liveCount) || 0;
                                 if (liveCount > 0 && res.isTopFrame !== false) {
                                     updateTabVideoPresence(numericTabId, 0, liveCount);
+                                }
+                                if (liveTotal > 0) {
+                                    setTabVideoIcon(numericTabId, true, true);
                                 }
                                 let summed = 0;
                                 const fm = tabVideoCounts.get(numericTabId);
@@ -1131,7 +1176,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                                 }
                                 try {
                                     sendResponse({
-                                        totalVideos: Math.max(liveCount, summed)
+                                        totalVideos: Math.max(liveTotal, summed)
                                     });
                                 } catch (e) {}
                             } else {
@@ -1350,10 +1395,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 } catch (_) {}
             };
             if (isRestoring) {
-                restoreTabVideoCounts().then(doForwardShortcut);
-            } else {
-                doForwardShortcut();
+                restoreTabVideoCounts().then(doForwardShortcut).catch(() => {}).finally(() => {
+                    try {
+                        if (typeof sendResponse === "function") sendResponse({
+                            status: "ok"
+                        });
+                    } catch (_) {}
+                });
+                return true;
             }
+            doForwardShortcut();
             return false;
         }
 
@@ -1380,10 +1431,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     } catch (e) {}
                 };
                 if (isRestoring) {
-                    restoreTabVideoCounts().then(doRelayHud);
-                } else {
-                    doRelayHud();
+                    restoreTabVideoCounts().then(doRelayHud).catch(() => {}).finally(() => {
+                        try {
+                            if (typeof sendResponse === "function") sendResponse({
+                                status: "ok"
+                            });
+                        } catch (_) {}
+                    });
+                    return true;
                 }
+                doRelayHud();
             }
             return false;
         }
@@ -1637,14 +1694,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                             }
                         }
                     }
-                    const clean = typeof compactConfig === "function" ? compactConfig(cfg) : cfg;
                     const byteLen = (new TextEncoder).encode(JSON.stringify({
-                        config: clean
+                        config: cfg
                     })).length;
                     if (byteLen <= 8100 && chrome.storage.sync) {
                         try {
                             await chrome.storage.sync.set({
-                                config: clean
+                                config: cfg
                             });
                             if (chrome.storage.local) {
                                 await chrome.storage.local.remove("config").catch(() => {});
@@ -1652,26 +1708,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         } catch (_) {
                             if (chrome.storage.local) {
                                 await chrome.storage.local.set({
-                                    config: clean
+                                    config: cfg
                                 });
+                                if (chrome.storage.sync) {
+                                    await chrome.storage.sync.remove("config").catch(() => {});
+                                }
                             }
                         }
                     } else if (chrome.storage.local) {
                         await chrome.storage.local.set({
-                            config: clean
+                            config: cfg
                         });
                         if (chrome.storage.sync) {
                             await chrome.storage.sync.remove("config").catch(() => {});
                         }
                     }
-                } catch (e) {}
+                } catch (e) {} finally {
+                    try {
+                        if (typeof sendResponse === "function") sendResponse({
+                            status: "ok"
+                        });
+                    } catch (_) {}
+                }
             })();
-            try {
-                if (typeof sendResponse === "function") sendResponse({
-                    status: "ok"
-                });
-            } catch (_) {}
-            return false;
+            return true;
         }
 
       default:

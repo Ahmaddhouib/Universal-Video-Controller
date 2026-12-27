@@ -92,7 +92,7 @@
         }
     }
     function attemptConnect() {
-        if (connected) return;
+        if (connected || adopted) return;
         if (initSent && Date.now() - initSentAt < 400) return;
         try {
             if (typeof MessageChannel === "undefined") return;
@@ -116,6 +116,7 @@
             nextChannel.port1.onmessage = msgEvt => {
                 if (!msgEvt || !msgEvt.data) return;
                 if (msgEvt.data.type === "GVC_BG_PLAY_ACK") {
+                    if (handshakeNonce && msgEvt.data.nonce !== handshakeNonce) return;
                     connected = true;
                     stopRetryTimer();
                     try {
@@ -128,6 +129,7 @@
                     }
                     return;
                 }
+                if (!connected) return;
                 if (adopted && typeof adoptedHandler === "function") {
                     adoptedHandler(msgEvt);
                 } else if (queuedMessages.length < 16) {
@@ -178,6 +180,10 @@
         adopt(onMessage) {
             adopted = true;
             adoptedHandler = onMessage;
+            stopRetryTimer();
+            try {
+                window.removeEventListener("message", onReadyMessage, true);
+            } catch (_) {}
             if (channel && channel.port1 && typeof onMessage === "function") {
                 while (queuedMessages.length > 0) {
                     const evt = queuedMessages.shift();
@@ -188,7 +194,8 @@
             }
             return {
                 channel: channel,
-                connected: connected
+                connected: connected,
+                handshakeNonce: handshakeNonce
             };
         },
         teardown() {

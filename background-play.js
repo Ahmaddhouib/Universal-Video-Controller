@@ -44,9 +44,11 @@
         };
     };
     let protoMediaSessionWrapped = false;
+    let origProtoSetActionHandler = null;
+    let origNavSetActionHandler = null;
     if (typeof MediaSession !== "undefined" && MediaSession.prototype && MediaSession.prototype.setActionHandler) {
         try {
-            const origProtoSetActionHandler = MediaSession.prototype.setActionHandler;
+            origProtoSetActionHandler = MediaSession.prototype.setActionHandler;
             MediaSession.prototype.setActionHandler = function(action, handler) {
                 if (action === "pause" || action === "playpause" || action === "stop") {
                     return origProtoSetActionHandler.call(this, action, wrapMediaSessionHandler(handler));
@@ -58,7 +60,7 @@
     }
     if (!protoMediaSessionWrapped && typeof navigator !== "undefined" && navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === "function") {
         try {
-            const origNavSetActionHandler = navigator.mediaSession.setActionHandler;
+            origNavSetActionHandler = navigator.mediaSession.setActionHandler;
             navigator.mediaSession.setActionHandler = function(action, handler) {
                 if (action === "pause" || action === "playpause" || action === "stop") {
                     return origNavSetActionHandler.call(this, action, wrapMediaSessionHandler(handler));
@@ -78,6 +80,8 @@
         }
     };
     let handshakeNonce = makeHandshakeNonce();
+    let nonceIssued = false;
+    let tornDown = false;
     let bgPlayPort = null;
     const clearNonceAttr = () => {
         try {
@@ -87,9 +91,11 @@
         } catch (_) {}
     };
     const onNonceReq = () => {
-        if (bgPlayPort) return;
+        if (bgPlayPort || nonceIssued || tornDown) return;
         try {
             if (document.documentElement && document.documentElement.dataset) {
+                nonceIssued = true;
+                window.removeEventListener("__gvc_bg_req__", onNonceReq, true);
                 document.documentElement.dataset.gvcBgNonce = handshakeNonce;
                 Promise.resolve().then(clearNonceAttr);
             }
@@ -97,19 +103,32 @@
     };
     window.addEventListener("__gvc_bg_req__", onNonceReq, true);
     const initHandler = e => {
-        if (bgPlayPort) return;
         if (targetOrigin !== "*" && e.origin !== targetOrigin) return;
-        if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_INIT" && e.ports && e.ports[0]) {
-            const nonceValid = typeof e.data.nonce === "string" && e.data.nonce === handshakeNonce;
-            if (!nonceValid) return;
+        if (e.source === window && e.data && e.data.type === "GVC_BG_PLAY_INIT") {
             e.stopImmediatePropagation();
+            if (bgPlayPort || tornDown) {
+                if (e.ports && e.ports[0]) {
+                    try {
+                        e.ports[0].close();
+                    } catch (_) {}
+                }
+                return;
+            }
+            if (!e.ports || !e.ports[0]) return;
+            const nonceValid = typeof e.data.nonce === "string" && e.data.nonce === handshakeNonce;
+            if (!nonceValid) {
+                try {
+                    e.ports[0].close();
+                } catch (_) {}
+                return;
+            }
             clearNonceAttr();
             window.removeEventListener("__gvc_bg_req__", onNonceReq, true);
-            window.removeEventListener("message", initHandler, true);
             bgPlayPort = e.ports[0];
             bgPlayPort.onmessage = msgEvt => {
                 if (!msgEvt || !msgEvt.data) return;
                 if (msgEvt.data.type === "gvc-teardown") {
+                    tornDown = true;
                     isEnabled = false;
                     try {
                         bgPlayPort.close();
@@ -163,6 +182,12 @@
                         if (origPlay) HTMLMediaElement.prototype.play = origPlay;
                     } catch (_) {}
                     try {
+                        if (origProtoSetActionHandler && typeof MediaSession !== "undefined" && MediaSession.prototype) MediaSession.prototype.setActionHandler = origProtoSetActionHandler;
+                    } catch (_) {}
+                    try {
+                        if (origNavSetActionHandler && typeof navigator !== "undefined" && navigator.mediaSession) navigator.mediaSession.setActionHandler = origNavSetActionHandler;
+                    } catch (_) {}
+                    try {
                         delete window.__GVC_BG_PLAY_INJECTED__;
                     } catch (_) {
                         window.__GVC_BG_PLAY_INJECTED__ = false;
@@ -184,7 +209,8 @@
             try {
                 bgPlayPort.postMessage({
                     type: "GVC_BG_PLAY_ACK",
-                    enabled: isEnabled
+                    enabled: isEnabled,
+                    nonce: handshakeNonce
                 });
             } catch (_) {}
         }

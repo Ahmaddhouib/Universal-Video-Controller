@@ -599,7 +599,7 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Volume Boost (Up to 600%)</span>
+              <span class="setting-label">Volume Boost (Up to 600%)<span class="gvc-labs-badge" title="Experimental: behavior may vary across websites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v5.5L4.8 18.2A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-2.8L14 8.5V3"/><line x1="7.2" y1="15" x2="16.8" y2="15"/></svg>Labs</span></span>
               <span class="setting-desc"
                 >Boost quiet videos up to 600%</span
               >
@@ -673,7 +673,7 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Background Playback</span>
+              <span class="setting-label">Background Playback<span class="gvc-labs-badge" title="Experimental: behavior may vary across websites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v5.5L4.8 18.2A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-2.8L14 8.5V3"/><line x1="7.2" y1="15" x2="16.8" y2="15"/></svg>Labs</span></span>
               <span class="setting-desc"
                 >Prevent video auto-pausing when switching tabs, minimizing the
                 browser, or clicking outside (e.g. Instagram)</span
@@ -773,7 +773,7 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Scan Feeds for Unloaded Videos</span>
+              <span class="setting-label">Scan Feeds for Unloaded Videos<span class="gvc-labs-badge" title="Experimental: behavior may vary across websites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v5.5L4.8 18.2A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-2.8L14 8.5V3"/><line x1="7.2" y1="15" x2="16.8" y2="15"/></svg>Labs</span></span>
               <span class="setting-desc"
                 >Keep scrolling vertical feeds to trigger lazy-loading when
                 Next/Previous Video finds no video yet</span
@@ -794,7 +794,7 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Keep Subtitles in Clean Video</span>
+              <span class="setting-label">Keep Subtitles in Clean Video<span class="gvc-labs-badge" title="Experimental: behavior may vary across websites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v5.5L4.8 18.2A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-2.8L14 8.5V3"/><line x1="7.2" y1="15" x2="16.8" y2="15"/></svg>Labs</span></span>
               <span class="setting-desc"
                 >Keep captions and subtitles visible when Clean Video Mode is
                 active</span
@@ -954,7 +954,7 @@
 
               <div class="setting-row" id="defaultSpeedRow">
                 <div class="setting-info">
-                  <span class="setting-label">Default Video Speed</span>
+                  <label class="setting-label" for="defaultSpeed">Default Video Speed</label>
                   <span class="setting-desc"
                     >Playback speed when a video starts (0.10x - 16.00x)</span
                   >
@@ -969,7 +969,6 @@
                     step="0.05"
                     value="1"
                     placeholder="1"
-                    aria-label="Default Speed"
                   />
                   <span>x</span>
                 </div>
@@ -1345,11 +1344,11 @@
               aria-label="Monochrome"
               title="Monochrome"
             >
-              <div class="theme-preview monochrome" aria-hidden="true">
+              <span class="theme-preview monochrome" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
-              </div>
+              </span>
             </button>
 
             <button
@@ -1360,11 +1359,11 @@
               aria-label="Cyan"
               title="Cyan"
             >
-              <div class="theme-preview cyber-neon" aria-hidden="true">
+              <span class="theme-preview cyber-neon" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
-              </div>
+              </span>
             </button>
 
             <button
@@ -1375,11 +1374,11 @@
               aria-label="Purple"
               title="Purple"
             >
-              <div class="theme-preview deep-amethyst" aria-hidden="true">
+              <span class="theme-preview deep-amethyst" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
-              </div>
+              </span>
             </button>
 
             <button
@@ -1390,11 +1389,11 @@
               aria-label="Green"
               title="Green"
             >
-              <div class="theme-preview emerald-wave" aria-hidden="true">
+              <span class="theme-preview emerald-wave" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
-              </div>
+              </span>
             </button>
 
             <button
@@ -1405,11 +1404,11 @@
               aria-label="Amber"
               title="Amber"
             >
-              <div class="theme-preview golden-sunset" aria-hidden="true">
+              <span class="theme-preview golden-sunset" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
-              </div>
+              </span>
             </button>
 
             <button
@@ -1418,11 +1417,11 @@
               data-theme="custom"
               aria-pressed="false"
             >
-              <div class="theme-preview custom-theme" aria-hidden="true">
+              <span class="theme-preview custom-theme" aria-hidden="true">
                 <span class="dot d1"></span>
                 <span class="dot d2"></span>
                 <span class="dot d3"></span>
-              </div>
+              </span>
               <span class="theme-name">Custom Colors</span>
             </button>
           </div>
@@ -1755,10 +1754,9 @@
 
           <div class="setting-row">
             <div class="setting-info">
-              <span class="setting-label">Auto-Hide Cursor on Video</span>
+              <span class="setting-label">Force Hide Cursor on Video<span class="gvc-labs-badge" title="Experimental: behavior may vary across websites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v5.5L4.8 18.2A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-2.8L14 8.5V3"/><line x1="7.2" y1="15" x2="16.8" y2="15"/></svg>Labs</span></span>
               <span class="setting-desc"
-                >Hide mouse cursor after inactivity while hovering over a
-                video</span
+                >Hide mouse cursor after inactivity while on a video</span
               >
             </div>
             <label class="switch">
@@ -1766,7 +1764,7 @@
                 type="checkbox"
                 id="hideCursorOnInactivity"
                 checked
-                aria-label="Auto-Hide Cursor on Video"
+                aria-label="Force Hide Cursor on Video"
                 role="switch"
                 aria-checked="true"
               />
@@ -1913,7 +1911,7 @@
 
         
         <div class="config-card" id="autoScrollShortsSection">
-          <h2 class="card-title">Auto-Scroll</h2>
+          <h2 class="card-title">Auto-Scroll<span class="gvc-labs-badge" title="Experimental: behavior may vary across websites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v5.5L4.8 18.2A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-2.8L14 8.5V3"/><line x1="7.2" y1="15" x2="16.8" y2="15"/></svg>Labs</span></h2>
           <p class="section-desc">
             Automatically scroll or advance to the next video when a video ends
             on short-form platforms.
@@ -1965,7 +1963,7 @@
           <div class="browser-access-header">
             <div>
               <h2 class="card-title">Browser Access</h2>
-              <p class="section-desc browser-access-subtitle">
+              <p class="section-desc browser-access-subtitle" id="browserAccessSubtitle">
                 Enable in Incognito windows and on local video files
               </p>
             </div>
@@ -2036,7 +2034,7 @@
             <div>
               <h2 class="card-title">Links</h2>
             </div>
-            <span class="about-version-pill" id="aboutVersionTag">v1.2.4.1</span>
+            <span class="about-version-pill" id="aboutVersionTag">v1.2.4.2</span>
           </div>
           <div class="about-links-grid">
             <a
@@ -2314,7 +2312,7 @@
               loop
               muted
               playsinline
-              autoplay
+              preload="metadata"
             ></video>
 
             <div class="preview-badge">Demo Video</div>
@@ -2592,17 +2590,17 @@
               aria-expanded="false"
               aria-controls="cryptoListContainer"
             >
-              <div class="crypto-toggle-left">
-                <div class="crypto-toggle-text-wrap">
+              <span class="crypto-toggle-left">
+                <span class="crypto-toggle-text-wrap">
                   <span class="crypto-toggle-title"
                     >Donate with Cryptocurrency</span
                   >
                   <span class="crypto-toggle-subtext"
                     >BNB, Ethereum, Base, Solana, TRON, Bitcoin &amp; Arc</span
                   >
-                </div>
-              </div>
-              <div class="crypto-toggle-right">
+                </span>
+              </span>
+              <span class="crypto-toggle-right">
                 <svg
                   viewBox="0 0 24 24"
                   class="crypto-chevron-icon"
@@ -2613,7 +2611,7 @@
                     fill="currentColor"
                   />
                 </svg>
-              </div>
+              </span>
             </button>
 
             
@@ -2655,7 +2653,8 @@
                       class="copy-crypto-btn"
                       data-address="0xEE41539877C21b286e2B70Ff76E5fead0147516E"
                       data-coin="BNB Smart Chain (BEP-20)"
-                      title="Copy Address"
+                      title="Copy BNB Smart Chain (BEP-20) Address"
+                      aria-label="Copy BNB Smart Chain (BEP-20) address"
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" class="copy-svg">
                         <path
@@ -2714,7 +2713,8 @@
                       class="copy-crypto-btn"
                       data-address="0xEE41539877C21b286e2B70Ff76E5fead0147516E"
                       data-coin="Ethereum (ERC-20)"
-                      title="Copy Address"
+                      title="Copy Ethereum (ERC-20) Address"
+                      aria-label="Copy Ethereum (ERC-20) address"
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" class="copy-svg">
                         <path
@@ -2757,7 +2757,8 @@
                       class="copy-crypto-btn"
                       data-address="BssHHP99CXrXaGYCXSkixCppBX6kPFqsxB3G7aBuJpUQ"
                       data-coin="Solana"
-                      title="Copy Address"
+                      title="Copy Solana Address"
+                      aria-label="Copy Solana address"
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" class="copy-svg">
                         <path
@@ -2800,7 +2801,8 @@
                       class="copy-crypto-btn"
                       data-address="TUnm7zUa2PpwEaBG2gQ1UnFTQUqJVUoFeG"
                       data-coin="TRON (TRC-20)"
-                      title="Copy Address"
+                      title="Copy TRON (TRC-20) Address"
+                      aria-label="Copy TRON (TRC-20) address"
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" class="copy-svg">
                         <path
@@ -2838,7 +2840,8 @@
                       class="copy-crypto-btn"
                       data-address="0xEE41539877C21b286e2B70Ff76E5fead0147516E"
                       data-coin="Base"
-                      title="Copy Address"
+                      title="Copy Base Address"
+                      aria-label="Copy Base address"
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" class="copy-svg">
                         <path
@@ -2882,7 +2885,8 @@
                       class="copy-crypto-btn"
                       data-address="bc1qxcc4fprwhpmwv7uaxqdyrky3g6nravhslgvnrk"
                       data-coin="Bitcoin (BTC)"
-                      title="Copy Address"
+                      title="Copy Bitcoin (BTC) Address"
+                      aria-label="Copy Bitcoin (BTC) address"
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" class="copy-svg">
                         <path
@@ -2923,7 +2927,8 @@
                       class="copy-crypto-btn"
                       data-address="0xEE41539877C21b286e2B70Ff76E5fead0147516E"
                       data-coin="Arc"
-                      title="Copy Address"
+                      title="Copy Arc Address"
+                      aria-label="Copy Arc address"
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" class="copy-svg">
                         <path
@@ -2982,7 +2987,7 @@
     </div>
 
     
-    <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true">Settings saved</div>
+    <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <script src="dot-grid.js"></script>
     <script src="custom-select.js"></script>

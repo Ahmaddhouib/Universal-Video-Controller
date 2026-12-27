@@ -160,7 +160,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, {
         id: "forceFullscreen",
         title: "Force Fullscreen",
-        desc: "Fullscreen any video"
+        desc: "Fullscreen any video",
+        labs: true
     }, {
         id: "toggleVisibility",
         title: "Show / Hide Video Controls",
@@ -172,7 +173,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, {
         id: "toggleCleanView",
         title: "Clean Video Mode",
-        desc: "Hide all overlays, native controls, and subtitles (optional) from the video"
+        desc: "Hide all overlays, native controls, and subtitles (optional) from the video",
+        labs: true
     }, {
         id: "toggleMirror",
         title: "Mirror Video",
@@ -718,6 +720,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             id: "screenshot",
             name: "Screenshot",
             desc: "Capture current video frame as PNG (saves & copies to clipboard)",
+            labs: true,
             icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>'
         }
     };
@@ -1066,6 +1069,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                                     await chrome.storage.local.set({
                                         config: currentConfig
                                     });
+                                    const errMsg = String(err && err.message || err || "");
+                                    if (!/MAX_WRITE_OPERATIONS/i.test(errMsg)) {
+                                        await chrome.storage.sync.remove("config").catch(() => {});
+                                    }
                                 } catch (e2) {}
                             }
                         }
@@ -1134,6 +1141,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                                     await chrome.storage.local.set({
                                         config: currentConfig
                                     });
+                                    const errMsg = String(err && err.message || err || "");
+                                    if (!/MAX_WRITE_OPERATIONS/i.test(errMsg)) {
+                                        await chrome.storage.sync.remove("config").catch(() => {});
+                                    }
                                 } catch (e2) {}
                             }
                         }
@@ -1641,7 +1652,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const defaultPreset = JSON.parse(JSON.stringify(LAYOUT_PRESETS[currentLayout] || LAYOUT_PRESETS.qwerty));
         currentShortcuts = Object.assign({}, defaultPreset, cfg.keyboardShortcuts || {});
         if (currentShortcuts.forceFullscreen === undefined) {
-            currentShortcuts.forceFullscreen = "KeyF";
+            currentShortcuts.forceFullscreen = "Shift+KeyF";
         }
         if (currentShortcuts.toggleDeactivate === undefined) {
             currentShortcuts.toggleDeactivate = "KeyT";
@@ -1847,11 +1858,23 @@ document.addEventListener("DOMContentLoaded", async () => {
         pop.inert = true;
         const svBox = document.createElement("div");
         svBox.className = "gvc-cp-sv";
+        svBox.tabIndex = 0;
+        svBox.setAttribute("role", "slider");
+        svBox.setAttribute("aria-label", "Color saturation and brightness");
+        svBox.setAttribute("aria-valuemin", "0");
+        svBox.setAttribute("aria-valuemax", "100");
+        svBox.setAttribute("aria-valuenow", "77");
         const svThumb = document.createElement("div");
         svThumb.className = "gvc-cp-sv-thumb";
         svBox.appendChild(svThumb);
         const hueBar = document.createElement("div");
         hueBar.className = "gvc-cp-hue";
+        hueBar.tabIndex = 0;
+        hueBar.setAttribute("role", "slider");
+        hueBar.setAttribute("aria-label", "Hue");
+        hueBar.setAttribute("aria-valuemin", "0");
+        hueBar.setAttribute("aria-valuemax", "360");
+        hueBar.setAttribute("aria-valuenow", "200");
         const hueThumb = document.createElement("div");
         hueThumb.className = "gvc-cp-hue-thumb";
         hueBar.appendChild(hueThumb);
@@ -1939,6 +1962,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             svThumb.style.background = hex;
             hueThumb.style.left = `${state.h / 360 * 100}%`;
             hueThumb.style.background = `hsl(${Math.round(state.h)}, 100%, 50%)`;
+            const satPct = Math.round(state.s * 100);
+            const valPct = Math.round(state.v * 100);
+            const hueDeg = Math.round(state.h);
+            svBox.setAttribute("aria-valuenow", String(satPct));
+            svBox.setAttribute("aria-valuetext", `Saturation ${satPct}%, Brightness ${valPct}%`);
+            hueBar.setAttribute("aria-valuenow", String(hueDeg));
+            hueBar.setAttribute("aria-valuetext", `${hueDeg} degrees`);
             previewOrb.style.background = hex;
             if (document.activeElement !== hexInput) {
                 hexInput.value = hex.toUpperCase();
@@ -1968,35 +1998,56 @@ document.addEventListener("DOMContentLoaded", async () => {
             pop.style.left = `${Math.round(left)}px`;
             pop.style.top = `${Math.round(top)}px`;
         };
-        const closePicker = () => {
+        const closePicker = (restoreFocus = false) => {
             if (!activeTile) return;
-            activeTile.classList.remove("is-open");
+            const prevTile = activeTile;
+            prevTile.classList.remove("is-open");
+            prevTile.setAttribute("aria-expanded", "false");
             activeTile = null;
             activeInput = null;
             pop.classList.remove("is-open");
             pop.setAttribute("aria-hidden", "true");
             pop.inert = true;
+            if (restoreFocus && typeof prevTile.focus === "function") {
+                try {
+                    prevTile.focus({
+                        preventScroll: true
+                    });
+                } catch (_) {}
+            }
         };
         const openPicker = tile => {
             const targetId = tile.getAttribute("data-color-target");
             const inp = targetId ? document.getElementById(targetId) : null;
             if (!inp) return;
             if (activeTile === tile) {
-                closePicker();
+                closePicker(true);
                 return;
             }
-            if (activeTile) activeTile.classList.remove("is-open");
+            if (activeTile) {
+                activeTile.classList.remove("is-open");
+                activeTile.setAttribute("aria-expanded", "false");
+            }
             activeTile = tile;
             activeInput = inp;
             activeTile.classList.add("is-open");
+            activeTile.setAttribute("aria-expanded", "true");
             state = hexToHsv(inp.value || "#38bdf8");
             renderPicker(false, false);
             positionPopover(tile);
             pop.inert = false;
             pop.setAttribute("aria-hidden", "false");
             pop.classList.add("is-open");
+            try {
+                svBox.focus({
+                    preventScroll: true
+                });
+            } catch (_) {}
         };
         tiles.forEach(tile => {
+            tile.setAttribute("aria-haspopup", "dialog");
+            tile.setAttribute("aria-expanded", "false");
+            tile.setAttribute("aria-controls", pop.id);
             tile.addEventListener("click", e => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -2033,6 +2084,24 @@ document.addEventListener("DOMContentLoaded", async () => {
             state.h = Math.max(0, Math.min(359.99, (e.clientX - r.left) / r.width * 360));
             renderPicker(emitIn, emitCh);
         });
+        svBox.addEventListener("keydown", e => {
+            const step = e.shiftKey ? .1 : .02;
+            let handled = true;
+            if (e.key === "ArrowLeft") state.s = Math.max(0, state.s - step); else if (e.key === "ArrowRight") state.s = Math.min(1, state.s + step); else if (e.key === "ArrowUp") state.v = Math.min(1, state.v + step); else if (e.key === "ArrowDown") state.v = Math.max(0, state.v - step); else if (e.key === "Home") state.s = 0; else if (e.key === "End") state.s = 1; else handled = false;
+            if (handled) {
+                e.preventDefault();
+                renderPicker(true, true);
+            }
+        });
+        hueBar.addEventListener("keydown", e => {
+            const step = e.shiftKey ? 15 : 3;
+            let handled = true;
+            if (e.key === "ArrowLeft" || e.key === "ArrowDown") state.h = Math.max(0, state.h - step); else if (e.key === "ArrowRight" || e.key === "ArrowUp") state.h = Math.min(359.99, state.h + step); else if (e.key === "Home") state.h = 0; else if (e.key === "End") state.h = 359.99; else handled = false;
+            if (handled) {
+                e.preventDefault();
+                renderPicker(true, true);
+            }
+        });
         hexInput.addEventListener("input", () => {
             const raw = hexInput.value.trim();
             if (/^#?[0-9a-fA-F]{6}$/.test(raw)) {
@@ -2060,7 +2129,30 @@ document.addEventListener("DOMContentLoaded", async () => {
             closePicker();
         });
         document.addEventListener("keydown", e => {
-            if (e.key === "Escape" && activeTile) closePicker();
+            if (!activeTile) return;
+            if (e.key === "Escape") {
+                e.preventDefault();
+                closePicker(true);
+                return;
+            }
+            if (e.key === "Tab") {
+                const focusable = pop.querySelectorAll('[tabindex="0"], button:not([disabled]), input:not([disabled])');
+                if (focusable.length > 0) {
+                    const first = focusable[0];
+                    const last = focusable[focusable.length - 1];
+                    if (e.shiftKey) {
+                        if (document.activeElement === first || !pop.contains(document.activeElement)) {
+                            e.preventDefault();
+                            last.focus();
+                        }
+                    } else {
+                        if (document.activeElement === last || !pop.contains(document.activeElement)) {
+                            e.preventDefault();
+                            first.focus();
+                        }
+                    }
+                }
+            }
         });
         window.addEventListener("scroll", () => {
             if (activeTile) closePicker();
@@ -2221,7 +2313,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             hideControlsDurationInput.value = nextStr;
             if (focusVal !== null && nextStr === focusVal) return;
             focusVal = nextStr;
-            scheduleAutoSave(400, `Hide Controls Duration set to: ${clamped}s`);
+            scheduleAutoSave(400, `Auto-Restore Controller Delay set to: ${clamped}s`);
         };
         hideControlsDurationInput.addEventListener("change", handleHideControlsCommit);
         hideControlsDurationInput.addEventListener("blur", handleHideControlsCommit);
@@ -2271,7 +2363,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         hideCursorOnInactivitySwitch.addEventListener("change", () => {
             syncSwitchAria(hideCursorOnInactivitySwitch);
             updateHideCursorOnInactivityState();
-            triggerAutoSave(hideCursorOnInactivitySwitch.checked ? "Auto-Hide Cursor enabled" : "Auto-Hide Cursor disabled");
+            triggerAutoSave(hideCursorOnInactivitySwitch.checked ? "Force Hide Cursor enabled" : "Force Hide Cursor disabled");
         });
     }
     if (hideCursorTimeoutInput) {
@@ -2570,6 +2662,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             nameSpan.className = "video-control-name";
             nameSpan.textContent = meta.name;
             nameRow.append(nameSpan);
+            if (meta.labs) {
+                nameRow.append(createLabsBadge());
+            }
             const descSpan = document.createElement("span");
             descSpan.className = "video-control-desc";
             descSpan.textContent = meta.desc;
@@ -3484,7 +3579,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             layoutDetected: true,
             shortcutsDefaultsUpdatedV2: true,
             shortcutsDefaultsUpdatedV3: true,
-            shortcutsDefaultsUpdatedV4: true
+            shortcutsDefaultsUpdatedV4: true,
+            shortcutsDefaultsUpdatedV5: true
         };
     }
     async function saveSettings(customToastMsg = null) {
@@ -3566,13 +3662,13 @@ document.addEventListener("DOMContentLoaded", async () => {
                                 storageWriteLimiter.recordWrite();
                             }
                         }
-                        if (isQuota && chrome.storage.local) {
+                        if (chrome.storage.local) {
                             await chrome.storage.local.set({
                                 config: cleanUpdated
                             });
                             saveSuccess = true;
                             savedToLocalFallback = true;
-                            fallbackReason = isRateLimit ? "rateLimit" : "quota";
+                            fallbackReason = isRateLimit ? "rateLimit" : isQuota ? "quota" : "syncUnavailable";
                             if (!isRateLimit && chrome.storage.sync) {
                                 chrome.storage.sync.remove("config").catch(() => {});
                             }
@@ -3649,57 +3745,62 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
     const flushPendingSettingsSave = () => {
-        if (isSavingInProgress) return;
-        if (autoSaveTimer || pendingSaveRequest || rateLimitQueueTimer) {
-            if (autoSaveTimer) {
-                clearTimeout(autoSaveTimer);
-                autoSaveTimer = null;
-            }
-            if (rateLimitQueueTimer) {
-                clearTimeout(rateLimitQueueTimer);
-                rateLimitQueueTimer = null;
-            }
-            pendingSaveRequest = null;
-            try {
-                if (typeof chrome !== "undefined" && chrome.storage) {
-                    const quickConfig = compactConfig(buildConfigFromUI(currentConfig));
-                    currentConfig = quickConfig;
-                    lastSavedConfigSnapshot = JSON.stringify(quickConfig);
-                    const byteLen = typeof getConfigByteLength === "function" ? getConfigByteLength({
+        const hasPendingEdits = Boolean(autoSaveTimer || pendingSaveRequest || rateLimitQueueTimer);
+        if (!hasPendingEdits) return;
+        if (autoSaveTimer) {
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = null;
+        }
+        if (rateLimitQueueTimer) {
+            clearTimeout(rateLimitQueueTimer);
+            rateLimitQueueTimer = null;
+        }
+        pendingSaveRequest = null;
+        try {
+            if (typeof chrome !== "undefined" && chrome.storage) {
+                const quickConfig = compactConfig(buildConfigFromUI(currentConfig));
+                currentConfig = quickConfig;
+                lastSavedConfigSnapshot = JSON.stringify(quickConfig);
+                const byteLen = typeof getConfigByteLength === "function" ? getConfigByteLength({
+                    config: quickConfig
+                }) : (new TextEncoder).encode(JSON.stringify({
+                    config: quickConfig
+                })).length;
+                const isRateLimited = typeof storageWriteLimiter !== "undefined" && storageWriteLimiter && storageWriteLimiter.getTier() === "stopped";
+                if (!isRateLimited && byteLen <= 8100 && chrome.storage.sync) {
+                    if (typeof storageWriteLimiter !== "undefined" && storageWriteLimiter) {
+                        storageWriteLimiter.recordWrite();
+                    }
+                    chrome.storage.sync.set({
                         config: quickConfig
-                    }) : (new TextEncoder).encode(JSON.stringify({
-                        config: quickConfig
-                    })).length;
-                    const isRateLimited = typeof storageWriteLimiter !== "undefined" && storageWriteLimiter && storageWriteLimiter.getTier() === "stopped";
-                    if (!isRateLimited && byteLen <= 8100 && chrome.storage.sync) {
-                        if (typeof storageWriteLimiter !== "undefined" && storageWriteLimiter) {
-                            storageWriteLimiter.recordWrite();
-                        }
-                        chrome.storage.sync.set({
-                            config: quickConfig
-                        }, () => {
-                            if (chrome.runtime && chrome.runtime.lastError) {
-                                if (chrome.storage.local) {
-                                    chrome.storage.local.set({
-                                        config: quickConfig
-                                    });
-                                }
-                            } else if (chrome.storage.local) {
-                                chrome.storage.local.remove("config");
+                    }, () => {
+                        if (chrome.runtime && chrome.runtime.lastError) {
+                            const errMsg = chrome.runtime.lastError.message || "";
+                            if (chrome.storage.local) {
+                                chrome.storage.local.set({
+                                    config: quickConfig
+                                }, () => {
+                                    if (!chrome.runtime.lastError && !/MAX_WRITE_OPERATIONS/i.test(errMsg) && chrome.storage.sync) {
+                                        chrome.storage.sync.remove("config");
+                                    }
+                                });
                             }
-                        });
-                    } else if (chrome.storage.local) {
-                        chrome.storage.local.set({
-                            config: quickConfig
-                        });
-                        if (byteLen > 8100 && chrome.storage.sync) {
+                        } else if (chrome.storage.local) {
+                            chrome.storage.local.remove("config");
+                        }
+                    });
+                } else if (chrome.storage.local) {
+                    chrome.storage.local.set({
+                        config: quickConfig
+                    }, () => {
+                        if (!chrome.runtime.lastError && byteLen > 8100 && chrome.storage.sync) {
                             chrome.storage.sync.remove("config");
                         }
-                    }
+                    });
                 }
-            } catch (e) {
-                console.error("Failed to save pending changes during pagehide:", e);
             }
+        } catch (e) {
+            console.error("Failed to save pending changes during pagehide:", e);
         }
     };
     window.addEventListener("pagehide", flushPendingSettingsSave);
@@ -4238,6 +4339,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         lastSavedConfigSnapshot = JSON.stringify(cleanCfg);
                         if (typeof chrome !== "undefined" && chrome.storage) {
                             let syncedOk = false;
+                            let syncResetError = null;
                             if (chrome.storage.sync) {
                                 try {
                                     await new Promise((resolveSet, rejectSet) => {
@@ -4253,6 +4355,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                                     });
                                     syncedOk = true;
                                 } catch (syncResetErr) {
+                                    syncResetError = syncResetErr;
                                     console.warn("Sync reset failed, falling back to local storage:", syncResetErr);
                                 }
                             }
@@ -4274,6 +4377,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                                             if (chrome.runtime.lastError) rejectLocal(chrome.runtime.lastError); else resolveLocal();
                                         });
                                     });
+                                    const errMsg = String(syncResetError && syncResetError.message || syncResetError || "");
+                                    if (chrome.storage.sync && !/MAX_WRITE_OPERATIONS/i.test(errMsg)) {
+                                        await new Promise(resolveRemoveSync => {
+                                            chrome.storage.sync.remove("config", () => resolveRemoveSync());
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -4334,8 +4443,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         toast.classList.add("show");
         toastTimer = setTimeout(() => {
             if (toast) {
-                toast.classList.remove("show", "error", "warning");
-                toast.style.background = "";
+                toast.classList.remove("show");
             }
             toastTimer = null;
         }, isError || isWarning ? 4e3 : 2500);
@@ -4607,7 +4715,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (shiftActs.length > 0) {
                     keyEl.classList.add("km-has-shift");
                 }
-            } else if (shiftActs.length > 0 || isShiftKey && hasAnyShiftShortcut) {
+            } else if (shiftActs.length > 0) {
+                keyEl.classList.add("km-shift-dot-only", "km-has-shift");
+            } else if (isShiftKey && hasAnyShiftShortcut) {
                 keyEl.classList.add("km-shift-only");
             }
             const hasInfo = baseActs.length > 0 || shiftActs.length > 0 || isShiftKey && hasAnyShiftShortcut;
@@ -4650,6 +4760,35 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
         board.appendChild(frag);
     }
+    function createLabsBadge() {
+        const labsBadge = document.createElement("span");
+        labsBadge.className = "gvc-labs-badge";
+        labsBadge.title = "Experimental: behavior may vary across websites";
+        const svgNS = "http://www.w3.org/2000/svg";
+        const flaskSvg = document.createElementNS(svgNS, "svg");
+        flaskSvg.setAttribute("viewBox", "0 0 24 24");
+        flaskSvg.setAttribute("fill", "none");
+        flaskSvg.setAttribute("stroke", "currentColor");
+        flaskSvg.setAttribute("stroke-width", "2.1");
+        flaskSvg.setAttribute("stroke-linecap", "round");
+        flaskSvg.setAttribute("stroke-linejoin", "round");
+        flaskSvg.setAttribute("aria-hidden", "true");
+        const p1 = document.createElementNS(svgNS, "path");
+        p1.setAttribute("d", "M9 3h6");
+        const p2 = document.createElementNS(svgNS, "path");
+        p2.setAttribute("d", "M10 3v5.5L4.8 18.2A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-2.8L14 8.5V3");
+        const l1 = document.createElementNS(svgNS, "line");
+        l1.setAttribute("x1", "7.2");
+        l1.setAttribute("y1", "15");
+        l1.setAttribute("x2", "16.8");
+        l1.setAttribute("y2", "15");
+        flaskSvg.appendChild(p1);
+        flaskSvg.appendChild(p2);
+        flaskSvg.appendChild(l1);
+        labsBadge.appendChild(flaskSvg);
+        labsBadge.appendChild(document.createTextNode("Labs"));
+        return labsBadge;
+    }
     function renderShortcuts() {
         renderKeyboardMap();
         if (!shortcutsGrid) return;
@@ -4673,6 +4812,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             actionTitle.className = "action-title";
             actionTitle.textContent = act.title;
             actionTitleWrap.appendChild(actionTitle);
+            if (act.labs) {
+                actionTitleWrap.appendChild(createLabsBadge());
+            }
             const actionDesc = document.createElement("span");
             actionDesc.className = "action-desc";
             actionDesc.textContent = actDesc;
@@ -4705,9 +4847,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                     removeBtn.dataset.id = act.id;
                     removeBtn.dataset.code = k;
                     removeBtn.title = `Remove ${formatKeyCode(k, currentLayout)}`;
-                    removeBtn.setAttribute("aria-label", "Remove key");
+                    removeBtn.setAttribute("aria-label", `Remove ${formatKeyCode(k, currentLayout)} shortcut for ${act.title}`);
                     const svgNS = "http://www.w3.org/2000/svg";
                     const svgEl = document.createElementNS(svgNS, "svg");
+                    svgEl.setAttribute("aria-hidden", "true");
                     svgEl.setAttribute("viewBox", "0 0 12 12");
                     svgEl.setAttribute("width", "8");
                     svgEl.setAttribute("height", "8");
@@ -4737,6 +4880,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             addBtn.className = "add-key-btn change-key-btn";
             addBtn.dataset.id = act.id;
             addBtn.textContent = "Add Key";
+            addBtn.setAttribute("aria-label", `Add Key for ${act.title}`);
             keyBadgeWrap.appendChild(keyBadgesList);
             keyBadgeWrap.appendChild(addBtn);
             row.appendChild(actionInfo);
@@ -5184,6 +5328,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         const prefersReducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
         if (!prefersReducedMotion) {
             previewVideo.play().catch(() => {});
+        } else {
+            previewVideo.autoplay = false;
+            previewVideo.removeAttribute("autoplay");
+            previewVideo.pause();
+            if (previewPlayBtn) previewPlayBtn.textContent = "Play";
         }
         function updateTime() {
             if (!previewVideo) return;
@@ -5690,10 +5839,44 @@ document.addEventListener("DOMContentLoaded", async () => {
     const copyAboutIssuesEmailBtn = document.getElementById("copyAboutIssuesEmailBtn");
     const copyAboutIssuesBtnText = document.getElementById("copyAboutIssuesBtnText");
     const aboutIssuesEmailLink = document.getElementById("aboutIssuesEmailLink");
-    function closeAboutIssuesDropdown() {
+    let aboutIssuesDropdownPreviousFocus = null;
+    let copyAboutEmailTimer = null;
+    function handleAboutIssuesDropdownKeyDown(e) {
+        if (!aboutIssuesWrap || !aboutIssuesWrap.classList.contains("is-open")) return;
+        if (e.key === "Escape") {
+            e.preventDefault();
+            closeAboutIssuesDropdown();
+            return;
+        }
+        if (e.key === "Tab") {
+            if (!aboutIssuesDropdown) return;
+            const focusable = aboutIssuesDropdown.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+            if (!focusable || !focusable.length) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (e.shiftKey) {
+                if (document.activeElement === first || !aboutIssuesDropdown.contains(document.activeElement)) {
+                    e.preventDefault();
+                    last.focus();
+                }
+            } else {
+                if (document.activeElement === last || !aboutIssuesDropdown.contains(document.activeElement)) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            }
+        }
+    }
+    function closeAboutIssuesDropdown(restoreFocus = true) {
         if (!aboutIssuesWrap) return;
+        const wasOpen = aboutIssuesWrap.classList.contains("is-open");
         aboutIssuesWrap.classList.remove("is-open");
         if (aboutIssuesBtn) aboutIssuesBtn.setAttribute("aria-expanded", "false");
+        window.removeEventListener("keydown", handleAboutIssuesDropdownKeyDown);
+        if (wasOpen && restoreFocus && aboutIssuesDropdownPreviousFocus && typeof aboutIssuesDropdownPreviousFocus.focus === "function") {
+            aboutIssuesDropdownPreviousFocus.focus();
+        }
+        aboutIssuesDropdownPreviousFocus = null;
     }
     if (aboutIssuesBtn && aboutIssuesWrap) {
         aboutIssuesBtn.addEventListener("click", e => {
@@ -5701,8 +5884,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             const willOpen = !aboutIssuesWrap.classList.contains("is-open");
             if (willOpen) {
                 closeIssuesDropdown();
+                aboutIssuesDropdownPreviousFocus = document.activeElement;
                 aboutIssuesWrap.classList.add("is-open");
                 aboutIssuesBtn.setAttribute("aria-expanded", "true");
+                window.addEventListener("keydown", handleAboutIssuesDropdownKeyDown);
                 if (closeAboutIssuesBtn) setTimeout(() => closeAboutIssuesBtn.focus(), 50);
             } else {
                 closeAboutIssuesDropdown();
@@ -5718,24 +5903,40 @@ document.addEventListener("DOMContentLoaded", async () => {
             closeAboutIssuesDropdown();
         });
     }
-    document.addEventListener("click", () => closeAboutIssuesDropdown());
-    window.addEventListener("keydown", e => {
-        if (e.key === "Escape" && aboutIssuesWrap && aboutIssuesWrap.classList.contains("is-open")) {
-            closeAboutIssuesDropdown();
+    document.addEventListener("click", e => {
+        if (aboutIssuesWrap && aboutIssuesWrap.classList.contains("is-open")) {
+            if (!aboutIssuesWrap.contains(e.target)) {
+                closeAboutIssuesDropdown(false);
+            }
         }
     });
-    const copyAboutEmail = () => {
+    const copyAboutEmail = async () => {
         const email = "UniversalVideoController@gmail.com";
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(email).catch(() => {});
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(email);
+            } else {
+                const temp = document.createElement("textarea");
+                temp.value = email;
+                temp.style.position = "fixed";
+                temp.style.opacity = "0";
+                document.body.appendChild(temp);
+                temp.select();
+                document.execCommand("copy");
+                document.body.removeChild(temp);
+            }
+            if (copyAboutIssuesBtnText) copyAboutIssuesBtnText.textContent = "Copied!";
+            if (copyAboutIssuesEmailBtn) copyAboutIssuesEmailBtn.classList.add("copied");
+            showToast("Email copied to clipboard!");
+            if (copyAboutEmailTimer) clearTimeout(copyAboutEmailTimer);
+            copyAboutEmailTimer = setTimeout(() => {
+                if (copyAboutIssuesBtnText) copyAboutIssuesBtnText.textContent = "Copy";
+                if (copyAboutIssuesEmailBtn) copyAboutIssuesEmailBtn.classList.remove("copied");
+                copyAboutEmailTimer = null;
+            }, 2e3);
+        } catch (err) {
+            showToast(email);
         }
-        if (copyAboutIssuesBtnText) {
-            copyAboutIssuesBtnText.textContent = "Copied!";
-            setTimeout(() => {
-                copyAboutIssuesBtnText.textContent = "Copy";
-            }, 1800);
-        }
-        showToast("Email copied to clipboard!");
     };
     if (copyAboutIssuesEmailBtn) {
         copyAboutIssuesEmailBtn.addEventListener("click", e => {
@@ -6824,6 +7025,20 @@ document.addEventListener("DOMContentLoaded", async () => {
                         sanitizedImported[key] = sanitizedImported[key].filter(item => typeof item === "string");
                     }
                 });
+                if (isPlainObject(sanitizedImported.keyboardShortcuts)) {
+                    const validKeyCodeRe = /^(?:Shift\+)?[A-Za-z0-9]{1,32}$/;
+                    const cleanShortcuts = {};
+                    for (const [actId, binding] of Object.entries(sanitizedImported.keyboardShortcuts)) {
+                        if (typeof binding === "string") {
+                            if (binding === "" || validKeyCodeRe.test(binding)) {
+                                cleanShortcuts[actId] = binding;
+                            }
+                        } else if (Array.isArray(binding)) {
+                            cleanShortcuts[actId] = binding.filter(k => typeof k === "string" && validKeyCodeRe.test(k)).slice(0, 8);
+                        }
+                    }
+                    sanitizedImported.keyboardShortcuts = cleanShortcuts;
+                }
                 const numBounds = {
                     overlaySize: [ .6, 1.5, 1 ],
                     opacity: [ .3, 1, .9 ],
@@ -6912,6 +7127,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const incognitoAccessBadge = document.getElementById("incognitoAccessBadge");
     const fileAccessBadge = document.getElementById("fileAccessBadge");
     const fileAccessRow = document.getElementById("fileAccessRow");
+    const browserAccessSubtitle = document.getElementById("browserAccessSubtitle");
     const firefoxAccessNote = document.getElementById("firefoxAccessNote");
     const isFirefoxBrowser = /Firefox\//i.test(navigator.userAgent || "");
     function openChromeExtensionSettings(textFragment = "") {
@@ -6931,8 +7147,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     }
     function refreshBrowserAccessStatus() {
-        if (isFirefoxBrowser && fileAccessRow) {
-            fileAccessRow.hidden = true;
+        if (isFirefoxBrowser) {
+            if (fileAccessRow) fileAccessRow.hidden = true;
+            if (browserAccessSubtitle) {
+                browserAccessSubtitle.textContent = "Enable in Private Windows";
+            }
         }
         const setBadge = (el, allowed) => {
             if (!el) return;

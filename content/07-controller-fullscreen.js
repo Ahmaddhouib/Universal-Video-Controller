@@ -1991,18 +1991,44 @@
             onRateChange() {
                 if (this._isApplyingSpeed) return;
                 if (!this.video) return;
+                const maxSpd = Math.max(2, Math.min(16, Number(ctx.currentConfig.maxSpeed) || 4));
+                const activeHolds = [];
                 if (ctx.clickHoldState && ctx.clickHoldState.isHolding && ctx.clickHoldState.controller === this) {
-                    if (Math.abs(this.video.playbackRate - ctx.clickHoldState.targetSpeed) > .01) {
-                        this.setSpeed(ctx.clickHoldState.targetSpeed, false, false, false);
-                        return;
-                    }
+                    activeHolds.push({
+                        startTime: ctx.clickHoldState.startTime || 0,
+                        targetSpeed: ctx.clickHoldState.targetSpeed
+                    });
                 }
                 if (ctx.spaceHoldState && ctx.spaceHoldState.isHolding2x && ctx.spaceHoldState.controller === this) {
-                    const targetHoldSpeed = ctx.currentConfig.holdSpaceSpeed !== undefined ? Number(ctx.currentConfig.holdSpaceSpeed) || 2 : 2;
-                    if (Math.abs(this.video.playbackRate - targetHoldSpeed) > .01) {
-                        this.setSpeed(targetHoldSpeed, false, false, false);
-                        return;
+                    const rawSpaceSpeed = Number.isFinite(ctx.spaceHoldState.targetSpeed) ? ctx.spaceHoldState.targetSpeed : ctx.currentConfig.holdSpaceSpeed !== undefined ? Number(ctx.currentConfig.holdSpaceSpeed) || 2 : 2;
+                    activeHolds.push({
+                        startTime: ctx.spaceHoldState.startTime || 0,
+                        targetSpeed: rawSpaceSpeed
+                    });
+                }
+                if (ctx.superSpeedHoldState && ctx.superSpeedHoldState.isHolding && ctx.superSpeedHoldState.controller === this) {
+                    const rawSuperSpeed = Number.isFinite(ctx.superSpeedHoldState.targetSpeed) ? ctx.superSpeedHoldState.targetSpeed : Number(ctx.currentConfig.superSpeed) || 3;
+                    activeHolds.push({
+                        startTime: ctx.superSpeedHoldState.startTime || 0,
+                        targetSpeed: rawSuperSpeed
+                    });
+                }
+                if (ctx.favoriteSpeedHoldState && ctx.favoriteSpeedHoldState.isHolding && ctx.favoriteSpeedHoldState.controller === this) {
+                    const rawFavSpeed = Number.isFinite(ctx.favoriteSpeedHoldState.targetSpeed) ? ctx.favoriteSpeedHoldState.targetSpeed : Number(ctx.currentConfig.favoriteSpeed) || 2;
+                    activeHolds.push({
+                        startTime: ctx.favoriteSpeedHoldState.startTime || 0,
+                        targetSpeed: rawFavSpeed
+                    });
+                }
+                if (activeHolds.length > 0) {
+                    activeHolds.sort((a, b) => b.startTime - a.startTime);
+                    const clampedHoldTarget = Math.min(maxSpd, Math.max(.1, Number(activeHolds[0].targetSpeed) || 2));
+                    if (Math.abs(this.video.playbackRate - clampedHoldTarget) > .01) {
+                        this.setSpeed(clampedHoldTarget, false, false, false);
+                    } else {
+                        this.updateState();
                     }
+                    return;
                 }
                 const ytPlayerForSpeedmaster = this.video && typeof this.video.closest === "function" ? this.video.closest("#movie_player, .html5-video-player") : null;
                 if (ytPlayerForSpeedmaster && ytPlayerForSpeedmaster.classList && ytPlayerForSpeedmaster.classList.contains("ytp-speedmaster-overlay-active") && !isHoldClickActionActive()) {
@@ -2017,7 +2043,6 @@
                     }
                 }
                 const currentRate = this.video.playbackRate;
-                const maxSpd = Math.max(2, Math.min(16, Number(ctx.currentConfig.maxSpeed) || 4));
                 if (!ctx.isGloballyPaused && !isDomainExcluded() && typeof currentRate === "number" && !isNaN(currentRate) && currentRate > maxSpd + .01) {
                     this.setSpeed(maxSpd, false, false, false);
                     return;
