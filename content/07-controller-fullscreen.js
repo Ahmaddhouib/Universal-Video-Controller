@@ -835,22 +835,42 @@
                     }
                     if (keepSubs) {
                         container.setAttribute("data-gvc-clean-keep-subs", "1");
+                        const markSubEl = subEl => {
+                            if (!subEl || subEl.closest(".omni-shadow-host")) return;
+                            if (subEl.closest('button, a, [role="button"], [role="menu"], [role="menuitem"], header, .ytp-chrome-top, .ytp-chrome-bottom')) return;
+                            subEl.setAttribute("data-gvc-clean-keep", "1");
+                            subEl.setAttribute("data-gvc-clean-sub", "1");
+                            keptEls.push(subEl);
+                            let anc = subEl.parentElement;
+                            while (anc && anc !== container && anc !== document.documentElement) {
+                                anc.setAttribute("data-gvc-clean-keep", "1");
+                                keptEls.push(anc);
+                                anc = anc.parentElement;
+                            }
+                        };
                         try {
                             const subSelector = GVC_SUBTITLE_SELECTOR;
                             const subEls = container.querySelectorAll(subSelector);
-                            subEls.forEach(subEl => {
-                                if (!subEl || subEl.closest(".omni-shadow-host")) return;
-                                if (subEl.closest('button, a, [role="button"], [role="menu"], [role="menuitem"], header, .ytp-chrome-top, .ytp-chrome-bottom')) return;
-                                subEl.setAttribute("data-gvc-clean-keep", "1");
-                                subEl.setAttribute("data-gvc-clean-sub", "1");
-                                keptEls.push(subEl);
-                                let anc = subEl.parentElement;
-                                while (anc && anc !== container && anc !== document.documentElement) {
-                                    anc.setAttribute("data-gvc-clean-keep", "1");
-                                    keptEls.push(anc);
-                                    anc = anc.parentElement;
-                                }
-                            });
+                            subEls.forEach(markSubEl);
+                            const vArea = vRect.width * vRect.height;
+                            if (vArea > 0) {
+                                const canvases = container.querySelectorAll("canvas");
+                                canvases.forEach(cv => {
+                                    if (!cv || cv.hasAttribute("data-gvc-clean-sub")) return;
+                                    if (cv.closest(".omni-shadow-host")) return;
+                                    const r = cv.getBoundingClientRect();
+                                    if (r.width <= 0 || r.height <= 0) return;
+                                    const ix = Math.max(0, Math.min(r.right, vRect.right) - Math.max(r.left, vRect.left));
+                                    const iy = Math.max(0, Math.min(r.bottom, vRect.bottom) - Math.max(r.top, vRect.top));
+                                    if (ix * iy < vArea * .5) return;
+                                    const cs = window.getComputedStyle(cv);
+                                    const parentCs = cv.parentElement ? window.getComputedStyle(cv.parentElement) : null;
+                                    const isOverlayCanvas = cs.pointerEvents === "none" || parentCs && parentCs.pointerEvents === "none" || cs.position === "absolute" || cs.position === "fixed";
+                                    if (isOverlayCanvas) {
+                                        markSubEl(cv);
+                                    }
+                                });
+                            }
                         } catch (e) {}
                     }
                     container.setAttribute("data-gvc-clean-player", "1");
